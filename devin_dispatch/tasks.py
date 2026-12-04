@@ -1,0 +1,78 @@
+"""Task backlog: loading tasks and turning them into well-scoped Devin prompts."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+TASK_TYPES = {"migration", "tests", "security", "bugfix", "feature", "refactor", "docs", "lint"}
+
+# Devin fills this in at the end of each session, so every run gets the same self-report.
+REPORT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "summary": {"type": "string", "description": "What you changed and why, in 2-3 sentences."},
+        "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+        "tests_passed": {"type": "boolean"},
+        "blockers": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["summary", "confidence", "tests_passed", "blockers"],
+}
+
+
+@dataclass
+class Task:
+    id: str
+    repo: str
+    type: str
+    title: str
+    description: str
+    acceptance: list[str] = field(default_factory=list)
+    issue_url: str | None = None
+    max_acu_limit: int | None = None
+    # repo-specific rules (e.g. the project's AI contribution policy), set from the file's top-level `rules:`
+    extra_rules: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.type not in TASK_TYPES:
+            raise ValueError(f"task {self.id}: type must be one of {sorted(TASK_TYPES)}, got {self.type!r}")
+        if "/" not in self.repo:
+            raise ValueError(f"task {self.id}: repo must look like owner/name, got {self.repo!r}")
+
+    def to_prompt(self) -> str:
+        lines = [
+            f"Repository: https://github.com/{self.repo}",
+            f"Task type: {self.type}",
+            f"Task: {self.title}",
+        ]
+        if self.issue_url:
+            lines.append(f"Issue: {self.issue_url}")
+        lines += ["", self.description.strip(), ""]
+        if self.acceptance:
+            lines.append("Done means:")
+            lines += [f"- {item}" for item in self.acceptance]
+            lines.append("")
+        lines += [
+            "Working rules:",
+            "- Read CONTRIBUTING and follow the repo's existing style and tooling.",
+            "- Run the existing test suite before and after your change and say what you ran.",
+            "- Keep the diff to what the task needs. No drive-by refactors.",
+            "- Open one pull request against the default branch with a clear description.",
+            "- If you are blocked or the task is ambiguous, stop and explain instead of guessing.",
+        ]
+        lines += [f"- {rule}" for rule in self.extra_rules]
+        return "\n".join(lines)
+
+
+def load_tasks(path: str | Path) -> list[Task]:
+    data = yaml.safe_load(Path(path).read_text())
+    items = data.get("tasks", []) if isinstance(data, dict) else data
+    rules = data.get("rules", []) if isinstance(data, dict) else []
+    tasks = [Task(**{"extra_rules": rules, **item}) for item in items]
+    ids = [t.id for t in tasks]
+    dupes = {i for i in ids if ids.count(i) > 1}
+    if dupes:
+        raise ValueError(f"duplicate task ids: {sorted(dupes)}")
+    return tasks

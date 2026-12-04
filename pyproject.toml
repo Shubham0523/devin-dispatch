@@ -1,0 +1,21 @@
+[project]
+name = "devin-dispatch"
+version = "0.1.0"
+description = "Dispatch a backlog of engineering tasks to Devin, track every session, and report what worked."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27",
+    "typer>=0.12",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+devin-dispatch = "devin_dispatch.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

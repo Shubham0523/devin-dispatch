@@ -1,0 +1,25 @@
+# Example backlog. Replace with real tasks from the target repo before a live run.
+tasks:
+  - id: ex-tests-1
+    repo: example-org/example-repo
+    type: tests
+    title: Add unit tests for the config loader
+    description: The config loader has no tests. Add tests covering defaults, env overrides and invalid files.
+    acceptance: ["New tests pass", "Existing suite still passes"]
+    max_acu_limit: 5
+  - id: ex-migration-1
+    repo: example-org/example-repo
+    type: migration
+    title: Move from setup.py to pyproject.toml
+    description: Port packaging metadata to pyproject.toml with no change to the installed package.
+    acceptance: ["pip install . works", "CI passes"]
+  - id: ex-security-1
+    repo: example-org/example-repo
+    type: security
+    title: Bump vulnerable dependency [mock:blocked]
+    description: Upgrade the flagged dependency and fix any breaking API changes.
+  - id: ex-bugfix-1
+    repo: example-org/example-repo
+    type: bugfix
+    title: Fix crash on empty input [mock:fail]
+    description: Reproduce and fix the crash, with a regression test.

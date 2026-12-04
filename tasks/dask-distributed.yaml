@@ -1,0 +1,95 @@
+# Pilot backlog for dask/distributed, drawn from open "good first issue" tickets (checked 2026-12-05).
+# Before a live run: confirm each issue is still open and nobody has claimed it, and comment on the
+# issue that you are working on it.
+#
+# dask's AI policy (docs/source/develop.rst, "Automated Contributions and AI Policy"):
+# agents may open DRAFT PRs only, clearly tagged as AI-written; the human must review, understand and
+# rewrite all prose before marking ready. These rules are added to every prompt.
+
+rules:
+  - "Open the pull request as a DRAFT only, and start its description with: 'Draft written by an AI agent (Devin). Not yet reviewed by a human.'"
+  - "Fill in every section of the repository's PR template and link the issue."
+  - "Do not comment on the issue or on any other discussion. Leave all communication to the human contributor."
+  - "Follow docs/source/develop.rst: run the relevant tests with pytest and pre-commit before opening the PR."
+
+tasks:
+  - id: dd-9106
+    repo: dask/distributed
+    type: feature
+    title: Add a way to check whether a plugin is registered
+    issue_url: https://github.com/dask/distributed/issues/9106
+    description: Read the issue and its comments, then add the API the maintainers discussed, with tests.
+    acceptance: ["New public method is documented", "Unit tests cover present and absent plugins"]
+    max_acu_limit: 6
+
+  - id: dd-8000
+    repo: dask/distributed
+    type: feature
+    title: Log the address of clients in the scheduler log
+    issue_url: https://github.com/dask/distributed/issues/8000
+    description: When a client connects or disconnects, include its address in the scheduler's log line.
+    acceptance: ["A test asserts the address appears in the log output"]
+    max_acu_limit: 4
+
+  - id: dd-8559
+    repo: dask/distributed
+    type: feature
+    title: Warn when LocalCluster starts without network access
+    issue_url: https://github.com/dask/distributed/issues/8559
+    description: Detect the no-network case described in the issue and emit a clear warning instead of failing silently.
+    acceptance: ["Warning text tells the user what to do", "Test covers the warning path"]
+    max_acu_limit: 6
+
+  - id: dd-6243
+    repo: dask/distributed
+    type: feature
+    title: Include Worker._missing_dep_flight in cluster dumps
+    issue_url: https://github.com/dask/distributed/issues/6243
+    description: Add the field to the worker state captured by cluster dumps, following how other fields are serialised.
+    acceptance: ["Existing cluster dump tests pass", "A test checks the new field is present"]
+    max_acu_limit: 5
+
+  - id: dd-3007
+    repo: dask/distributed
+    type: bugfix
+    title: Fix AttributeError on MultiProgressWidget.elapsed_time
+    issue_url: https://github.com/dask/distributed/issues/3007
+    description: Reproduce the error from the issue, find the root cause and fix it, with a regression test.
+    acceptance: ["Regression test fails before the fix and passes after"]
+    max_acu_limit: 6
+
+  - id: dd-4429
+    repo: dask/distributed
+    type: bugfix
+    title: Make LocalCluster use the default ports
+    issue_url: https://github.com/dask/distributed/issues/4429
+    description: Investigate why LocalCluster does not use the default scheduler and dashboard ports, and fix it if the issue still reproduces. If it no longer reproduces, stop and report that.
+    acceptance: ["Behaviour matches the documented defaults", "Test covers it"]
+    max_acu_limit: 6
+
+  - id: dd-3489
+    repo: dask/distributed
+    type: bugfix
+    title: client.get() on an unknown key should not hang forever
+    issue_url: https://github.com/dask/distributed/issues/3489
+    description: Read the full discussion first; the expected behaviour was debated. Implement the approach maintainers favoured, or stop and summarise the open questions if there is no agreement.
+    acceptance: ["Unknown key raises or times out as agreed in the issue", "Test covers it"]
+    max_acu_limit: 8
+
+  - id: dd-2378
+    repo: dask/distributed
+    type: docs
+    title: Document Client.scheduler_info
+    issue_url: https://github.com/dask/distributed/issues/2378
+    description: Expand the docstring to describe the returned structure and its keys, with a short example.
+    acceptance: ["Docs build passes", "Every top-level key in the return value is described"]
+    max_acu_limit: 3
+
+  - id: dd-1495
+    repo: dask/distributed
+    type: docs
+    title: List cytoolz as an optional dependency
+    issue_url: https://github.com/dask/distributed/issues/1495
+    description: Check whether cytoolz is still relevant. If it is, list it where optional dependencies are documented; if not, stop and report.
+    acceptance: ["Docs build passes"]
+    max_acu_limit: 2
