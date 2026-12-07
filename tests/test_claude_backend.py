@@ -1,0 +1,187 @@
+"""Claude Code backend tests. A fake `claude` script and a local bare repo: no network, no real agent."""
+import json
+import os
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+from devin_dispatch.backends import ALLOWED_TOOLS, DISALLOWED_TOOLS, ClaudeCodeBackend, classify_claude
+from devin_dispatch.report import summarise, to_markdown
+from devin_dispatch.runner import run_all
+from devin_dispatch.tasks import Task, load_tasks
+
+FAKE_CLAUDE = textwrap.dedent('''\
+    #!/usr/bin/env python3
+    import json, os, subprocess, sys, time
+    prompt = sys.stdin.read()
+    with open(os.environ["FAKE_ARGV_FILE"], "w") as f:
+        json.dump({"argv": sys.argv[1:], "prompt": prompt, "cwd": os.getcwd(), "path": os.environ["PATH"]}, f)
+    mode = os.environ.get("FAKE_CLAUDE_MODE", "success")
+    base = {"type": "result", "subtype": "success", "is_error": False, "result": "done",
+            "total_cost_usd": 0.42, "num_turns": 7, "session_id": "sess-1"}
+    if mode == "hang":
+        time.sleep(60)
+    if mode in ("success", "untested"):
+        open("agent_change.txt", "w").write("hello\\n")
+        if mode == "success":
+            subprocess.run(["git", "add", "-A"], check=True)
+            subprocess.run(["git", "commit", "-qm", "agent change"], check=True)
+        base["structured_output"] = {"summary": "s", "confidence": "high", "tests_passed": mode == "success", "blockers": []}
+    elif mode == "blocked":
+        base["structured_output"] = {"summary": "s", "confidence": "low", "tests_passed": False, "blockers": ["unclear spec"]}
+    elif mode == "budget":
+        base.update(subtype="error_max_budget_usd", is_error=True)
+    elif mode == "error":
+        base.update(is_error=True, result="boom")
+    elif mode == "garbage":
+        print("not json"); sys.exit(1)
+    print(json.dumps(base))
+''')
+
+
+def git(*args, cwd):
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "claude"
+    fake.write_text(FAKE_CLAUDE)
+    fake.chmod(0o755)
+    # local "upstream" with one commit, cloned like a GitHub repo would be
+    seed, bare = tmp_path / "seed", tmp_path / "upstream.git"
+    seed.mkdir()
+    git("init", "-q", "-b", "main", cwd=seed)
+    git("config", "user.email", "t@t", cwd=seed)
+    git("config", "user.name", "t", cwd=seed)
+    (seed / "README").write_text("x\n")
+    git("add", "-A", cwd=seed)
+    git("commit", "-qm", "init", cwd=seed)
+    git("clone", "-q", "--bare", str(seed), str(bare), cwd=tmp_path)
+    for k, v in {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}.items():
+        monkeypatch.setenv(k, v)
+    argv_file = tmp_path / "argv.json"
+    monkeypatch.setenv("FAKE_ARGV_FILE", str(argv_file))
+
+    def make(mode="success", **kw):
+        monkeypatch.setenv("FAKE_CLAUDE_MODE", mode)
+        return ClaudeCodeBackend(tmp_path / "work", tmp_path / "results" / "diffs", claude_bin=str(fake),
+                                 repo_url=lambda repo: str(bare), **kw)
+
+    return {"make": make, "tmp": tmp_path, "argv": argv_file}
+
+
+def task(id="t1", **kw):
+    return Task(id=id, repo="acme/widgets", type="bugfix", title="fix it", description="d",
+                extra_rules=["PR disclaimer: written by {agent_name}"], **kw)
+
+
+def test_success_produces_branch_diff_and_usd_cost(env):
+    r = env["make"]("success").run(task())
+    assert r["outcome"] == "changes_ready"
+    assert r["agent"] == "claude-code" and r["cost"] == 0.42 and r["cost_unit"] == "USD"
+    assert r["branch"] == "agent/t1" and r["num_turns"] == 7
+    assert "agent_change.txt" in Path(r["diff_path"]).read_text()
+    assert "1 file changed" in r["diff_stat"]
+
+
+def test_uncommitted_changes_are_committed_and_marked_untested(env):
+    r = env["make"]("untested").run(task())
+    assert r["outcome"] == "changes_untested"
+    log = subprocess.run(["git", "log", "-1", "--format=%s"], cwd=env["tmp"] / "work" / "acme__widgets" / "t1",
+                         capture_output=True, text=True).stdout
+    assert "uncommitted changes left by claude-code" in log
+
+
+@pytest.mark.parametrize("mode,expected", [
+    ("blocked", "needs_human"), ("budget", "budget_exceeded"), ("error", "error"), ("garbage", "error"),
+])
+def test_outcomes_without_changes(env, mode, expected):
+    assert env["make"](mode).run(task())["outcome"] == expected
+
+
+def test_timeout_kills_agent(env):
+    r = env["make"]("hang", timeout_seconds=1).run(task())
+    assert r["outcome"] == "timeout"
+
+
+def test_existing_worktree_is_not_overwritten(env):
+    backend = env["make"]("success")
+    backend.run(task())
+    marker = env["tmp"] / "work" / "acme__widgets" / "t1" / "agent_change.txt"
+    r = backend.run(task())
+    assert r["outcome"] == "dispatch_failed" and "already exists" in r["error"]
+    assert marker.read_text() == "hello\n"
+
+
+def test_failed_setup_stops_before_agent(env):
+    r = env["make"]("success", setup=["exit 3"]).run(task())
+    assert r["outcome"] == "setup_failed"
+    assert not env["argv"].exists()
+
+
+def test_setup_and_agent_get_venv_outside_worktree(env):
+    env["make"]("success", setup=['test -n "$VENV" && mkdir -p "$VENV/bin"']).run(task())
+    seen = json.loads(env["argv"].read_text())
+    venv = env["tmp"] / "work" / "acme__widgets" / "venvs" / "t1"
+    assert seen["path"].startswith(str(venv / "bin"))
+    assert not Path(seen["cwd"], "venvs").exists()
+
+
+def test_tool_permissions_and_prompt(env):
+    env["make"]("success", budget_usd=1.5).run(task(max_budget_usd=0.75))
+    seen = json.loads(env["argv"].read_text())
+    argv = seen["argv"]
+    allowed = argv[argv.index("--allowedTools") + 1: argv.index("--disallowedTools")]
+    assert allowed == ALLOWED_TOOLS
+    assert all(t in argv for t in DISALLOWED_TOOLS)
+    assert "Bash(git push:*)" not in allowed and "Bash(gh:*)" not in allowed
+    assert argv[argv.index("--max-budget-usd") + 1] == "0.75"  # per-task cap wins
+    assert "Do not push and do not open a pull request" in seen["prompt"]
+    assert "Open one pull request" not in seen["prompt"]
+    assert "written by Claude Code" in seen["prompt"]
+    assert "Devin" not in seen["prompt"]
+
+
+def test_claude_results_never_mention_the_other_agent(env, tmp_path):
+    log = tmp_path / "r.jsonl"
+    run_all(env["make"]("success"), [task()], log)
+    row = json.loads(log.read_text())
+    text = json.dumps({k: v for k, v in row.items() if k != "diff_path"})  # paths contain the test's own name
+    assert row["agent"] == "claude-code" and "devin" not in text.lower()
+
+
+def test_mixed_log_reports_agents_separately():
+    rows = [
+        {"task_id": "a", "task_type": "docs", "outcome": "pr_opened", "acus_consumed": 3, "pull_requests": []},
+        {"task_id": "b", "task_type": "docs", "outcome": "changes_ready", "agent": "claude-code", "cost": 0.5,
+         "cost_unit": "USD", "pull_requests": []},
+    ]
+    s = summarise(rows)
+    assert s["devin"]["overall"]["cost"] == 3 and s["claude-code"]["overall"]["cost"] == 0.5
+    md = to_markdown(s)
+    assert "## devin" in md and "## claude-code" in md and "Cost (ACU)" in md and "Cost (USD)" in md
+
+
+@pytest.mark.parametrize("out,has_diff,expected", [
+    (None, False, "error"),
+    ({"is_error": True, "subtype": "error_max_budget_usd"}, False, "budget_exceeded"),
+    ({"is_error": True, "subtype": "error_max_budget_usd"}, True, "changes_untested"),
+    ({"structured_output": {"tests_passed": True}}, True, "changes_ready"),
+    ({"structured_output": {"tests_passed": False}}, True, "changes_untested"),
+    ({"structured_output": {"blockers": ["x"]}}, False, "needs_human"),
+    ({"structured_output": {"blockers": []}}, False, "no_changes"),
+])
+def test_classify_claude(out, has_diff, expected):
+    assert classify_claude(out, has_diff) == expected
+
+
+def test_agent_name_placeholder_in_task_file(tmp_path):
+    f = tmp_path / "t.yaml"
+    f.write_text("rules: ['Written by {agent_name}']\ntasks:\n  - {id: a, repo: a/b, type: docs, title: t, description: d}\n")
+    t = load_tasks(f)[0]
+    assert "Written by Devin" in t.to_prompt("devin") and "Written by Claude Code" in t.to_prompt("claude-code")

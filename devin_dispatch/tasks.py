@@ -7,6 +7,14 @@ from typing import Any
 
 import yaml
 
+AGENT_NAMES = {"devin": "Devin", "claude-code": "Claude Code"}
+
+# How the agent hands work back: Devin opens a PR itself; local agents only commit, and a human pushes after review.
+DELIVERY_RULES = {
+    "devin": "- Open one pull request against the default branch with a clear description.",
+    "claude-code": "- Commit your work on the current branch with clear messages. Do not push and do not open a pull request.",
+}
+
 TASK_TYPES = {"migration", "tests", "security", "bugfix", "feature", "refactor", "docs", "lint"}
 
 # Devin fills this in at the end of each session, so every run gets the same self-report.
@@ -32,6 +40,7 @@ class Task:
     acceptance: list[str] = field(default_factory=list)
     issue_url: str | None = None
     max_acu_limit: int | None = None
+    max_budget_usd: float | None = None
     # repo-specific rules (e.g. the project's AI contribution policy), set from the file's top-level `rules:`
     extra_rules: list[str] = field(default_factory=list)
 
@@ -41,7 +50,8 @@ class Task:
         if "/" not in self.repo:
             raise ValueError(f"task {self.id}: repo must look like owner/name, got {self.repo!r}")
 
-    def to_prompt(self) -> str:
+    def to_prompt(self, agent: str = "devin") -> str:
+        agent_name = AGENT_NAMES[agent]
         lines = [
             f"Repository: https://github.com/{self.repo}",
             f"Task type: {self.type}",
@@ -59,10 +69,10 @@ class Task:
             "- Read CONTRIBUTING and follow the repo's existing style and tooling.",
             "- Run the existing test suite before and after your change and say what you ran.",
             "- Keep the diff to what the task needs. No drive-by refactors.",
-            "- Open one pull request against the default branch with a clear description.",
+            DELIVERY_RULES[agent],
             "- If you are blocked or the task is ambiguous, stop and explain instead of guessing.",
         ]
-        lines += [f"- {rule}" for rule in self.extra_rules]
+        lines += [f"- {rule.replace('{agent_name}', agent_name)}" for rule in self.extra_rules]
         return "\n".join(lines)
 
 

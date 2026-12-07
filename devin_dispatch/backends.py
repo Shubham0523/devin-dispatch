@@ -1,0 +1,249 @@
+"""Agent backends. Each turns one Task into one result line with the same schema.
+
+- DevinBackend: Devin cloud sessions via the v3 API.
+- ClaudeCodeBackend: Claude Code in headless mode (`claude -p`) in a local git worktree.
+
+The agent never pushes or talks to GitHub. Its work stays on a local branch until a human reviews it.
+"""
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Protocol
+
+from .client import DevinClient
+from .tasks import REPORT_SCHEMA, Task
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class Backend(Protocol):
+    name: str
+
+    def run(self, task: Task) -> dict[str, Any]: ...
+
+
+def base_result(task: Task, agent: str) -> dict[str, Any]:
+    return {"task_id": task.id, "task_type": task.type, "repo": task.repo, "title": task.title, "agent": agent}
+
+
+# ---------------------------------------------------------------- Devin
+
+BILLING_DETAILS = {
+    "usage_limit_exceeded", "out_of_credits", "out_of_quota", "no_quota_allocation", "payment_declined",
+    "org_usage_limit_exceeded", "user_usage_limit_exceeded", "total_session_limit_exceeded", "contract_expired",
+}
+
+
+def classify_devin(session: dict[str, Any]) -> str:
+    detail = session.get("status_detail")
+    if detail in BILLING_DETAILS:
+        return "billing_limit"
+    if session.get("status") == "error" or detail == "error":
+        return "error"
+    if session.get("pull_requests"):
+        return "pr_opened"
+    if detail in {"waiting_for_user", "waiting_for_approval"}:
+        return "needs_human"
+    if detail == "finished":
+        return "finished_no_pr"
+    return "stalled"
+
+
+class DevinBackend:
+    name = "devin"
+
+    def __init__(self, client: DevinClient, poll_seconds: float = 30, timeout_seconds: float = 3 * 3600):
+        self.client, self.poll_seconds, self.timeout_seconds = client, poll_seconds, timeout_seconds
+
+    def run(self, task: Task) -> dict[str, Any]:
+        started = time.monotonic()
+        created = self.client.create_session(
+            task.to_prompt(agent="devin"),
+            title=f"[{task.type}] {task.title}",
+            tags=["devin-dispatch", f"type:{task.type}", f"task:{task.id}"],
+            repos=[task.repo],
+            max_acu_limit=task.max_acu_limit,
+            structured_output_schema=REPORT_SCHEMA,
+        )
+        final = self.client.wait(created["session_id"], poll_seconds=self.poll_seconds, timeout_seconds=self.timeout_seconds)
+        acus = final.get("acus_consumed", 0)
+        return {
+            **base_result(task, self.name),
+            "session_id": created["session_id"],
+            "session_url": created.get("url"),
+            "outcome": classify_devin(final),
+            "status": final.get("status"),
+            "status_detail": final.get("status_detail"),
+            "acus_consumed": acus,
+            "cost": acus,
+            "cost_unit": "ACU",
+            "pull_requests": final.get("pull_requests", []),
+            "self_report": final.get("structured_output"),
+            "wall_seconds": round(time.monotonic() - started, 1),
+            "finished_at": _now(),
+        }
+
+
+# ---------------------------------------------------------------- Claude Code
+
+ALLOWED_TOOLS = [
+    "Read", "Edit", "Write", "Glob", "Grep",
+    "Bash(python:*)", "Bash(python3:*)", "Bash(pytest:*)", "Bash(pip:*)", "Bash(pre-commit:*)",
+    "Bash(git status:*)", "Bash(git diff:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git log:*)",
+    "Bash(git show:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)",
+]
+DISALLOWED_TOOLS = ["Bash(git push:*)", "Bash(gh:*)", "Bash(curl:*)", "Bash(wget:*)", "WebFetch", "WebSearch"]
+
+
+def classify_claude(out: dict[str, Any] | None, has_diff: bool) -> str:
+    """Outcome for a Claude Code run, from its JSON output and whether the branch has changes."""
+    if not out:
+        return "error"
+    report = out.get("structured_output") or {}
+    budget_hit = "budget" in json.dumps([out.get("subtype"), out.get("terminal_reason"), out.get("stop_reason")]).lower()
+    if budget_hit and not has_diff:
+        return "budget_exceeded"
+    if out.get("is_error") and not has_diff:
+        return "error"
+    if has_diff:
+        return "changes_ready" if report.get("tests_passed") is True else "changes_untested"
+    return "needs_human" if report.get("blockers") else "no_changes"
+
+
+def _git(args: list[str], cwd: Path, check: bool = True) -> str:
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+class ClaudeCodeBackend:
+    name = "claude-code"
+
+    def __init__(
+        self,
+        workdir: str | Path,
+        diffs_dir: str | Path,
+        *,
+        budget_usd: float = 2.0,
+        timeout_seconds: float = 45 * 60,
+        setup: list[str] | None = None,
+        model: str | None = None,
+        claude_bin: str = "claude",
+        repo_url: Callable[[str], str] = lambda repo: f"https://github.com/{repo}.git",
+    ):
+        self.workdir = Path(workdir).expanduser().resolve()
+        self.diffs_dir = Path(diffs_dir)
+        self.budget_usd, self.timeout_seconds = budget_usd, timeout_seconds
+        self.setup, self.model, self.claude_bin, self.repo_url = setup or [], model, claude_bin, repo_url
+        self._locks: dict[str, threading.Lock] = {}
+
+    # --- workspace
+
+    def _prepare_worktree(self, task: Task) -> tuple[Path, Path, str]:
+        repo_dir = self.workdir / task.repo.replace("/", "__")
+        base, worktree = repo_dir / "base", repo_dir / task.id
+        if worktree.exists():
+            raise FileExistsError(f"worktree {worktree} already exists; remove it to re-run this task")
+        with self._locks.setdefault(task.repo, threading.Lock()):
+            if not base.exists():
+                repo_dir.mkdir(parents=True, exist_ok=True)
+                _git(["clone", "--quiet", self.repo_url(task.repo), str(base)], cwd=repo_dir)
+            else:
+                _git(["fetch", "--quiet", "origin"], cwd=base)
+            default = _git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=base)
+            _git(["worktree", "add", "--quiet", "-b", f"agent/{task.id}", str(worktree), default], cwd=base)
+        venv = repo_dir / "venvs" / task.id  # outside the worktree so it never lands in the diff
+        return worktree, venv, _git(["rev-parse", "HEAD"], cwd=worktree)
+
+    def _env(self, venv: Path) -> dict[str, str]:
+        env = dict(os.environ)
+        env["VENV"], env["VIRTUAL_ENV"] = str(venv), str(venv)
+        env["PATH"] = f"{venv / 'bin'}{os.pathsep}{env.get('PATH', '')}"
+        return env
+
+    # --- agent
+
+    def _argv(self) -> list[str]:
+        argv = [
+            self.claude_bin, "-p", "--output-format", "json",
+            "--json-schema", json.dumps(REPORT_SCHEMA),
+            "--max-budget-usd", str(self.budget_usd),
+            "--permission-mode", "acceptEdits",
+            "--allowedTools", *ALLOWED_TOOLS,
+            "--disallowedTools", *DISALLOWED_TOOLS,
+        ]
+        if self.model:
+            argv += ["--model", self.model]
+        return argv
+
+    def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float) -> tuple[dict | None, bool, str]:
+        argv = self._argv()
+        argv[argv.index("--max-budget-usd") + 1] = str(budget)
+        proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            stdout, stderr = proc.communicate(prompt, timeout=self.timeout_seconds)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)  # kill the agent and anything it started (test runs etc.)
+            proc.communicate()
+            return None, True, "timed out"
+        try:
+            return json.loads(stdout), False, stderr[-2000:]
+        except json.JSONDecodeError:
+            return None, False, (stderr or stdout)[-2000:]
+
+    # --- main
+
+    def run(self, task: Task) -> dict[str, Any]:
+        started = time.monotonic()
+        result = {**base_result(task, self.name), "cost": 0.0, "cost_unit": "USD", "pull_requests": []}
+        try:
+            worktree, venv, base_sha = self._prepare_worktree(task)
+        except Exception as exc:
+            return {**result, "outcome": "dispatch_failed", "error": str(exc), "finished_at": _now()}
+        result["branch"] = f"agent/{task.id}"
+        env = self._env(venv)
+
+        for cmd in self.setup:
+            r = subprocess.run(cmd, shell=True, cwd=worktree, env=env, capture_output=True, text=True, timeout=1800)
+            if r.returncode != 0:
+                return {**result, "outcome": "setup_failed", "error": f"{cmd}: {r.stderr[-1500:]}", "finished_at": _now()}
+
+        out, timed_out, err = self._run_claude(task.to_prompt(agent="claude-code"), worktree, env,
+                                               task.max_budget_usd or self.budget_usd)
+
+        if _git(["status", "--porcelain"], cwd=worktree):
+            _git(["add", "-A"], cwd=worktree)
+            _git(["commit", "--quiet", "-m", f"agent({task.id}): uncommitted changes left by claude-code"], cwd=worktree)
+        diff = _git(["diff", base_sha, "HEAD"], cwd=worktree)
+        diff_path = None
+        if diff:
+            self.diffs_dir.mkdir(parents=True, exist_ok=True)
+            diff_path = self.diffs_dir / f"{task.id}.diff"
+            diff_path.write_text(diff + "\n")
+
+        outcome = "timeout" if timed_out else classify_claude(out, bool(diff))
+        out = out or {}
+        return {
+            **result,
+            "outcome": outcome,
+            "session_id": out.get("session_id"),
+            "cost": round(out.get("total_cost_usd") or 0.0, 4),
+            "num_turns": out.get("num_turns"),
+            "self_report": out.get("structured_output"),
+            "diff_stat": _git(["diff", "--shortstat", base_sha, "HEAD"], cwd=worktree) or None,
+            "diff_path": str(diff_path) if diff_path else None,
+            "error": None if outcome not in {"error", "timeout"} else (out.get("result") or err),
+            "wall_seconds": round(time.monotonic() - started, 1),
+            "finished_at": _now(),
+        }

@@ -26,11 +26,11 @@ def test_end_to_end_against_mock(tmp_path):
     outcomes = {r["task_id"]: r["outcome"] for r in results}
     assert outcomes == {"t1": "pr_opened", "t2": "pr_opened", "t3": "error", "t4": "needs_human"}
 
-    summary = summarise(load_results(log))
+    summary = summarise(load_results(log))["devin"]
     assert summary["overall"]["tasks"] == 4
-    assert summary["overall"]["pr_opened"] == 2
+    assert summary["overall"]["success"] == 2
     assert summary["by_type"]["tests"]["tasks"] == 2
-    assert "| migration | 1 | 1 | 100% |" in to_markdown(summary)
+    assert "| migration | 1 | 1 | 100% |" in to_markdown(summarise(load_results(log)))
 
 
 def test_rerun_skips_finished_tasks(tmp_path):

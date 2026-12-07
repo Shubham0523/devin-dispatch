@@ -1,95 +1,76 @@
-# Pilot backlog for dask/distributed, drawn from open "good first issue" tickets (checked 2026-12-05).
-# Before a live run: confirm each issue is still open and nobody has claimed it, and comment on the
-# issue that you are working on it.
+# Pilot backlog for dask/distributed.
 #
-# dask's AI policy (docs/source/develop.rst, "Automated Contributions and AI Policy"):
-# agents may open DRAFT PRs only, clearly tagged as AI-written; the human must review, understand and
-# rewrite all prose before marking ready. These rules are added to every prompt.
+# Selection (2026-12-07): open issues with no assignee and no linked PR (`devin-dispatch check` verifies this),
+# scoped small enough for one agent session, mixing features and bugfixes.
+# History: the first backlog (9 "good first issue" tickets, 2026-12-05) was dropped after a re-check found
+# 8 of 9 already had a linked PR. Dispatching duplicates would waste maintainers' time.
+#
+# dask's AI policy (docs/source/develop.rst, "Automated Contributions and AI Policy"): agents may open
+# DRAFT PRs only, clearly tagged as AI-written; the human must review, understand and rewrite all prose
+# before marking ready. Local agents (claude-code) never push; a human opens PRs after review.
+
+setup:
+  # dask develops with pixi; an equivalent per-task venv is created OUTSIDE the worktree ($VENV)
+  - uv venv --quiet --python 3.12 "$VENV"
+  - uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-timeout pytest-rerunfailures bokeh
 
 rules:
-  - "Open the pull request as a DRAFT only, and start its description with: 'Draft written by an AI agent (Devin). Not yet reviewed by a human.'"
-  - "Fill in every section of the repository's PR template and link the issue."
+  - "If you would open a pull request, it must be a DRAFT whose description starts with: 'Draft written by an AI agent ({agent_name}). Not yet reviewed by a human.'"
   - "Do not comment on the issue or on any other discussion. Leave all communication to the human contributor."
-  - "Follow docs/source/develop.rst: run the relevant tests with pytest and pre-commit before opening the PR."
+  - "Run only the test files relevant to your change (for example `pytest distributed/tests/test_worker.py -k <name>`); the full suite takes too long."
+  - "Add or update a test that fails without your change and passes with it."
 
 tasks:
-  - id: dd-9106
-    repo: dask/distributed
-    type: feature
-    title: Add a way to check whether a plugin is registered
-    issue_url: https://github.com/dask/distributed/issues/9106
-    description: Read the issue and its comments, then add the API the maintainers discussed, with tests.
-    acceptance: ["New public method is documented", "Unit tests cover present and absent plugins"]
-    max_acu_limit: 6
-
-  - id: dd-8000
-    repo: dask/distributed
-    type: feature
-    title: Log the address of clients in the scheduler log
-    issue_url: https://github.com/dask/distributed/issues/8000
-    description: When a client connects or disconnects, include its address in the scheduler's log line.
-    acceptance: ["A test asserts the address appears in the log output"]
-    max_acu_limit: 4
-
-  - id: dd-8559
-    repo: dask/distributed
-    type: feature
-    title: Warn when LocalCluster starts without network access
-    issue_url: https://github.com/dask/distributed/issues/8559
-    description: Detect the no-network case described in the issue and emit a clear warning instead of failing silently.
-    acceptance: ["Warning text tells the user what to do", "Test covers the warning path"]
-    max_acu_limit: 6
-
   - id: dd-6243
     repo: dask/distributed
     type: feature
     title: Include Worker._missing_dep_flight in cluster dumps
     issue_url: https://github.com/dask/distributed/issues/6243
-    description: Add the field to the worker state captured by cluster dumps, following how other fields are serialised.
-    acceptance: ["Existing cluster dump tests pass", "A test checks the new field is present"]
-    max_acu_limit: 5
+    description: Add the field to the worker state captured by cluster dumps, following how the neighbouring fields are serialised.
+    acceptance: ["The field appears in a cluster dump", "Existing cluster dump tests pass"]
+    max_budget_usd: 2
 
-  - id: dd-3007
+  - id: dd-7994
     repo: dask/distributed
     type: bugfix
-    title: Fix AttributeError on MultiProgressWidget.elapsed_time
-    issue_url: https://github.com/dask/distributed/issues/3007
-    description: Reproduce the error from the issue, find the root cause and fix it, with a regression test.
-    acceptance: ["Regression test fails before the fix and passes after"]
-    max_acu_limit: 6
+    title: Don't print the dashboard address when the dashboard isn't available
+    issue_url: https://github.com/dask/distributed/issues/7994
+    description: Read the issue. When the dashboard is not actually running (for example bokeh missing or dashboard disabled), the scheduler should not log or report a dashboard address as if it were.
+    acceptance: ["No dashboard address is logged when the dashboard is unavailable", "Normal case unchanged"]
+    max_budget_usd: 2
 
-  - id: dd-4429
+  - id: dd-8303
     repo: dask/distributed
     type: bugfix
-    title: Make LocalCluster use the default ports
-    issue_url: https://github.com/dask/distributed/issues/4429
-    description: Investigate why LocalCluster does not use the default scheduler and dashboard ports, and fix it if the issue still reproduces. If it no longer reproduces, stop and report that.
-    acceptance: ["Behaviour matches the documented defaults", "Test covers it"]
-    max_acu_limit: 6
+    title: client.map with an async function should accept keyword arguments
+    issue_url: https://github.com/dask/distributed/issues/8303
+    description: Reproduce the failure from the issue, find the root cause, and fix it.
+    acceptance: ["client.map(async_fn, xs, key=value) works", "Regression test covers it"]
+    max_budget_usd: 2
 
-  - id: dd-3489
+  - id: dd-8500
     repo: dask/distributed
     type: bugfix
-    title: client.get() on an unknown key should not hang forever
-    issue_url: https://github.com/dask/distributed/issues/3489
-    description: Read the full discussion first; the expected behaviour was debated. Implement the approach maintainers favoured, or stop and summarise the open questions if there is no agreement.
-    acceptance: ["Unknown key raises or times out as agreed in the issue", "Test covers it"]
-    max_acu_limit: 8
+    title: Future.__del__ should not log ignored exceptions during interpreter shutdown
+    issue_url: https://github.com/dask/distributed/issues/8500
+    description: Reproduce the noisy "Exception ignored in Future.__del__" at shutdown described in the issue and make __del__ safe when the interpreter or client is already shutting down.
+    acceptance: ["No exception is logged in the reproducer", "Normal release behaviour unchanged"]
+    max_budget_usd: 2
 
-  - id: dd-2378
+  - id: dd-8506
     repo: dask/distributed
-    type: docs
-    title: Document Client.scheduler_info
-    issue_url: https://github.com/dask/distributed/issues/2378
-    description: Expand the docstring to describe the returned structure and its keys, with a short example.
-    acceptance: ["Docs build passes", "Every top-level key in the return value is described"]
-    max_acu_limit: 3
+    type: feature
+    title: Support returning exceptions for failed tasks in Client.gather
+    issue_url: https://github.com/dask/distributed/issues/8506
+    description: Read the issue and check what Client.gather's `errors=` parameter already supports. Implement the behaviour the issue asks for in the way most consistent with the existing API, or stop and explain if it already exists.
+    acceptance: ["Failed tasks can be returned as exception objects in place", "Docstring updated", "Test covers it"]
+    max_budget_usd: 2
 
-  - id: dd-1495
+  - id: dd-8905
     repo: dask/distributed
-    type: docs
-    title: List cytoolz as an optional dependency
-    issue_url: https://github.com/dask/distributed/issues/1495
-    description: Check whether cytoolz is still relevant. If it is, list it where optional dependencies are documented; if not, stop and report.
-    acceptance: ["Docs build passes"]
-    max_acu_limit: 2
+    type: bugfix
+    title: Opening the TCP comm port in a browser should not raise an exception
+    issue_url: https://github.com/dask/distributed/issues/8905
+    description: Reproduce by sending an HTTP request to a scheduler's TCP comm port. The server should reject the malformed connection cleanly (closed, logged at debug or a single clear warning) instead of raising an unhandled exception.
+    acceptance: ["No traceback for an HTTP request on the comm port", "Test covers it"]
+    max_budget_usd: 2
