@@ -61,6 +61,22 @@ DEVIN_API_KEY=mock DEVIN_ORG_ID=org-demo uv run devin-dispatch run examples/task
   --base-url http://127.0.0.1:8765 --poll-seconds 0.2
 ```
 
+## Historical replay (SWE-bench style)
+
+Before an agent touches a customer's open backlog, replay bugs the customer **already fixed**. The agent gets the pre-fix code with no git history, plus the issue text. It is then scored with the tests that shipped with the real fix. You get pass/fail evidence on the customer's own code, and nothing goes upstream.
+
+```bash
+# Find merged bug-fix PRs with tests, and keep the ones whose tests fail before the fix and pass after
+uv run devin-dispatch replay build --repo dask/distributed --since 2024-06-01 --want 10 \
+  --workdir ../pilot-work --out tasks/dask-replay.yaml
+
+# Run any agent on them, then score with the project's own tests
+uv run devin-dispatch run tasks/dask-replay.yaml --agent claude-code --workdir ../pilot-work \
+  --log pilot/dask-replay-claude-code/results.jsonl --timeout-minutes 40
+uv run devin-dispatch replay score tasks/dask-replay.yaml --log pilot/dask-replay-claude-code/results.jsonl --workdir ../pilot-work
+uv run devin-dispatch report --log pilot/dask-replay-claude-code/scored.jsonl
+```
+
 ## Pilot target: dask/distributed
 
 [`tasks/dask-distributed.yaml`](tasks/dask-distributed.yaml) holds 6 open issues with no assignee and no linked PR: 4 bugfixes and 2 features in a production distributed-computing library.
@@ -73,4 +89,5 @@ dask's AI policy allows agents to open draft PRs only, labelled as AI-written, a
 
 - Devin backend: built, tested against the mock API. Live runs need credits.
 - Claude Code backend: built and tested. The dask environment setup is verified (dask installs and its cluster-dump tests pass).
-- Live pilot results: **not run yet.** They'll be published in `pilot/` with the agent named on every line.
+- Historical replay: built and run. **First result: Claude Code resolved 2 of 4 real dask/distributed bugs, scored by dask's own tests, at about $0.54 per resolved bug.** See [`pilot/dask-replay-claude-code/RESULTS.md`](pilot/dask-replay-claude-code/RESULTS.md).
+- Live runs on open issues: not run yet. Results will go in `pilot/`, with the agent named on every line.

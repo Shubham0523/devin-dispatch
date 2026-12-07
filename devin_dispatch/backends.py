@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import signal
 import subprocess
 import threading
@@ -160,8 +161,19 @@ class ClaudeCodeBackend:
                 _git(["clone", "--quiet", self.repo_url(task.repo), str(base)], cwd=repo_dir)
             else:
                 _git(["fetch", "--quiet", "origin"], cwd=base)
-            default = _git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=base)
-            _git(["worktree", "add", "--quiet", "-b", f"agent/{task.id}", str(worktree), default], cwd=base)
+            if task.replay:
+                # History-free snapshot: a worktree would share the object store, so the agent could find the real fix.
+                worktree.mkdir(parents=True)
+                sha = task.replay["base_sha"]
+                subprocess.run(f"git archive {shlex.quote(sha)} | tar -x -C {shlex.quote(str(worktree))}",
+                               shell=True, cwd=base, check=True)
+                _git(["init", "--quiet", "-b", "main"], cwd=worktree)
+                _git(["add", "-A"], cwd=worktree)
+                _git(["-c", "user.name=devin-dispatch", "-c", "user.email=devin-dispatch@localhost",
+                      "commit", "--quiet", "-m", f"snapshot of {sha[:12]}"], cwd=worktree)
+            else:
+                default = _git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=base)
+                _git(["worktree", "add", "--quiet", "-b", f"agent/{task.id}", str(worktree), default], cwd=base)
         venv = repo_dir / "venvs" / task.id  # outside the worktree so it never lands in the diff
         return worktree, venv, _git(["rev-parse", "HEAD"], cwd=worktree)
 
@@ -211,7 +223,7 @@ class ClaudeCodeBackend:
             worktree, venv, base_sha = self._prepare_worktree(task)
         except Exception as exc:
             return {**result, "outcome": "dispatch_failed", "error": str(exc), "finished_at": _now()}
-        result["branch"] = f"agent/{task.id}"
+        result["branch"] = None if task.replay else f"agent/{task.id}"
         env = self._env(venv)
 
         for cmd in self.setup:

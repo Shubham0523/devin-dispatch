@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import Any
 
 # What counts as a usable result for each agent: Devin opens PRs itself; local agents leave a reviewed-ready branch.
-SUCCESS = {"devin": {"pr_opened"}, "claude-code": {"changes_ready"}}
+# In scored replay logs, `resolved` (the project's own tests pass) replaces the agent's self-assessment.
+SUCCESS = {"devin": {"pr_opened", "resolved"}, "claude-code": {"changes_ready", "resolved"}}
 UNITS = {"devin": "ACU", "claude-code": "USD"}
 
 

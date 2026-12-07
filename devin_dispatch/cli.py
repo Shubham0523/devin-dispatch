@@ -93,6 +93,42 @@ def check(tasks_file: Path) -> None:
         typer.echo(f"{t.id}\t{t.issue_url}\t{d['state']}\t{assignees}\t{prs}\t{'FREE' if free else 'taken'}")
 
 
+replay_app = typer.Typer(no_args_is_help=True, help="Historical replay: score agents on issues the project already fixed.")
+app.add_typer(replay_app, name="replay")
+
+DEFAULT_SETUP = ['uv venv --quiet --python 3.12 "$VENV"',
+                 'uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-timeout pytest-rerunfailures bokeh']
+
+
+@replay_app.command("build")
+def replay_build(
+    repo: str = typer.Option(..., help="owner/name"),
+    since: str = typer.Option(..., help="Only PRs merged on/after this date (YYYY-MM-DD); later = less training-data overlap"),
+    want: int = typer.Option(10, help="Stop after this many validated tasks"),
+    max_candidates: int = typer.Option(25),
+    workdir: Path = typer.Option(..., help="Where the base clone and temporary validation worktrees live"),
+    out: Path = typer.Option(..., help="Task file to write"),
+) -> None:
+    from .replay import build
+
+    tasks = build(repo, since, want, workdir, DEFAULT_SETUP, out, max_candidates=max_candidates)
+    typer.echo(f"wrote {len(tasks)} validated tasks to {out}")
+
+
+@replay_app.command("score")
+def replay_score(
+    tasks_file: Path = typer.Argument(...),
+    log: Path = typer.Option(..., help="results.jsonl from `run`"),
+    workdir: Path = typer.Option(..., help="Same --workdir the run used"),
+    out: Path = typer.Option(None, help="Default: <log dir>/scored.jsonl"),
+) -> None:
+    from .replay import score
+
+    out = out or log.parent / "scored.jsonl"
+    score(tasks_file, log, workdir, out)
+    typer.echo(f"wrote {out}; run `devin-dispatch report --log {out}`")
+
+
 @app.command("mock-server")
 def mock_server(port: int = 8765) -> None:
     """Serve the fake Devin API locally. Point runs at it with --base-url http://127.0.0.1:8765."""

@@ -41,6 +41,8 @@ class Task:
     issue_url: str | None = None
     max_acu_limit: int | None = None
     max_budget_usd: float | None = None
+    # historical replay metadata (base_sha, fix_sha, tests); the agent gets a history-free snapshot at base_sha
+    replay: dict[str, Any] | None = None
     # repo-specific rules (e.g. the project's AI contribution policy), set from the file's top-level `rules:`
     extra_rules: list[str] = field(default_factory=list)
 

@@ -1,0 +1,162 @@
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-timeout pytest-rerunfailures bokeh
+rules:
+- This is a snapshot of the repository from when the issue was open. Fix the issue in the source code.
+- Do not look for or reconstruct the project's own fix; solve it from the issue and the code.
+- Your change will be checked with the project's own tests. Run the tests most relevant to your change.
+tasks:
+- id: replay-9391
+  repo: dask/distributed
+  type: bugfix
+  title: Client.cancel drops the client when it reaches a task that no client wants
+  description: "**Describe the issue**:\n\nSince 2023.12.0, `Client.cancel` makes the scheduler drop the whole client when\
+    \ the cancellation reaches a task that no client wants. That can be a dependent the client has already released, or an\
+    \ intermediate task of a graph, such as the per-chunk tasks of `x.sum()` after `x = x.persist()`. Every future the client\
+    \ holds is then cancelled, including unrelated ones.\n\nThe scheduler log shows:\n\n```\ndistributed.core - ERROR - Exception\
+    \ while handling op register-client\n...\n  File \"distributed/scheduler.py\", line 5777, in stimulus_cancel\n    self.stimulus_cancel(\n\
+    \  File \"distributed/scheduler.py\", line 5786, in stimulus_cancel\n    assert ts.who_wants\nAssertionError\n```\n\n\
+    `stimulus_cancel` recurses into the dependents of the key it cancels, and for a dependent with no `who_wants` the assert\
+    \ fails. The exception escapes `handle_stream`, so `add_client`'s `finally` calls `remove_client`, which releases every\
+    \ key the client wants.\n\nThe assert came in with #8331, when `who_wants` became `set | None`. Before that `who_wants`\
+    \ was always a set and there was no assert, so an empty set did no harm.\n\n**Minimal Complete Verifiable Example**:\n\
+    \n```python\nimport time\n\nfrom distributed import Client\n\n\ndef inc(v):\n    return v + 1\n\n\nif __name__ == \"__main__\"\
+    :\n    with Client(processes=False, dashboard_address=None) as client:\n        x = client.submit(inc, 1, key=\"x\")\n\
+    \        y = client.submit(inc, x, key=\"y\")\n        z = client.submit(inc, y, key=\"z\")\n        other = client.submit(inc,\
+    \ 10, key=\"other\")\n        assert z.result() == 4 and other.result() == 11\n        del y  # still on the scheduler\
+    \ because z depends on it\n\n        client.cancel(x)\n        time.sleep(1)\n\n        for name, fut in [(\"z\", z),\
+    \ (\"other\", other)]:\n            try:\n                print(name, fut.result())\n            except Exception as e:\n\
+    \                print(name, \"raised\", type(e).__name__, str(e).splitlines()[0])\n```\n\nThis worked in 2023.11.0 (`z\
+    \ 4`, `other 11`). On 2026.8.0 and main it prints:\n\n```\nz raised FutureCancelledError z cancelled for reason: scheduler-connection-lost.\n\
+    other raised FutureCancelledError other cancelled for reason: scheduler-connection-lost.\n```\n\nThe same happens with\
+    \ a collection, where `total` and every other future of the client get cancelled:\n\n```python\nimport dask.array as da\n\
+    \nx = da.ones((20, 20), chunks=10).persist()\ntotal = client.compute(x.sum())\ntotal.result()\nclient.cancel(x)  # the\
+    \ per-chunk sum tasks depend on x and no client wants them\n```\n\n**Anything else we need to know?**:\n\n`force=True`\
+    \ goes through the same assert. I couldn't find an existing issue for this. I have a fix with a test and will open a PR.\n\
+    \n**Environment**:\n\n- Dask version: 2026.8.0 and main (dc182bda), also checked 2023.11.0, 2023.12.0, 2024.12.1 and 2025.11.0\n\
+    - Python version: 3.11, 3.12\n- Operating System: Linux, macOS\n- Install method (conda, pip, source): pip, source"
+  replay:
+    issue: 9390
+    fix_pr: 9391
+    fix_sha: 4347eadbc015d6249be450350e6cf09c01a3089c
+    base_sha: 4f2b43de644a1c9e12f9e740c6b6206fca168b69
+    merged_at: '2026-11-30T13:27:55Z'
+    test_files:
+    - distributed/tests/test_client.py
+    fail_to_pass:
+    - distributed/tests/test_client.py::test_cancel_dependent_not_wanted_by_any_client[False-False]
+    - distributed/tests/test_client.py::test_cancel_dependent_not_wanted_by_any_client[False-True]
+    - distributed/tests/test_client.py::test_cancel_dependent_not_wanted_by_any_client[True-False]
+    - distributed/tests/test_client.py::test_cancel_dependent_not_wanted_by_any_client[True-True]
+    pass_to_pass:
+    - distributed/tests/test_client.py::test_cancel
+    - distributed/tests/test_client.py::test_cancel_before_known_to_scheduler
+    - distributed/tests/test_client.py::test_cancel_clears_processing
+    - distributed/tests/test_client.py::test_cancel_collection
+    - distributed/tests/test_client.py::test_cancel_multi_client
+    - distributed/tests/test_client.py::test_cancel_sync
+    - distributed/tests/test_client.py::test_cancel_tuple_key
+- id: replay-9393
+  repo: dask/distributed
+  type: bugfix
+  title: Worker crashes with InvalidTransition fetch->waiting when computing a task it is fetching
+  description: "**Describe the issue**:\n\nA worker crashes with `InvalidTransition` when the scheduler asks it to compute\
+    \ a task it is fetching, and one of the task's dependencies isn't in memory or scheduled to run on that worker and nothing\
+    \ else there waits for it:\n\n```\ndistributed.worker_state_machine.InvalidTransition: InvalidTransition: 'x' :: fetch->waiting\n\
+    ```\n\nThe cause is `RecommendationsConflict(\"Mismatched recommendations for 'y': released vs. fetch\")`. `Worker.handle_stimulus`\
+    \ is decorated with `@fail_hard`, so the worker shuts down.\n\nThere is no `fetch -> waiting` transition, so `WorkerState._transition`\
+    \ goes through `released`. `_transition_generic_released` recommends `released` for every dependency with no other waiters\
+    \ that isn't in `memory`, `waiting`, `ready`, `constrained`, `executing` or `long-running`, and a dependency that `compute-task`\
+    \ just created is in `released`. `_transition_released_waiting` then recommends `fetch` for the same dependency, and `merge_recs_instructions`\
+    \ raises.\n\nThis is the race from #6244 and #6248 (the AMM asks for a replica, then the task gets computed on that worker\
+    \ instead), when the task has a dependency that isn't in memory on that worker. `test_fetch_via_amm_to_compute` covers\
+    \ the case without a dependency, which works.\n\nI found this with a stress test that retires a worker under memory pressure\
+    \ while the client cancels some futures and resubmits them under the same keys. It happened once in about 3,700 runs.\
+    \ The worker's story for the key started with an `ensure-task-exists` from `active_memory_manager`. The worker died, and\
+    \ the graph still finished correctly on the remaining worker.\n\n**Minimal Complete Verifiable Example**:\n\n```python\n\
+    from distributed.utils_test import ws  # noqa: F401\nfrom distributed.worker_state_machine import (\n    AcquireReplicasEvent,\n\
+    \    ComputeTaskEvent,\n    PauseEvent,\n)\n\n\ndef test_acquire_replicas_to_compute_with_dependency(ws):\n    ws2 = \"\
+    127.0.0.1:2\"\n    ws.handle_stimulus(\n        PauseEvent(stimulus_id=\"s1\"),  # keeps x in fetch\n        AcquireReplicasEvent(who_has={\"\
+    x\": [ws2]}, nbytes={\"x\": 1}, stimulus_id=\"s2\"),\n        ComputeTaskEvent.dummy(\"x\", who_has={\"y\": [ws2]}, stimulus_id=\"\
+    s3\"),\n    )  # InvalidTransition: 'x' :: fetch->waiting\n```\n\nPausing is only a way to keep `x` in `fetch`. A busy\
+    \ peer or the transfer limits do the same. It also happens through real workers with `Scheduler.request_acquire_replicas`,\
+    \ like `test_fetch_via_amm_to_compute` but with the dependency on a third worker. The worker that was fetching the key\
+    \ dies, and the task hangs if it is restricted to that worker.\n\n**Anything else we need to know?**:\n\n`missing -> waiting`\
+    \ has its own transition (`_transition_missing_waiting`) and doesn't have this problem. A `fetch -> waiting` transition\
+    \ that does the same thing (purge the task, then `_transition_released_waiting`) fixes it. I have that with tests and\
+    \ will open a PR.\n\n`error -> waiting` goes through `released` the same way and fails the same way in a `WorkerState`\
+    \ test. I couldn't find a way to reach it from the scheduler: before an erred task is retried, the scheduler sends `free-keys`\
+    \ to the workers it erred on. #7967, which added that case, wasn't sure it can happen either, so I've left it out.\n\n\
+    **Environment**:\n\n- Dask version: 2026.8.0 and main at dc182bda\n- Python version: 3.12\n- Operating System: Linux,\
+    \ macOS\n- Install method (conda, pip, source): pip, source"
+  replay:
+    issue: 9392
+    fix_pr: 9393
+    fix_sha: 4f2b43de644a1c9e12f9e740c6b6206fca168b69
+    base_sha: b8fbd9a9d5b46939c5c5fe7483674f60745ddbbd
+    merged_at: '2026-11-30T11:46:39Z'
+    test_files:
+    - distributed/tests/test_worker_state_machine.py
+    fail_to_pass:
+    - distributed/tests/test_worker_state_machine.py::test_acquire_replicas_to_compute_with_dependency
+    - distributed/tests/test_worker_state_machine.py::test_fetch_via_amm_to_compute_with_dependency
+    pass_to_pass:
+    - distributed/tests/test_worker_state_machine.py::test_fetch_via_amm_to_compute
+- id: replay-9351
+  repo: dask/distributed
+  type: bugfix
+  title: Bokeh 3.10 breaks LocalCluster shutdown on a running event loop
+  description: "### Minimal Complete Verifiable Example\n\nWith `distributed==2026.7.1` and `bokeh==3.10.0`:\n\n```python\n\
+    from distributed import Client\n\nclient = Client(processes=False)\nclient.close()\n```\n\n### Observed behavior\n\n`Client.close()`\
+    \ raises:\n\n```text\nTraceback (most recent call last):\n  File \"distributed/scheduler.py\", line 4513, in close\n \
+    \   self.stop_services()\n  File \"distributed/node.py\", line 79, in stop_services\n    application.stop()\n  File \"\
+    bokeh/server/tornado.py\", line 761, in stop\n    raise RuntimeError(\"Cannot synchronously wait on a running event loop;\
+    \ use 'await stop_async()'\")\nRuntimeError: Cannot synchronously wait on a running event loop; use 'await stop_async()'\n\
+    ```\n\nThe scheduler's asynchronous `close()` path invokes the synchronous Bokeh application `stop()` method. Bokeh 3.10\
+    \ rejects that call when its event loop is running.\n\n### Expected behavior\n\n`Client.close()` shuts down the local\
+    \ cluster without raising.\n\n### Environment and regression range\n\n- Python 3.14.7\n- distributed 2026.7.1\n- bokeh\
+    \ 3.10.0\n- tornado 6.5.8\n- Linux aarch64\n\nThe reproducer passes with Bokeh 3.9.2. It also passes with Bokeh 3.10.0\
+    \ when the dashboard service is disabled:\n\n```python\nclient = Client(processes=False, dashboard_address=None)\nclient.close()\n\
+    ```\n\nWe also reproduced the failure in CI on Python 3.12 through 3.14, x86_64 and aarch64. In an eight-worker pytest\
+    \ run, each worker's module-scoped client fixture failed during teardown while all test bodies passed:\n\nhttps://github.com/NVIDIA/cudf/actions/runs/32277617246/job/96196009417"
+  replay:
+    issue: 9350
+    fix_pr: 9351
+    fix_sha: c88eb0b8c458940ebbe11ba67900b0035f2c0877
+    base_sha: b6d33471016c7601cada748349ee8b34b86853cf
+    merged_at: '2026-08-20T16:30:06Z'
+    test_files:
+    - distributed/tests/test_scheduler.py
+    fail_to_pass:
+    - distributed/tests/test_scheduler.py::test_dashboard_address
+    - distributed/tests/test_scheduler.py::test_stop_services
+    pass_to_pass: []
+- id: replay-9282
+  repo: dask/distributed
+  type: bugfix
+  title: High latency can cause `get_task_stream()` to miss tasks
+  description: "**Describe the issue**:\n\nWhen submitting a task after starting a cluster, it is not available per `get_task_stream()`\
+    \ inquiry. If we \"ping\" the cluster first by invoking an initial `get_task_stream()`, everything is accounted for perfectly\
+    \ afterwards.\n\n**Minimal Complete Verifiable Example**:\n\n```python\n#!/usr/bin/env python\nfrom dask.distributed import\
+    \ Client\n\n\ndef main():\n    with Client() as client:\n\n        # FIXME: The program succeeds only when this line is\
+    \ active.\n        # tasks = client.get_task_stream()\n\n        # Submit dummy task.\n        client.submit(lambda: True).result()\n\
+    \n        # Inquire tasks and validate the submitted task has been run.\n        tasks = client.get_task_stream()\n  \
+    \      if not tasks:\n            raise RuntimeError(\"No tasks have been recorded\")\n        task = tasks[-1]\n    \
+    \    assert task[\"key\"].startswith(\"lambda\"), f\"Task has wrong key: {task['key']}\"\n        assert task[\"status\"\
+    ] == \"OK\", f\"Task status not OK: {task['status']}\"\n        print(\"SUCCESS\")\n\n\nif __name__ == \"__main__\":\n\
+    \    main()\n```\n\n**Anything else we need to know?**:\n\nWe have been running into this on behalf of those downstream\
+    \ exercises:\n- https://github.com/crate/cratedb-toolkit/pull/788\n- https://github.com/crate/cratedb-examples/pull/1676\n\
+    \n**Environment**:\n\n- Dask version: 2026.3.0\n- Python version: 3.13\n- Operating System: macOS / Linux\n- Install method\
+    \ (conda, pip, source): OCI / conda / uv\n\n**Kudos**:\n\nThank you for conceiving Dask. It's a true gem."
+  replay:
+    issue: 9253
+    fix_pr: 9282
+    fix_sha: de408989e652b923194e8a53b79fc5e108789c4f
+    base_sha: fbc5b3beaa0cdc73495cf282c30833f2df5f0cc0
+    merged_at: '2026-06-09T11:29:57Z'
+    test_files:
+    - distributed/diagnostics/tests/test_task_stream.py
+    fail_to_pass:
+    - distributed/diagnostics/tests/test_task_stream.py::test_collect_start_index
+    pass_to_pass:
+    - distributed/diagnostics/tests/test_task_stream.py::test_collect

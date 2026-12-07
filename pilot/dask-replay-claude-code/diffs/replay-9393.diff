@@ -1,0 +1,79 @@
+diff --git a/distributed/tests/test_worker_state_machine.py b/distributed/tests/test_worker_state_machine.py
+index 44f01c2..78a0517 100644
+--- a/distributed/tests/test_worker_state_machine.py
++++ b/distributed/tests/test_worker_state_machine.py
+@@ -622,6 +622,46 @@ async def test_fetch_via_amm_to_compute(c, s, a, b):
+     )
+ 
+ 
++@gen_cluster(client=True, nthreads=[("", 1)] * 3, config=NO_AMM)
++async def test_fetch_via_amm_to_compute_with_dependency(c, s, a, b, w3):
++    """As test_fetch_via_amm_to_compute, but the task has a dependency which is not in
++    memory on the worker that is asked to compute it
++    """
++    f1 = c.submit(inc, 1, key="f1", workers=[w3.address])
++    f2 = c.submit(inc, f1, key="f2", workers=[a.address])
++    await f2
++    # When a is lost, f2 must be recomputed on b
++    s.tasks[f2.key].worker_restrictions = {b.address}
++
++    with freeze_data_fetching(b):
++        s.request_acquire_replicas(b.address, [f2.key], stimulus_id="test")
++        await wait_for_state(f2.key, "fetch", b)
++        await a.close()
++        await wait_for_state(f1.key, "fetch", b)
++
++    assert await f2 == 3
++    assert f2.key in b.data
++
++
++def test_fetch_to_compute_with_dependency(ws):
++    ws2 = "127.0.0.1:2"
++    instructions = ws.handle_stimulus(
++        PauseEvent(stimulus_id="s1"),  # Keep x in fetch
++        AcquireReplicasEvent(who_has={"x": [ws2]}, nbytes={"x": 1}, stimulus_id="s2"),
++        ComputeTaskEvent.dummy("x", who_has={"y": [ws2]}, stimulus_id="s3"),
++    )
++    assert not instructions
++    assert ws.tasks["x"].state == "waiting"
++    assert ws.tasks["y"].state == "fetch"
++    assert ws.tasks["x"].waiting_for_data == {ws.tasks["y"]}
++    assert ws.fetch_count == 1
++
++    instructions = ws.handle_stimulus(UnpauseEvent(stimulus_id="s4"))
++    assert instructions == [
++        GatherDep(worker=ws2, to_gather={"y"}, total_nbytes=1, stimulus_id="s4")
++    ]
++
++
+ @pytest.mark.parametrize("as_deps", [False, True])
+ @gen_cluster(
+     client=True,
+diff --git a/distributed/worker_state_machine.py b/distributed/worker_state_machine.py
+index 402b88d..d0e8afc 100644
+--- a/distributed/worker_state_machine.py
++++ b/distributed/worker_state_machine.py
+@@ -1921,6 +1921,15 @@ class WorkerState:
+         self.fetch_count -= 1
+         return self._transition_generic_released(ts, stimulus_id=stimulus_id)
+ 
++    def _transition_fetch_waiting(
++        self, ts: TaskState, *, stimulus_id: str
++    ) -> RecsInstrs:
++        # Don't transition through released: that would recommend to release the
++        # dependencies that _transition_released_waiting recommends to fetch
++        self.fetch_count -= 1
++        self._purge_state(ts)
++        return self._transition_released_waiting(ts, stimulus_id=stimulus_id)
++
+     def _transition_memory_released(
+         self, ts: TaskState, *, stimulus_id: str
+     ) -> RecsInstrs:
+@@ -2514,6 +2523,7 @@ class WorkerState:
+         ("fetch", "flight"): _transition_fetch_flight,
+         ("fetch", "missing"): _transition_fetch_missing,
+         ("fetch", "released"): _transition_fetch_released,
++        ("fetch", "waiting"): _transition_fetch_waiting,
+         ("flight", "error"): _transition_generic_error,
+         ("flight", "fetch"): _transition_flight_fetch,
+         ("flight", "memory"): _transition_flight_memory,

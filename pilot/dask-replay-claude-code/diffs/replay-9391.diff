@@ -1,0 +1,51 @@
+diff --git a/distributed/scheduler.py b/distributed/scheduler.py
+index dd022eb..e0490ce 100644
+--- a/distributed/scheduler.py
++++ b/distributed/scheduler.py
+@@ -5787,8 +5787,8 @@ class Scheduler(SchedulerState, ServerNode):
+                     )
+                 logger.info("Scheduler cancels key %s.  Force=%s", key, force)
+                 cancelled_keys.append(key)
+-            assert ts.who_wants
+-            clients.extend(list(ts.who_wants) if force else [cs])
++            # who_wants is empty for e.g. released or intermediate dependents
++            clients.extend(list(ts.who_wants or ()) if force else [cs])
+         for cs in clients:
+             self.client_releases_keys(
+                 keys=cancelled_keys,
+diff --git a/distributed/tests/test_client.py b/distributed/tests/test_client.py
+index 68b1afb..536c930 100644
+--- a/distributed/tests/test_client.py
++++ b/distributed/tests/test_client.py
+@@ -2500,6 +2500,31 @@ async def test_cancel_multi_client(s, a, b):
+             await x
+ 
+ 
++@pytest.mark.parametrize("force", [False, True])
++@gen_cluster(client=True)
++async def test_cancel_with_unwanted_dependent(c, s, a, b, force):
++    x = c.submit(inc, 1, key="x")
++    y = c.submit(inc, x, key="y")
++    z = c.submit(inc, y, key="z")
++    other = c.submit(inc, 10, key="other")
++    await wait([z, other])
++
++    del y  # Still on the scheduler because z depends on it
++    while s.tasks["y"].who_wants:
++        await asyncio.sleep(0.01)
++
++    await c.cancel(x, force=force)
++    # Round trip to the scheduler to ensure that it has processed the cancellation
++    assert await c.submit(inc, 100) == 101
++
++    assert x.cancelled()
++    assert await other == 11
++    if force:
++        assert z.cancelled()
++    else:
++        assert await z == 4
++
++
+ @gen_cluster(nthreads=[("", 1)], client=True)
+ async def test_cancel_before_known_to_scheduler(c, s, a):
+     f = c.submit(inc, 1)

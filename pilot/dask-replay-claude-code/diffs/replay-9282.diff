@@ -1,0 +1,144 @@
+diff --git a/distributed/client.py b/distributed/client.py
+index a07025e..c2a2dc8 100644
+--- a/distributed/client.py
++++ b/distributed/client.py
+@@ -5007,9 +5007,9 @@ class Client(SyncMethodMixin):
+         the dashboard.  It includes the start, stop, transfer, and
+         deserialization time of every task for a particular duration.
+ 
+-        Note that the task stream diagnostic does not run by default.  You may
+-        wish to call this function once before you start work to ensure that
+-        things start recording, and then again after you have completed.
++        The scheduler records the task stream from the moment it starts.  Only the
++        most recent tasks are kept, as configured by the
++        ``distributed.scheduler.dashboard.*.task-stream-length`` settings.
+ 
+         Parameters
+         ----------
+@@ -5033,7 +5033,6 @@ class Client(SyncMethodMixin):
+ 
+         Examples
+         --------
+-        >>> client.get_task_stream()  # prime plugin if not already connected
+         >>> x.compute()  # do some work
+         >>> client.get_task_stream()
+         [{'task': ...,
+diff --git a/distributed/diagnostics/task_stream.py b/distributed/diagnostics/task_stream.py
+index 063238f..f712dce 100644
+--- a/distributed/diagnostics/task_stream.py
++++ b/distributed/diagnostics/task_stream.py
+@@ -32,7 +32,9 @@ class TaskStreamPlugin(SchedulerPlugin):
+ 
+     def transition(self, key, start, finish, *args, **kwargs):
+         if start == "processing" and finish in ("memory", "erred"):
+-            assert kwargs["startstops"]
++            # Tasks can err without ever having run, e.g. KilledWorker
++            if not kwargs.get("startstops"):
++                return
+             kwargs["key"] = key
+             self.buffer.append(kwargs)
+             self.index += 1
+diff --git a/distributed/diagnostics/tests/test_task_stream.py b/distributed/diagnostics/tests/test_task_stream.py
+index e7daab7..b1b2acc 100644
+--- a/distributed/diagnostics/tests/test_task_stream.py
++++ b/distributed/diagnostics/tests/test_task_stream.py
+@@ -1,19 +1,27 @@
+ from __future__ import annotations
+ 
++import logging
++
+ import pytest
+ from tlz import frequencies
+ 
+-from distributed import get_task_stream
++from distributed import Event, get_task_stream
+ from distributed.client import wait
+ from distributed.diagnostics.task_stream import TaskStreamPlugin
+ from distributed.metrics import time
+-from distributed.utils_test import div, gen_cluster, inc, slowinc
++from distributed.utils_test import (
++    captured_logger,
++    div,
++    gen_cluster,
++    inc,
++    slowinc,
++    wait_for_state,
++)
+ 
+ 
+ @gen_cluster(client=True, nthreads=[("127.0.0.1", 1)] * 3)
+ async def test_TaskStreamPlugin(c, s, *workers):
+-    es = TaskStreamPlugin(s)
+-    s.add_plugin(es)
++    es = s.plugins[TaskStreamPlugin.name]
+     assert not es.buffer
+ 
+     futures = c.map(div, [1] * 10, range(10))
+@@ -46,6 +54,7 @@ async def test_TaskStreamPlugin(c, s, *workers):
+ @gen_cluster(client=True)
+ async def test_maxlen(c, s, a, b):
+     tasks = TaskStreamPlugin(s, maxlen=5)
++    s.remove_plugin(TaskStreamPlugin.name)
+     s.add_plugin(tasks)
+     futures = c.map(inc, range(10))
+     await wait(futures)
+@@ -54,8 +63,7 @@ async def test_maxlen(c, s, a, b):
+ 
+ @gen_cluster(client=True)
+ async def test_collect(c, s, a, b):
+-    tasks = TaskStreamPlugin(s)
+-    s.add_plugin(tasks)
++    tasks = s.plugins[TaskStreamPlugin.name]
+     start = time()
+     futures = c.map(slowinc, range(10), delay=0.1)
+     await wait(futures)
+@@ -92,6 +100,32 @@ async def test_client(c, s, a, b):
+     assert len(data) == 10
+ 
+ 
++@gen_cluster(client=True)
++async def test_client_without_priming(c, s, a, b):
++    await wait(c.submit(inc, 1))
++    data = await c.get_task_stream()
++    assert len(data) == 1
++    assert data[0]["status"] == "OK"
++
++
++@gen_cluster(
++    client=True,
++    nthreads=[("", 1)],
++    config={"distributed.scheduler.allowed-failures": 0},
++)
++async def test_killed_task_not_recorded(c, s, a):
++    ev = Event()
++    future = c.submit(lambda ev: ev.wait(), ev)
++    await wait_for_state(future.key, "executing", a)
++    with captured_logger("distributed.scheduler", level=logging.INFO) as log:
++        await s.remove_worker(a.address, stimulus_id="test")
++        await wait(future)
++    assert future.status == "error"
++    assert "Plugin failed" not in log.getvalue()
++    assert await c.get_task_stream() == ()
++    await ev.set()
++
++
+ def test_client_sync(client):
+     client.get_task_stream()
+ 
+diff --git a/distributed/scheduler.py b/distributed/scheduler.py
+index 445ffd9..2230b17 100644
+--- a/distributed/scheduler.py
++++ b/distributed/scheduler.py
+@@ -4244,6 +4244,12 @@ class Scheduler(SchedulerState, ServerNode):
+         for name, extension in extensions.items():
+             self.extensions[name] = extension(self)
+ 
++        # Record the task stream from the start, so that Client.get_task_stream() also
++        # returns tasks which ran before it was first called
++        from distributed.diagnostics.task_stream import TaskStreamPlugin
++
++        self.add_plugin(TaskStreamPlugin(self), idempotent=True)
++
+         setproctitle("dask scheduler [not started]")
+         Scheduler._instances.add(self)
+         self.rpc.allow_offload = False
