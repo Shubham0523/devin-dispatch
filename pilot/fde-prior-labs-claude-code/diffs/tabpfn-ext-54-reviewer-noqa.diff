@@ -1,0 +1,13 @@
+diff --git a/tests/test_backend_selection.py b/tests/test_backend_selection.py
+index 7ab0ab8..5628f20 100644
+--- a/tests/test_backend_selection.py
++++ b/tests/test_backend_selection.py
+@@ -250,7 +250,7 @@ def test_saved_backend_is_used_by_the_next_process(tmp_path: Path) -> None:
+             "platformdirs.user_config_dir = lambda *_: sys.argv[1]\n"
+             "import tabpfn_extensions\n"
+         )
+-        return subprocess.run(
++        return subprocess.run(  # noqa: S603 (fixed argv, test only)
+             [sys.executable, "-c", setup + code, str(tmp_path / "cfg")],
+             env={**env, **extra_env},
+             capture_output=True,

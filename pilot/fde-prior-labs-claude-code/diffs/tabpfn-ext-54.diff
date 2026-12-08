@@ -1,0 +1,352 @@
+diff --git a/README.md b/README.md
+index 73968d8..c0658bf 100644
+--- a/README.md
++++ b/README.md
+@@ -61,6 +61,16 @@ Many TabPFN Extensions works with two TabPFN implementations:
+ 
+ Choose the backend that fits your needs - most extensions work with either option!
+ 
++The local package is used by default. To switch, save your choice once:
++
++```python
++import tabpfn_extensions
++
++tabpfn_extensions.set_backend("client")  # or "local"
++```
++
++It applies from the next Python process (or kernel restart) on, and the backend's package has to be installed. The `USE_TABPFN_LOCAL` environment variable (`true` or `false`) overrides the saved choice. The setting is stored as `extensions.json` in your user config directory (for example `~/.config/.tabpfn/` on Linux); delete the file to return to the default.
++
+ Exceptions to this are **embedding** and **bayesian_optimization**, which only work with the local `tabpfn` package.
+ 
+ ## Documentation
+diff --git a/changelog/54.added.md b/changelog/54.added.md
+new file mode 100644
+index 0000000..6a64f41
+--- /dev/null
++++ b/changelog/54.added.md
+@@ -0,0 +1 @@
++Add `tabpfn_extensions.set_backend("client" | "local")` to save the preferred TabPFN backend; `USE_TABPFN_LOCAL` still takes precedence.
+diff --git a/pyproject.toml b/pyproject.toml
+index c997565..fe70606 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -8,6 +8,7 @@ version = "0.7.0"
+ dependencies = [
+     "torch>=2.1",
+     "pandas>=2.2.2",
++    "platformdirs>=4",
+     "scikit-learn>=1.6.0",
+     "scipy>=1.11.1",
+     "tabpfn>=8.4.0",
+diff --git a/src/tabpfn_extensions/__init__.py b/src/tabpfn_extensions/__init__.py
+index 03c89ab..b335369 100644
+--- a/src/tabpfn_extensions/__init__.py
++++ b/src/tabpfn_extensions/__init__.py
+@@ -16,13 +16,14 @@ from .monotone import MonotoneTabPFNClassifier, MonotoneTabPFNRegressor
+ from .unsupervised import TabPFNUnsupervisedModel
+ 
+ # Import utilities and wrapped TabPFN classes
+-from .utils import TabPFNClassifier, TabPFNRegressor, is_tabpfn
++from .utils import TabPFNClassifier, TabPFNRegressor, is_tabpfn, set_backend
+ 
+ __all__ = [
+     "AutoHurdleRegressor",
+     "TabPFNClassifier",
+     "TabPFNRegressor",
+     "is_tabpfn",
++    "set_backend",
+     "TabPFNEmbedding",
+     "ImageTransformer",
+     "TabPFNWithImages",
+diff --git a/src/tabpfn_extensions/utils.py b/src/tabpfn_extensions/utils.py
+index 45f958a..18a039d 100644
+--- a/src/tabpfn_extensions/utils.py
++++ b/src/tabpfn_extensions/utils.py
+@@ -4,14 +4,17 @@ from __future__ import annotations
+ 
+ import importlib.util
+ import itertools
++import json
+ import logging
+ import os
+ import warnings
+ from collections.abc import Iterator
+ from dataclasses import dataclass
++from pathlib import Path
+ from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
+ 
+ import numpy as np
++from platformdirs import user_config_dir
+ 
+ # Type checking imports
+ if TYPE_CHECKING:
+@@ -214,7 +217,45 @@ def infer_torch_device(device: Any) -> torch.device:
+     return torch.device(device)
+ 
+ 
+-USE_TABPFN_LOCAL = os.getenv("USE_TABPFN_LOCAL", "true").lower() == "true"
++_BACKENDS = ("client", "local")
++
++
++def _config_path() -> Path:
++    # Same directory tabpfn-common-utils keeps its state in.
++    return Path(user_config_dir(".tabpfn", "priorlabs")) / "extensions.json"
++
++
++def _saved_backend() -> str | None:
++    """The backend stored by ``set_backend``, if any.
++
++    An unreadable or invalid file only warns, so that it cannot break the import.
++    """
++    path = _config_path()
++    try:
++        backend = json.loads(path.read_text(encoding="utf-8"))["backend"]
++    except FileNotFoundError:
++        return None
++    except (OSError, ValueError, KeyError, TypeError):
++        backend = None
++    if backend in _BACKENDS:
++        return backend
++    warnings.warn(
++        f"Ignoring invalid TabPFN backend setting in {path}. "
++        "Save it again with tabpfn_extensions.set_backend().",
++        UserWarning,
++        stacklevel=2,
++    )
++    return None
++
++
++def _resolve_use_local() -> bool:
++    env = os.getenv("USE_TABPFN_LOCAL")
++    if env is not None:
++        return env.lower() == "true"
++    return _saved_backend() != "client"
++
++
++USE_TABPFN_LOCAL = _resolve_use_local()
+ 
+ # First tabpfn-client version to attach `criterion` to output_type="full".
+ _MIN_CLIENT_VERSION = "0.2.7"
+@@ -393,10 +434,39 @@ except ImportError:
+     LocalTabPFNRegressor = None
+ 
+ 
++def set_backend(backend: Literal["client", "local"]) -> None:
++    """Save which TabPFN backend tabpfn-extensions should use.
++
++    The choice is stored in the user's config directory and applies from the next
++    Python process (or kernel restart) on; classes already imported keep their
++    backend. The ``USE_TABPFN_LOCAL`` environment variable, if set, overrides it.
++
++    Args:
++        backend: ``"client"`` for the ``tabpfn-client`` API backend, ``"local"``
++            for the ``tabpfn`` package.
++
++    Raises:
++        ValueError: If ``backend`` is not ``"client"`` or ``"local"``.
++        ImportError: If the package for ``backend`` is not installed.
++    """
++    if backend not in _BACKENDS:
++        raise ValueError(f"backend must be 'client' or 'local', got {backend!r}")
++    # Saving a missing backend would make every later import fail.
++    if backend == "client" and ClientTabPFNClassifier is None:
++        raise ImportError("Run `pip install tabpfn-client` before selecting it.")
++    if backend == "local" and LocalTabPFNClassifier is None:
++        raise ImportError("Run `pip install tabpfn` before selecting it.")
++
++    path = _config_path()
++    path.parent.mkdir(parents=True, exist_ok=True)
++    path.write_text(json.dumps({"backend": backend}), encoding="utf-8")
++
++
+ def get_tabpfn_models() -> tuple[type, type]:
+     """Get the TabPFN model classes for the selected backend.
+ 
+-    ``USE_TABPFN_LOCAL`` selects the backend; the function does not silently fall
++    ``USE_TABPFN_LOCAL`` selects the backend (from the environment variable, else
++    the ``set_backend`` setting, else True); the function does not silently fall
+     back to the other one:
+     1. ``USE_TABPFN_LOCAL`` is True  -> the standard ``tabpfn`` package
+     2. ``USE_TABPFN_LOCAL`` is False -> the ``tabpfn-client`` API backend
+@@ -418,8 +488,8 @@ def get_tabpfn_models() -> tuple[type, type]:
+ 
+             return LocalTabPFNClassifier, LocalTabPFNRegressor
+         raise ImportError(
+-            "Local TabPFN backend requested (USE_TABPFN_LOCAL=true) but the "
+-            "'tabpfn' package is not installed.\n"
++            "Local TabPFN backend requested (USE_TABPFN_LOCAL=true or "
++            "set_backend('local')) but the 'tabpfn' package is not installed.\n"
+             "pip install tabpfn       # install the local backend\n"
+             "USE_TABPFN_LOCAL=false   # or switch to the API/client backend",
+         )
+@@ -427,8 +497,8 @@ def get_tabpfn_models() -> tuple[type, type]:
+     if ClientTabPFNClassifier is not None:
+         return ClientTabPFNClassifier, ClientTabPFNRegressor
+     raise ImportError(
+-        "API/client TabPFN backend requested (USE_TABPFN_LOCAL=false) but the "
+-        "'tabpfn-client' package is not installed.\n"
++        "API/client TabPFN backend requested (USE_TABPFN_LOCAL=false or "
++        "set_backend('client')) but the 'tabpfn-client' package is not installed.\n"
+         "pip install tabpfn-client   # install the API/client backend\n"
+         "USE_TABPFN_LOCAL=true        # or switch to the local backend",
+     )
+@@ -620,3 +690,15 @@ def product_dict(d: dict[str, list[T]]) -> Iterator[dict[str, T]]:
+ 
+ # Get the TabPFN models with our wrappers applied
+ TabPFNClassifier, TabPFNRegressor = get_tabpfn_models()
++
++if (
++    "USE_TABPFN_LOCAL" not in os.environ
++    # Unlike Path.exists before 3.12, this cannot raise and break the import.
++    and not os.path.exists(_config_path())  # noqa: PTH110
++    and LocalTabPFNClassifier is not None
++    and ClientTabPFNClassifier is not None
++):
++    logging.info(
++        "Both TabPFN backends are installed; using the local one. To choose, call "
++        "tabpfn_extensions.set_backend('client' or 'local') once.",
++    )
+diff --git a/tests/test_backend_selection.py b/tests/test_backend_selection.py
+index 4cd214c..7ab0ab8 100644
+--- a/tests/test_backend_selection.py
++++ b/tests/test_backend_selection.py
+@@ -15,10 +15,17 @@ Because those are module globals that the function looks up at call time, the
+ tests simulate every install and configuration combination by monkeypatching
+ them on the utils module. No real models, no network, and no need for eight
+ different environments.
++
++The saved setting (set_backend) is tested against a temporary config directory.
+ """
+ 
+ from __future__ import annotations
+ 
++import os
++import subprocess
++import sys
++from pathlib import Path
++
+ import pytest
+ 
+ from tabpfn_extensions import utils
+@@ -158,3 +165,101 @@ def test_client_backend_missing_error_names_client_backend(
+     assert "pip install tabpfn-client" in message
+     # Must not be the local error message (guards against swapped branches).
+     assert "Local TabPFN backend requested" not in message
++
++
++@pytest.fixture
++def config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
++    monkeypatch.setattr(utils, "user_config_dir", lambda *_: str(tmp_path / "cfg"))
++    monkeypatch.delenv("USE_TABPFN_LOCAL", raising=False)
++    _set_backends(monkeypatch, use_local=True, local_present=True, client_present=True)
++    return tmp_path / "cfg"
++
++
++@pytest.mark.parametrize(
++    ("env", "saved", "use_local"),
++    [
++        (None, None, True),
++        (None, "client", False),
++        (None, "local", True),
++        ("true", "client", True),
++        ("false", "local", False),
++    ],
++)
++def test_resolution_order(
++    monkeypatch: pytest.MonkeyPatch,
++    config_dir: Path,
++    env: str | None,
++    saved: str | None,
++    use_local: bool,
++) -> None:
++    if saved is not None:
++        utils.set_backend(saved)
++    if env is not None:
++        monkeypatch.setenv("USE_TABPFN_LOCAL", env)
++
++    assert utils._resolve_use_local() is use_local
++
++
++@pytest.mark.parametrize(
++    "content", ["", "not json", "[]", "{}", '{"backend": "cloud"}']
++)
++def test_invalid_config_file_warns_and_keeps_default(
++    config_dir: Path, content: str
++) -> None:
++    config_dir.mkdir()
++    (config_dir / "extensions.json").write_text(content)
++
++    with pytest.warns(UserWarning, match="Ignoring invalid TabPFN backend"):
++        assert utils._resolve_use_local() is True
++
++
++def test_set_backend_rejects_unknown_name(config_dir: Path) -> None:
++    with pytest.raises(ValueError, match="'client' or 'local'"):
++        utils.set_backend("api-client")
++
++    assert not config_dir.exists()
++
++
++@pytest.mark.parametrize("choice", ["client", "local"])
++def test_set_backend_rejects_missing_package(
++    monkeypatch: pytest.MonkeyPatch, config_dir: Path, choice: str
++) -> None:
++    _set_backends(
++        monkeypatch, use_local=True, local_present=False, client_present=False
++    )
++
++    with pytest.raises(ImportError, match="pip install tabpfn"):
++        utils.set_backend(choice)
++
++    assert not config_dir.exists()
++
++
++def test_saved_backend_is_used_by_the_next_process(tmp_path: Path) -> None:
++    """Save in one interpreter, import in fresh ones, with a stub tabpfn-client."""
++    (tmp_path / "tabpfn_client.py").write_text(
++        "class TabPFNClassifier: pass\nclass TabPFNRegressor: pass\n"
++    )
++    env = {k: v for k, v in os.environ.items() if k != "USE_TABPFN_LOCAL"}
++    env["PYTHONPATH"] = os.pathsep.join([str(tmp_path), *sys.path])
++    env["TABPFN_DISABLE_TELEMETRY"] = "1"
++
++    def run(code: str, **extra_env: str) -> str:
++        # Redirected before the import, which is when the setting is read.
++        setup = (
++            "import sys, platformdirs\n"
++            "platformdirs.user_config_dir = lambda *_: sys.argv[1]\n"
++            "import tabpfn_extensions\n"
++        )
++        return subprocess.run(
++            [sys.executable, "-c", setup + code, str(tmp_path / "cfg")],
++            env={**env, **extra_env},
++            capture_output=True,
++            text=True,
++            check=True,
++        ).stdout.strip()
++
++    show = "print(tabpfn_extensions.TabPFNClassifier.__name__)"
++    assert run(show) == "TabPFNClassifier"
++    run("tabpfn_extensions.set_backend('client')")
++    assert run(show) == "ClientTabPFNClassifier"
++    assert run(show, USE_TABPFN_LOCAL="true") == "TabPFNClassifier"
+diff --git a/uv.lock b/uv.lock
+index c04b739..9d9d66f 100644
+--- a/uv.lock
++++ b/uv.lock
+@@ -3693,6 +3693,7 @@ version = "0.6.3"
+ source = { editable = "." }
+ dependencies = [
+     { name = "pandas" },
++    { name = "platformdirs" },
+     { name = "scikit-learn" },
+     { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+     { name = "scipy", version = "1.16.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+@@ -3764,6 +3765,7 @@ requires-dist = [
+     { name = "matplotlib", marker = "extra == 'interpretability'", specifier = ">=3.8.4" },
+     { name = "pandas", specifier = ">=2.2.2" },
+     { name = "pillow", marker = "extra == 'image'", specifier = ">=10.4" },
++    { name = "platformdirs", specifier = ">=4" },
+     { name = "scikit-learn", specifier = ">=1.6.0" },
+     { name = "scipy", specifier = ">=1.11.1" },
+     { name = "seaborn", marker = "extra == 'interpretability'", specifier = ">=0.12.2" },

@@ -1,0 +1,45 @@
+# Pilot task for PriorLabs/tabpfn-extensions (Prior Labs; hiring a Forward Deployed ML Engineer).
+#
+# Selection (2026-12-08). Startups hiring FDEs that have open-source repos:
+# - Mastra has disabled outside PRs.
+# - mcp-use's team-filed issues already have PRs.
+# - TabPFN's only open issue (#1416) is a network flake.
+# - Kept: tabpfn-extensions #54. Filed by co-founder/CTO Noah Hollmann, labelled good first issue + triaged,
+#   0 comments, no PR.
+#
+# Prior Labs AI policy (CONTRIBUTING.md): AI tools are fine; a human stays accountable, discloses AI use in the
+# PR template, answers reviewers personally, and no fully automated submissions.
+
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e . tabpfn-client pytest pytest-mock
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- 'Never prompt interactively at import time: a library must work in notebooks, CI, and servers without a TTY.'
+- The existing USE_TABPFN_LOCAL environment variable must keep working and take precedence over any saved setting.
+- Add tests (extend tests/test_backend_selection.py where it fits) that fail without your change. Don't download models.
+- Run only the relevant tests. Update the README's Backend Options section to document the new setting.
+- If the repo uses changelog fragments, add one.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- Keep the change small and match the surrounding style. No comments that restate the code.
+tasks:
+- id: tabpfn-ext-54
+  repo: PriorLabs/tabpfn-extensions
+  type: feature
+  title: Let users choose the backend (api-client or local) once and remember it
+  issue_url: https://github.com/PriorLabs/tabpfn-extensions/issues/54
+  description: "Issue text (filed by the CTO, labelled good first issue):\n\n  Describe the workflow you want to enable: When\
+    \ running the package the first time, we'd like to make it possible\n  to choose the preferred backend: api-client or\
+    \ offline.\n  Describe your proposed solution: Set a config file and select backend based on that.\n\nToday the backend\
+    \ is chosen only by the USE_TABPFN_LOCAL environment variable (see src/tabpfn_extensions/utils.py)\nand whichever of tabpfn\
+    \ / tabpfn_client is installed. Add a small, persistent user setting:\n- a documented function to save the choice, e.g.\
+    \ `tabpfn_extensions.set_backend(\"client\" | \"local\")`, writing a config\n  file in the user's config directory (respect\
+    \ XDG_CONFIG_HOME / platform conventions, or follow how tabpfn or\n  tabpfn-client already store user config if they do);\n\
+    - resolution order: env var > saved setting > current default;\n- when no choice exists and both backends are possible,\
+    \ keep today's default and, at most, log one info message\n  telling the user how to set it. No interactive prompts."
+  acceptance:
+  - Saving a backend persists it across processes and is used on next import
+  - USE_TABPFN_LOCAL still overrides the saved setting
+  - No interactive prompt; behaviour unchanged for users who never set it
+  - Tests and README updated
+  max_budget_usd: 3
