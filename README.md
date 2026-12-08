@@ -99,5 +99,5 @@ dask's AI policy allows agents to open draft PRs only, labelled as AI-written, a
   - [Reflex #7013](pilot/yc-reflex-claude-code/REVIEW.md): became [reflex-dev/reflex#8175](https://github.com/reflex-dev/reflex/pull/8175).
   - [Prior Labs #54](pilot/fde-prior-labs-claude-code/REVIEW.md): became [PriorLabs/tabpfn-extensions#428](https://github.com/PriorLabs/tabpfn-extensions/pull/428).
   - [AssemblyAI SDK #331](pilot/fde-assemblyai-claude-code/REVIEW.md), [TARDIS #3747](pilot/gsoc-tardis-claude-code/REVIEW.md) and [Airbyte CDK #1256](pilot/yc-airbyte-claude-code/REVIEW.md): reviewed, not submitted.
-  - Plus one greenfield customer demo: a [bilingual LiveKit clinic agent](pilot/fde-livekit-demo-claude-code/REVIEW.md).
+  - Plus one greenfield customer demo: a [bilingual LiveKit clinic agent](https://github.com/Shubham0523/livekit-clinic-agent) ([review](pilot/fde-livekit-demo-claude-code/REVIEW.md)).
 - Scouting: across 56 YC and GSoC repos, only 66 of 2,753 issues filed since September (2.4%) were team-filed, free and unclaimed. See [`pilot/scout-2026-12-08/RESULTS.md`](pilot/scout-2026-12-08/RESULTS.md). Finding real, wanted work is the bottleneck, not writing the fix.
