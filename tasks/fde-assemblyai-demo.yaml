@@ -1,0 +1,27 @@
+# Greenfield FDE demo for AssemblyAI (FDE roles: London). Local repo; human reviews before publishing.
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" assemblyai pytest pytest-httpx python-dotenv
+rules:
+- Do not push, publish, or create any remote. Commit locally; a human reviews it.
+- 'There are no API keys and no network. Everything you run must work offline. Do not fake success; if something needs keys, say so in the README and in your report.'
+- Use the installed assemblyai SDK's real API. Read its source in the venv (site-packages/assemblyai) instead of guessing field and parameter names.
+- Keep it small and readable, like a customer onboarding example an FDE would hand over.
+- 'Before finishing, review your own work adversarially: what would an AssemblyAI engineer object to? Fix it or list it under blockers.'
+tasks:
+- id: assemblyai-callqa-demo
+  repo: Shubham0523/assemblyai-callqa-demo
+  type: feature
+  title: Call QA pipeline for a Dubai contact centre on AssemblyAI, with offline tests
+  description: |
+    Build a small Python CLI + library that a Dubai bank's contact centre could use to QA recorded calls with AssemblyAI.
+    - Transcribe a call (English, Arabic, or code-switched) with speaker labels, choosing sensible TranscriptionConfig options from the installed SDK (language detection, speaker_labels, PII redaction of card/account numbers, phone, email, names).
+    - QA checks over the transcript: agent greeted and identified the bank; agent did not read back full card/IBAN numbers; required disclosure phrase present (configurable, EN/AR); talk-time ratio per speaker; long silences.
+    - Output a JSON report per call and a short markdown summary for a supervisor.
+    - Offline tests: build Transcript objects (or mock the HTTP API with pytest-httpx using response shapes taken from the SDK's types) so the full pipeline runs without keys.
+    - README: what it does, how to run with a key, what was and wasn't verified, and "what I'd ask the customer before production" (UAE data residency, CBUAE/PDPL, call-recording consent, retention, Gulf Arabic accuracy evaluation plan).
+  acceptance:
+  - pytest passes offline
+  - CLI runs on a fixture transcript without keys
+  - README states exactly what was verified
+  max_budget_usd: 3

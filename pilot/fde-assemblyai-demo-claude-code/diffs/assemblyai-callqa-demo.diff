@@ -1,0 +1,1756 @@
+diff --git a/.gitignore b/.gitignore
+index 685d3da..ff2bd8d 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,3 +1,4 @@
+ .venv/
+ __pycache__/
+ .env*
++reports/
+diff --git a/README.md b/README.md
+index 7000b03..9ae5be7 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,144 @@
+ # assemblyai-callqa-demo
+ 
+-Call QA for a Dubai contact centre on AssemblyAI.
++Call QA for a Dubai contact centre on AssemblyAI. A small example (CLI and library) that
++transcribes a recorded English, Arabic or code-switched call and writes a JSON report plus a
++short markdown summary for a supervisor. The bank in the config and fixture is fictional.
++
++**Status: tested offline only. It has never been run against the AssemblyAI API.**
++See [What was and wasn't verified](#what-was-and-wasnt-verified).
++
++## Run it
++
++```sh
++python -m venv .venv && . .venv/bin/activate
++pip install -r requirements-dev.txt
++pytest
++```
++
++Without a key, on the synthetic fixture:
++
++```sh
++python -m callqa --transcript-json fixtures/lost_card_code_switched.json
++cat reports/lost_card_code_switched.md
++```
++
++With a key, on a local file or a URL (this uploads the audio and is billed):
++
++```sh
++export ASSEMBLYAI_API_KEY=...   # do not commit it
++python -m callqa path/to/call.wav
++```
++
++Reports go to `reports/<name>.json` and `.md` (`--out` to change). For audio, `<name>` is the
++transcript ID, not the filename, because recorder filenames often contain phone numbers.
++`--agent-speaker B` overrides the agent guess. The exit code is 0 when a report was written,
++whatever its result, and 2 on an error.
++
++To use AssemblyAI's EU endpoint, set `ASSEMBLYAI_BASE_URL=https://api.eu.assemblyai.com`.
++The SDK reads this variable; confirm the URL and your account's access in AssemblyAI's docs.
++The EU is not the UAE.
++
++## What it asks AssemblyAI for
++
++See `callqa/transcribe.py`.
++
++| Setting | Value |
++|---|---|
++| `speech_models` | `universal-3-5-pro`, then `universal-2` (as in the SDK's README) |
++| `language_detection` | on, expecting `en` and `ar`, `code_switching` on, fallback `en` |
++| `speaker_labels` | on, 2 to 3 speakers |
++| `redact_pii` | card number, CVV, expiry, account number, banking information, password/PIN, phone, email, person name |
++| `redact_pii_sub` | `entity_name`, e.g. `[PERSON_NAME]` |
++| `redact_pii_return_unredacted` | off |
++
++Redaction applies to the transcript text only. The audio is not redacted.
++
++## Checks
++
++Phrases and thresholds are in `qa_config.json`. Each check is `pass`, `review` or `fail`, and
++the worst one is the overall result. Reports never quote the transcript.
++
++| Check | Rule |
++|---|---|
++| greeting | A greeting **and** a bank name in the agent's first 30 s |
++| disclosures | Each requirement has one of its phrasings (EN or AR) somewhere in the agent's speech |
++| number_readback | `fail`: 12+ digits visible in agent speech. `review`: a redacted card/account tag in an agent turn, a long number from another speaker, or more than two speakers |
++| silences | `review`: 10 s or more with no recognised words |
++| talk time | Each speaker's share of recognised word time (reported, not scored) |
++
++Read these before trusting a result:
++
++- **Redaction hides the digits.** With redaction on, a full read-back and a "last four" can
++  both appear as a tag, so the tool asks a person to listen. It cannot decide this itself.
++- Only digits are counted. "Four one one one" spoken and left as words is missed, as are account
++  numbers shorter than 12 digits. A list such as "100, 200, 300, 400" is a false `fail`.
++- Phrase matching is exact, after removing punctuation, Arabic diacritics and some letter
++  variants. Paraphrases, dialect forms and attached prefixes (for example `و`) are missed.
++- The agent is the first of the opening four turns with a greeting and a bank name, otherwise
++  the first speaker. A customer who opens with both would be mistaken for the agent. Speaker
++  labelling errors affect every per-speaker check.
++- "Silence" means no recognised words. Hold music counts if nothing is transcribed from it.
++
++## What was and wasn't verified
++
++**Verified** on Python 3.12.15 with assemblyai 1.10.15, pytest 9.2.0 and pytest-httpx 0.36.2,
++with no API key:
++
++- `pytest`: 25 tests pass. Before this change the repo had no tests (`no tests ran`).
++- `python -m callqa --transcript-json fixtures/lost_card_code_switched.json` writes both reports
++  with an overall result of `REVIEW`.
++- Through the real SDK with HTTP mocked: upload, create, fetch, report; the request body carries
++  the settings above; a transcript with status `error` exits 2 and writes nothing.
++- Config and response field names were taken from the installed SDK's source.
++
++**Not verified.** All test data is synthetic and written by hand, so the tests show the code
++agrees with our assumptions, not that the assumptions match the service:
++
++- That the API accepts this combination of settings.
++- That `universal-3-5-pro` or `universal-2` handles Gulf Arabic or Arabic/English switching
++  well, or how `code_switching` behaves with them.
++- That PII redaction works on Arabic and code-switched speech. Assume it can miss PII.
++- The exact redaction tags. The SDK documents `[PERSON_NAME]`; the card and account tags are
++  inferred from the policy names. **If they differ, the redacted read-back `review` never fires.**
++  Check this first on a live call with a test card number.
++- Diarization, timestamps and number formatting on real call audio.
++- The EU endpoint, upload of real audio files, and a clean install from the requirements files.
++
++## What I'd ask the customer before production
++
++**Data residency**
++- Must audio, transcripts and reports stay in the UAE? If so, a US or EU cloud endpoint does not
++  meet that, and we need to agree a deployment option with AssemblyAI before sending real calls.
++- Which entity and regulator apply: onshore (CBUAE), DIFC or ADGM?
++
++**CBUAE and PDPL** (questions for your legal and compliance teams, not legal advice)
++- Which CBUAE rules on outsourcing, cloud use and consumer protection cover this processing?
++  Is approval or notification needed?
++- How does PDPL (Federal Decree-Law 45 of 2021) apply, given its carve-outs for some banking
++  data? What is the lawful basis and the cross-border transfer mechanism?
++- Is a data processing agreement in place, including sub-processors and use of data for training?
++- Does card data bring these recordings into PCI DSS scope? Can recording pause during entry?
++
++**Call-recording consent**
++- What is the exact approved disclosure wording in each language? Who says it, the agent or
++  the IVR? If the IVR does, this agent check is wrong for you.
++- Must it come before anything else is said? What happens if a customer objects?
++
++**Retention**
++- How long are audio, transcripts and reports kept, and who can read them?
++- This tool does not delete anything. The transcript stays with AssemblyAI under your account's
++  retention terms. Should we delete after reporting (`aai.Transcript.delete_by_id`)?
++
++**Recordings**
++- Are agent and customer on separate channels? If so, use `multichannel` instead of
++  diarization. This example does not do that yet.
++
++**Gulf Arabic accuracy evaluation, before any score affects an agent**
++1. Sample 5 to 10 hours of consented calls across dialects (Emirati, other Gulf, expatriate
++   Arabic), accented English, code-switching, call types and line quality.
++2. Have two native Gulf Arabic speakers transcribe and label them, with agreed spelling rules.
++3. Measure word error rate by language mix, diarization error, and recall for digits, bank
++   terms and each PII type. Compare the model settings, and try `keyterms_prompt` for bank terms.
++4. Measure each check's false passes and false fails against supervisor judgement.
++5. Agree pass thresholds up front. A missed card number matters more than average word error.
++6. Re-run the set when models, settings or phrases change.
+diff --git a/callqa/__init__.py b/callqa/__init__.py
+new file mode 100644
+index 0000000..68c5331
+--- /dev/null
++++ b/callqa/__init__.py
+@@ -0,0 +1 @@
++"""Call QA for recorded contact-centre calls, on AssemblyAI."""
+diff --git a/callqa/__main__.py b/callqa/__main__.py
+new file mode 100644
+index 0000000..eb53e2f
+--- /dev/null
++++ b/callqa/__main__.py
+@@ -0,0 +1,3 @@
++from .cli import main
++
++raise SystemExit(main())
+diff --git a/callqa/checks.py b/callqa/checks.py
+new file mode 100644
+index 0000000..b15fe41
+--- /dev/null
++++ b/callqa/checks.py
+@@ -0,0 +1,191 @@
++"""QA checks over a completed transcript. No network, no API key.
++
++Results never quote the transcript, so reports do not copy card numbers or names.
++"""
++
++import json
++import re
++import unicodedata
++from dataclasses import dataclass
++
++import assemblyai as aai
++
++PASS, REVIEW, FAIL = "pass", "review", "fail"
++
++# What `redact_pii_sub=entity_name` is expected to leave for card and account numbers.
++REDACTED_NUMBER = re.compile(
++    r"\[(CREDIT_CARD_NUMBER|ACCOUNT_NUMBER|BANKING_INFORMATION)\]"
++)
++# 12 or more digits, allowing the spaces and punctuation of a grouped read-back.
++LONG_NUMBER = re.compile(r"\+?\d(?:[\s.,،\-]*\d){11,}")
++
++
++@dataclass
++class QAConfig:
++    bank_names: list
++    greetings: list
++    disclosures: dict  # requirement id -> accepted phrasings (any one passes)
++    greeting_window_seconds: float = 30
++    long_silence_seconds: float = 10
++
++    @classmethod
++    def load(cls, path) -> "QAConfig":
++        with open(path, encoding="utf-8") as f:
++            config = cls(**json.load(f))
++        for phrases in [config.bank_names, config.greetings, *config.disclosures.values()]:
++            # An empty phrase would match every call.
++            if not isinstance(phrases, list) or not phrases or not all(map(normalize, phrases)):
++                raise ValueError("every phrase list in the QA config needs non-empty phrases")
++        return config
++
++
++def normalize(text: str) -> str:
++    """Casefold, drop punctuation and Arabic diacritics, unify common letter variants."""
++    decomposed = unicodedata.normalize("NFKD", text.casefold())
++    kept = "".join(
++        c if c.isalnum() else " "
++        for c in decomposed
++        if not unicodedata.category(c).startswith("M") and c != "ـ"  # tatweel
++    )
++    return " ".join(kept.replace("ى", "ي").replace("ة", "ه").split())
++
++
++def contains_any(text: str, phrases: list) -> bool:
++    haystack = f" {normalize(text)} "
++    return any(f" {normalize(p)} " in haystack for p in phrases)
++
++
++def find_agent(utterances: list, config: QAConfig) -> tuple:
++    """Guess the agent: whoever greets with the bank name early on, else the first speaker."""
++    for u in utterances[:4]:
++        if contains_any(u.text, config.greetings) and contains_any(u.text, config.bank_names):
++            return u.speaker, "matched greeting and bank name"
++    return utterances[0].speaker, "assumed: first speaker"
++
++
++def check_greeting(agent_utterances: list, config: QAConfig) -> dict:
++    words = [w for u in agent_utterances for w in u.words]
++    cutoff = words[0].start + config.greeting_window_seconds * 1000 if words else 0
++    opening = " ".join(w.text for w in words if w.start < cutoff)
++    greeted = contains_any(opening, config.greetings)
++    named_bank = contains_any(opening, config.bank_names)
++    return {
++        "status": PASS if greeted and named_bank else FAIL,
++        "greeted": greeted,
++        "identified_bank": named_bank,
++    }
++
++
++def check_disclosures(agent_utterances: list, config: QAConfig) -> dict:
++    text = " ".join(u.text for u in agent_utterances)
++    found = {key: contains_any(text, p) for key, p in config.disclosures.items()}
++    return {"status": PASS if all(found.values()) else FAIL, "found": found}
++
++
++def long_numbers(utterances: list) -> list:
++    """Find unredacted long numbers in one speaker's turns, including split read-backs."""
++    text, offsets = "", []
++    for u in utterances:
++        offsets.append((len(text), u.start))
++        text += u.text + " "
++    hits = []
++    for match in LONG_NUMBER.finditer(text):
++        number = match.group()
++        if number.startswith("+971") and len(re.sub(r"\D", "", number)) == 12:
++            continue  # a UAE mobile number, not a card
++        before = text[: match.start()].rstrip().upper()
++        start_ms = [ms for offset, ms in offsets if offset <= match.start()][-1]
++        kind = "iban" if before.endswith("AE") else "long_number"
++        hits.append({"at_seconds": start_ms / 1000, "kind": kind})
++    return hits
++
++
++def check_readback(utterances: list, agent: str) -> dict:
++    """FAIL on a visible full number from the agent; REVIEW when a person has to listen."""
++    speakers = sorted({u.speaker for u in utterances})
++    agent_turns = [u for u in utterances if u.speaker == agent]
++    exposed = long_numbers(agent_turns)
++    # Redaction hides whether the agent said the whole number or only the last four.
++    redacted = [u.start / 1000 for u in agent_turns if REDACTED_NUMBER.search(u.text)]
++    reasons = []
++    if redacted:
++        reasons.append("redacted card/account number in an agent turn: listen for a full read-back")
++    for speaker in speakers:
++        if speaker != agent and long_numbers([u for u in utterances if u.speaker == speaker]):
++            reasons.append(
++                f"unredacted long number from speaker {speaker}: check redaction and speaker labels"
++            )
++    if len(speakers) > 2:
++        reasons.append("more than two speakers: only one was checked as the agent")
++    return {
++        "status": FAIL if exposed else REVIEW if reasons else PASS,
++        "exposed_by_agent": exposed,
++        "redacted_in_agent_turns_at_seconds": redacted,
++        "review_reasons": reasons,
++    }
++
++
++def talk_time(words: list) -> dict:
++    """Seconds of recognised words per speaker, and each speaker's share of the total."""
++    totals = {}
++    for w in words:
++        totals[w.speaker] = totals.get(w.speaker, 0) + (w.end - w.start)
++    spoken = sum(totals.values()) or 1
++    return {
++        speaker: {"seconds": round(ms / 1000, 1), "share": round(ms / spoken, 3)}
++        for speaker, ms in sorted(totals.items())
++    }
++
++
++def check_silences(words: list, duration_seconds, config: QAConfig) -> dict:
++    """Stretches with no recognised words, including the start and end of the recording."""
++    spans = [(w.start, w.end) for w in words]
++    if duration_seconds:
++        spans.append((duration_seconds * 1000, duration_seconds * 1000))
++    silences, last_end = [], 0
++    for start, end in sorted(spans):
++        if start - last_end >= config.long_silence_seconds * 1000:
++            silences.append(
++                {"from_seconds": last_end / 1000, "seconds": round((start - last_end) / 1000, 1)}
++            )
++        last_end = max(last_end, end)
++    return {"status": REVIEW if silences else PASS, "long_silences": silences}
++
++
++def run_checks(
++    transcript: aai.types.TranscriptResponse, config: QAConfig, agent_speaker: str = None
++) -> dict:
++    if transcript.status != aai.TranscriptStatus.completed:
++        raise ValueError(f"transcript is not completed (status: {transcript.status.value})")
++    utterances = transcript.utterances
++    if not utterances:
++        raise ValueError("transcript has no utterances: was it made with speaker_labels?")
++
++    speakers = sorted({u.speaker for u in utterances})
++    if agent_speaker is None:
++        agent_speaker, source = find_agent(utterances, config)
++    elif agent_speaker in speakers:
++        source = "set by operator"
++    else:
++        raise ValueError(f"speaker {agent_speaker!r} not found; speakers: {speakers}")
++
++    agent_turns = [u for u in utterances if u.speaker == agent_speaker]
++    words = [w for u in utterances for w in u.words]
++    checks = {
++        "greeting": check_greeting(agent_turns, config),
++        "disclosures": check_disclosures(agent_turns, config),
++        "number_readback": check_readback(utterances, agent_speaker),
++        "silences": check_silences(words, transcript.audio_duration, config),
++    }
++    statuses = {c["status"] for c in checks.values()}
++    return {
++        "transcript_id": transcript.id,
++        "language_code": getattr(transcript.language_code, "value", transcript.language_code),
++        "duration_seconds": transcript.audio_duration,
++        "pii_redaction_requested": bool(transcript.redact_pii),
++        "agent_speaker": agent_speaker,
++        "agent_speaker_source": source,
++        "overall": next(s for s in (FAIL, REVIEW, PASS) if s in statuses),
++        "checks": checks,
++        "talk_time": talk_time(words),
++    }
+diff --git a/callqa/cli.py b/callqa/cli.py
+new file mode 100644
+index 0000000..7c75a2a
+--- /dev/null
++++ b/callqa/cli.py
+@@ -0,0 +1,53 @@
++"""Command line: transcribe (or load) a call, run the checks, write the report."""
++
++import argparse
++import sys
++from pathlib import Path
++
++import assemblyai as aai
++import httpx
++
++from .checks import QAConfig, run_checks
++from .report import write_report
++from .transcribe import transcribe
++
++DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "qa_config.json"
++
++
++def load_transcript(path: str) -> aai.types.TranscriptResponse:
++    text = Path(path).read_text(encoding="utf-8")
++    try:
++        return aai.types.TranscriptResponse.parse_raw(text)
++    except ValueError:
++        # The parser's own message can echo transcript text, so do not pass it on.
++        raise ValueError(f"{path} is not a transcript API response") from None
++
++
++def main(argv=None) -> int:
++    parser = argparse.ArgumentParser(prog="callqa", description=__doc__)
++    source = parser.add_mutually_exclusive_group(required=True)
++    source.add_argument("audio", nargs="?", help="audio file or URL (needs ASSEMBLYAI_API_KEY)")
++    source.add_argument("--transcript-json", help="saved transcript response (no key needed)")
++    parser.add_argument("--config", default=DEFAULT_CONFIG, help="QA phrases and thresholds")
++    parser.add_argument("--agent-speaker", help="speaker label of the agent, e.g. A")
++    parser.add_argument("--out", default="reports", help="output directory")
++    args = parser.parse_args(argv)
++
++    try:
++        config = QAConfig.load(args.config)  # fail before any billable request
++        if args.transcript_json:
++            transcript = load_transcript(args.transcript_json)
++            call_id = Path(args.transcript_json).stem
++        else:
++            if not aai.settings.api_key:
++                raise ValueError("set ASSEMBLYAI_API_KEY, or use --transcript-json")
++            transcript = transcribe(args.audio)
++            call_id = transcript.id
++        report = run_checks(transcript, config, args.agent_speaker)
++        json_path, md_path = write_report(call_id, report, args.out)
++    except (aai.AssemblyAIError, httpx.HTTPError, OSError, TypeError, ValueError) as error:
++        print(f"callqa: {error}", file=sys.stderr)
++        return 2
++
++    print(f"{report['overall'].upper()}: {json_path} {md_path}")
++    return 0
+diff --git a/callqa/report.py b/callqa/report.py
+new file mode 100644
+index 0000000..ffb6cfb
+--- /dev/null
++++ b/callqa/report.py
+@@ -0,0 +1,47 @@
++"""Write the JSON report and the supervisor's markdown summary."""
++
++import json
++from pathlib import Path
++
++
++def summary_markdown(call_id: str, report: dict) -> str:
++    checks = report["checks"]
++    greeting = checks["greeting"]
++    readback = checks["number_readback"]
++    missing = [key for key, ok in checks["disclosures"]["found"].items() if not ok]
++    silences = checks["silences"]["long_silences"]
++
++    exposed = [
++        f"{h['kind']} read out at {h['at_seconds']:.0f}s" for h in readback["exposed_by_agent"]
++    ]
++    notes = {
++        "greeting": f"greeted: {'yes' if greeting['greeted'] else 'no'}, "
++        f"named the bank: {'yes' if greeting['identified_bank'] else 'no'}",
++        "disclosures": f"missing: {', '.join(missing)}" if missing else "all found",
++        "number_readback": "; ".join(exposed + readback["review_reasons"]) or "none detected",
++        "silences": ", ".join(f"{s['seconds']:.0f}s at {s['from_seconds']:.0f}s" for s in silences)
++        or "none",
++    }
++    lines = [
++        f"# Call QA: {call_id}",
++        "",
++        f"**Overall: {report['overall'].upper()}**",
++        "",
++        f"Agent is speaker {report['agent_speaker']} ({report['agent_speaker_source']}).",
++    ]
++    if not report["pii_redaction_requested"]:
++        lines += ["", "**Warning:** this transcript was made without PII redaction."]
++    lines += ["", "| Check | Result | Notes |", "|---|---|---|"]
++    lines += [f"| {name} | {check['status']} | {notes[name]} |" for name, check in checks.items()]
++    shares = ", ".join(f"{s} {t['share']:.0%}" for s, t in report["talk_time"].items())
++    lines += ["", f"Talk time: {shares}", ""]
++    return "\n".join(lines)
++
++
++def write_report(call_id: str, report: dict, out_dir) -> tuple:
++    out = Path(out_dir)
++    out.mkdir(parents=True, exist_ok=True)
++    json_path, md_path = out / f"{call_id}.json", out / f"{call_id}.md"
++    json_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
++    md_path.write_text(summary_markdown(call_id, report), encoding="utf-8")
++    return json_path, md_path
+diff --git a/callqa/transcribe.py b/callqa/transcribe.py
+new file mode 100644
+index 0000000..7a3d308
+--- /dev/null
++++ b/callqa/transcribe.py
+@@ -0,0 +1,51 @@
++"""AssemblyAI request settings and the one call that needs an API key."""
++
++import assemblyai as aai
++
++POLL_TIMEOUT_SECONDS = 900
++
++PII_POLICIES = [
++    aai.PIIRedactionPolicy.credit_card_number,
++    aai.PIIRedactionPolicy.credit_card_cvv,
++    aai.PIIRedactionPolicy.credit_card_expiration,
++    aai.PIIRedactionPolicy.account_number,
++    aai.PIIRedactionPolicy.banking_information,
++    aai.PIIRedactionPolicy.password,  # PINs and verification answers
++    aai.PIIRedactionPolicy.phone_number,
++    aai.PIIRedactionPolicy.email_address,
++    aai.PIIRedactionPolicy.person_name,
++]
++
++
++def build_config() -> aai.TranscriptionConfig:
++    config = aai.TranscriptionConfig(
++        speech_models=["universal-3-5-pro", "universal-2"],
++        language_detection=True,
++        language_detection_options=aai.LanguageDetectionOptions(
++            expected_languages=["en", "ar"],
++            fallback_language="en",
++            code_switching=True,
++        ),
++        speaker_labels=True,
++        # A range, not an exact count, so a transfer to a second agent still fits.
++        speaker_options=aai.SpeakerOptions(
++            min_speakers_expected=2, max_speakers_expected=3
++        ),
++    )
++    # Text redaction only: the source audio still contains the PII.
++    config.set_redact_pii(
++        policies=PII_POLICIES,
++        substitution=aai.PIISubstitutionPolicy.entity_name,
++        return_unredacted=False,
++    )
++    return config
++
++
++def transcribe(audio: str) -> aai.types.TranscriptResponse:
++    """Transcribe a local file or URL. Reads ASSEMBLYAI_API_KEY from the environment."""
++    transcript = aai.Transcriber().transcribe(
++        audio, build_config(), poll_timeout=POLL_TIMEOUT_SECONDS
++    )
++    if transcript.status == aai.TranscriptStatus.error:
++        raise aai.types.TranscriptError(f"transcription failed: {transcript.error}")
++    return aai.types.TranscriptResponse.parse_obj(transcript.json_response)
+diff --git a/fixtures/lost_card_code_switched.json b/fixtures/lost_card_code_switched.json
+new file mode 100644
+index 0000000..dfb85e9
+--- /dev/null
++++ b/fixtures/lost_card_code_switched.json
+@@ -0,0 +1,946 @@
++{
++ "id": "synthetic-fixture-0001",
++ "status": "completed",
++ "audio_url": "https://example.invalid/synthetic.wav",
++ "language_code": "en",
++ "language_detection": true,
++ "speaker_labels": true,
++ "redact_pii": true,
++ "audio_duration": 53,
++ "text": "Good morning, thank you for calling Gulf Example Bank. This call is being recorded. How can I help? مرحبا، I lost my card. أريد إيقاف البطاقة please. أكيد. Can you confirm the card number for me? It is [CREDIT_CARD_NUMBER]. Thank you. I have [CREDIT_CARD_NUMBER] here. Please hold while I block it. Your card is now blocked. شكرا لانتظارك. Thank you, مع السلامة.",
++ "words": [
++  {
++   "text": "Good",
++   "start": 500,
++   "end": 800,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "morning,",
++   "start": 850,
++   "end": 1150,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "thank",
++   "start": 1200,
++   "end": 1500,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "you",
++   "start": 1550,
++   "end": 1850,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "for",
++   "start": 1900,
++   "end": 2200,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "calling",
++   "start": 2250,
++   "end": 2550,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "Gulf",
++   "start": 2600,
++   "end": 2900,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "Example",
++   "start": 2950,
++   "end": 3250,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "Bank.",
++   "start": 3300,
++   "end": 3600,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "This",
++   "start": 3650,
++   "end": 3950,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "call",
++   "start": 4000,
++   "end": 4300,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "is",
++   "start": 4350,
++   "end": 4650,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "being",
++   "start": 4700,
++   "end": 5000,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "recorded.",
++   "start": 5050,
++   "end": 5350,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "How",
++   "start": 5400,
++   "end": 5700,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "can",
++   "start": 5750,
++   "end": 6050,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "I",
++   "start": 6100,
++   "end": 6400,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "help?",
++   "start": 6450,
++   "end": 6750,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "مرحبا،",
++   "start": 8000,
++   "end": 8300,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "I",
++   "start": 8350,
++   "end": 8650,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "lost",
++   "start": 8700,
++   "end": 9000,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "my",
++   "start": 9050,
++   "end": 9350,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "card.",
++   "start": 9400,
++   "end": 9700,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "أريد",
++   "start": 9750,
++   "end": 10050,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "إيقاف",
++   "start": 10100,
++   "end": 10400,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "البطاقة",
++   "start": 10450,
++   "end": 10750,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "please.",
++   "start": 10800,
++   "end": 11100,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "أكيد.",
++   "start": 13000,
++   "end": 13300,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "Can",
++   "start": 13350,
++   "end": 13650,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "you",
++   "start": 13700,
++   "end": 14000,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "confirm",
++   "start": 14050,
++   "end": 14350,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "the",
++   "start": 14400,
++   "end": 14700,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "card",
++   "start": 14750,
++   "end": 15050,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "number",
++   "start": 15100,
++   "end": 15400,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "for",
++   "start": 15450,
++   "end": 15750,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "me?",
++   "start": 15800,
++   "end": 16100,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "It",
++   "start": 17000,
++   "end": 17300,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "is",
++   "start": 17350,
++   "end": 17650,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "[CREDIT_CARD_NUMBER].",
++   "start": 17700,
++   "end": 18000,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "Thank",
++   "start": 21000,
++   "end": 21300,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "you.",
++   "start": 21350,
++   "end": 21650,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "I",
++   "start": 21700,
++   "end": 22000,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "have",
++   "start": 22050,
++   "end": 22350,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "[CREDIT_CARD_NUMBER]",
++   "start": 22400,
++   "end": 22700,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "here.",
++   "start": 22750,
++   "end": 23050,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "Please",
++   "start": 23100,
++   "end": 23400,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "hold",
++   "start": 23450,
++   "end": 23750,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "while",
++   "start": 23800,
++   "end": 24100,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "I",
++   "start": 24150,
++   "end": 24450,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "block",
++   "start": 24500,
++   "end": 24800,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "it.",
++   "start": 24850,
++   "end": 25150,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "Your",
++   "start": 45000,
++   "end": 45300,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "card",
++   "start": 45350,
++   "end": 45650,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "is",
++   "start": 45700,
++   "end": 46000,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "now",
++   "start": 46050,
++   "end": 46350,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "blocked.",
++   "start": 46400,
++   "end": 46700,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "شكرا",
++   "start": 46750,
++   "end": 47050,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "لانتظارك.",
++   "start": 47100,
++   "end": 47400,
++   "confidence": 0.9,
++   "speaker": "A"
++  },
++  {
++   "text": "Thank",
++   "start": 50000,
++   "end": 50300,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "you,",
++   "start": 50350,
++   "end": 50650,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "مع",
++   "start": 50700,
++   "end": 51000,
++   "confidence": 0.9,
++   "speaker": "B"
++  },
++  {
++   "text": "السلامة.",
++   "start": 51050,
++   "end": 51350,
++   "confidence": 0.9,
++   "speaker": "B"
++  }
++ ],
++ "utterances": [
++  {
++   "speaker": "A",
++   "text": "Good morning, thank you for calling Gulf Example Bank. This call is being recorded. How can I help?",
++   "start": 500,
++   "end": 6750,
++   "confidence": 0.9,
++   "words": [
++    {
++     "text": "Good",
++     "start": 500,
++     "end": 800,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "morning,",
++     "start": 850,
++     "end": 1150,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "thank",
++     "start": 1200,
++     "end": 1500,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "you",
++     "start": 1550,
++     "end": 1850,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "for",
++     "start": 1900,
++     "end": 2200,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "calling",
++     "start": 2250,
++     "end": 2550,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "Gulf",
++     "start": 2600,
++     "end": 2900,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "Example",
++     "start": 2950,
++     "end": 3250,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "Bank.",
++     "start": 3300,
++     "end": 3600,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "This",
++     "start": 3650,
++     "end": 3950,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "call",
++     "start": 4000,
++     "end": 4300,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "is",
++     "start": 4350,
++     "end": 4650,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "being",
++     "start": 4700,
++     "end": 5000,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "recorded.",
++     "start": 5050,
++     "end": 5350,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "How",
++     "start": 5400,
++     "end": 5700,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "can",
++     "start": 5750,
++     "end": 6050,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "I",
++     "start": 6100,
++     "end": 6400,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "help?",
++     "start": 6450,
++     "end": 6750,
++     "confidence": 0.9,
++     "speaker": "A"
++    }
++   ]
++  },
++  {
++   "speaker": "B",
++   "text": "مرحبا، I lost my card. أريد إيقاف البطاقة please.",
++   "start": 8000,
++   "end": 11100,
++   "confidence": 0.9,
++   "words": [
++    {
++     "text": "مرحبا،",
++     "start": 8000,
++     "end": 8300,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "I",
++     "start": 8350,
++     "end": 8650,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "lost",
++     "start": 8700,
++     "end": 9000,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "my",
++     "start": 9050,
++     "end": 9350,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "card.",
++     "start": 9400,
++     "end": 9700,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "أريد",
++     "start": 9750,
++     "end": 10050,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "إيقاف",
++     "start": 10100,
++     "end": 10400,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "البطاقة",
++     "start": 10450,
++     "end": 10750,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "please.",
++     "start": 10800,
++     "end": 11100,
++     "confidence": 0.9,
++     "speaker": "B"
++    }
++   ]
++  },
++  {
++   "speaker": "A",
++   "text": "أكيد. Can you confirm the card number for me?",
++   "start": 13000,
++   "end": 16100,
++   "confidence": 0.9,
++   "words": [
++    {
++     "text": "أكيد.",
++     "start": 13000,
++     "end": 13300,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "Can",
++     "start": 13350,
++     "end": 13650,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "you",
++     "start": 13700,
++     "end": 14000,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "confirm",
++     "start": 14050,
++     "end": 14350,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "the",
++     "start": 14400,
++     "end": 14700,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "card",
++     "start": 14750,
++     "end": 15050,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "number",
++     "start": 15100,
++     "end": 15400,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "for",
++     "start": 15450,
++     "end": 15750,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "me?",
++     "start": 15800,
++     "end": 16100,
++     "confidence": 0.9,
++     "speaker": "A"
++    }
++   ]
++  },
++  {
++   "speaker": "B",
++   "text": "It is [CREDIT_CARD_NUMBER].",
++   "start": 17000,
++   "end": 18000,
++   "confidence": 0.9,
++   "words": [
++    {
++     "text": "It",
++     "start": 17000,
++     "end": 17300,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "is",
++     "start": 17350,
++     "end": 17650,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "[CREDIT_CARD_NUMBER].",
++     "start": 17700,
++     "end": 18000,
++     "confidence": 0.9,
++     "speaker": "B"
++    }
++   ]
++  },
++  {
++   "speaker": "A",
++   "text": "Thank you. I have [CREDIT_CARD_NUMBER] here. Please hold while I block it.",
++   "start": 21000,
++   "end": 25150,
++   "confidence": 0.9,
++   "words": [
++    {
++     "text": "Thank",
++     "start": 21000,
++     "end": 21300,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "you.",
++     "start": 21350,
++     "end": 21650,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "I",
++     "start": 21700,
++     "end": 22000,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "have",
++     "start": 22050,
++     "end": 22350,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "[CREDIT_CARD_NUMBER]",
++     "start": 22400,
++     "end": 22700,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "here.",
++     "start": 22750,
++     "end": 23050,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "Please",
++     "start": 23100,
++     "end": 23400,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "hold",
++     "start": 23450,
++     "end": 23750,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "while",
++     "start": 23800,
++     "end": 24100,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "I",
++     "start": 24150,
++     "end": 24450,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "block",
++     "start": 24500,
++     "end": 24800,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "it.",
++     "start": 24850,
++     "end": 25150,
++     "confidence": 0.9,
++     "speaker": "A"
++    }
++   ]
++  },
++  {
++   "speaker": "A",
++   "text": "Your card is now blocked. شكرا لانتظارك.",
++   "start": 45000,
++   "end": 47400,
++   "confidence": 0.9,
++   "words": [
++    {
++     "text": "Your",
++     "start": 45000,
++     "end": 45300,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "card",
++     "start": 45350,
++     "end": 45650,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "is",
++     "start": 45700,
++     "end": 46000,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "now",
++     "start": 46050,
++     "end": 46350,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "blocked.",
++     "start": 46400,
++     "end": 46700,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "شكرا",
++     "start": 46750,
++     "end": 47050,
++     "confidence": 0.9,
++     "speaker": "A"
++    },
++    {
++     "text": "لانتظارك.",
++     "start": 47100,
++     "end": 47400,
++     "confidence": 0.9,
++     "speaker": "A"
++    }
++   ]
++  },
++  {
++   "speaker": "B",
++   "text": "Thank you, مع السلامة.",
++   "start": 50000,
++   "end": 51350,
++   "confidence": 0.9,
++   "words": [
++    {
++     "text": "Thank",
++     "start": 50000,
++     "end": 50300,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "you,",
++     "start": 50350,
++     "end": 50650,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "مع",
++     "start": 50700,
++     "end": 51000,
++     "confidence": 0.9,
++     "speaker": "B"
++    },
++    {
++     "text": "السلامة.",
++     "start": 51050,
++     "end": 51350,
++     "confidence": 0.9,
++     "speaker": "B"
++    }
++   ]
++  }
++ ]
++}
+diff --git a/pytest.ini b/pytest.ini
+new file mode 100644
+index 0000000..4584de7
+--- /dev/null
++++ b/pytest.ini
+@@ -0,0 +1,3 @@
++[pytest]
++testpaths = tests
++pythonpath = .
+diff --git a/qa_config.json b/qa_config.json
+new file mode 100644
+index 0000000..de93266
+--- /dev/null
++++ b/qa_config.json
+@@ -0,0 +1,9 @@
++{
++  "bank_names": ["Gulf Example Bank", "بنك الخليج التجريبي"],
++  "greetings": ["good morning", "good afternoon", "good evening", "thank you for calling", "welcome to", "السلام عليكم", "صباح الخير", "مساء الخير", "مرحبا", "أهلا"],
++  "disclosures": {
++    "call_recording": ["this call is recorded", "this call is being recorded", "this call may be recorded", "هذه المكالمة مسجلة", "سيتم تسجيل هذه المكالمة"]
++  },
++  "greeting_window_seconds": 30,
++  "long_silence_seconds": 10
++}
+diff --git a/requirements-dev.txt b/requirements-dev.txt
+new file mode 100644
+index 0000000..ee69884
+--- /dev/null
++++ b/requirements-dev.txt
+@@ -0,0 +1,3 @@
++-r requirements.txt
++pytest==9.2.0
++pytest-httpx==0.36.2
+diff --git a/requirements.txt b/requirements.txt
+new file mode 100644
+index 0000000..5a29de8
+--- /dev/null
++++ b/requirements.txt
+@@ -0,0 +1 @@
++assemblyai==1.10.15
+diff --git a/tests/test_callqa.py b/tests/test_callqa.py
+new file mode 100644
+index 0000000..ef4f91e
+--- /dev/null
++++ b/tests/test_callqa.py
+@@ -0,0 +1,217 @@
++"""Offline tests. Transcripts are synthetic, built with the SDK's response types."""
++
++import json
++from pathlib import Path
++
++import assemblyai as aai
++import pytest
++
++from callqa.checks import QAConfig, run_checks
++from callqa.cli import main
++
++ROOT = Path(__file__).resolve().parent.parent
++FIXTURE = ROOT / "fixtures" / "lost_card_code_switched.json"
++CONFIG = QAConfig.load(ROOT / "qa_config.json")
++OPENING = "Good morning, Gulf Example Bank. This call is recorded."
++
++
++def response(*turns, duration=None, **fields):
++    """Turns are (speaker, text) or (speaker, text, start_ms); words last 300 ms."""
++    utterances, clock = [], 0
++    for speaker, text, *start in turns:
++        clock = start[0] if start else clock
++        words = []
++        for token in text.split():
++            words.append(
++                aai.Word(text=token, start=clock, end=clock + 300, confidence=0.9, speaker=speaker)
++            )
++            clock += 400
++        utterances.append(
++            aai.Utterance(
++                speaker=speaker,
++                text=text,
++                start=words[0].start,
++                end=words[-1].end,
++                confidence=0.9,
++                words=[w.dict() for w in words],
++            )
++        )
++    return aai.types.TranscriptResponse(
++        **{
++            "id": "t1",
++            "status": "completed",
++            "audio_url": "https://example.invalid/a.wav",
++            "audio_duration": duration or clock // 1000 + 1,
++            "redact_pii": True,
++            "utterances": utterances,
++            **fields,
++        }
++    )
++
++
++def checks(*turns, **kwargs):
++    return run_checks(response(*turns, **kwargs), CONFIG)["checks"]
++
++
++def test_clean_call_passes():
++    report = run_checks(response(("A", OPENING), ("B", "I need help.")), CONFIG)
++    assert report["overall"] == "pass"
++    assert report["agent_speaker"] == "A"
++
++
++@pytest.mark.parametrize(
++    "opening",
++    [
++        "السلام عليكم، بنك الخليج التجريبي. هذه المكالمة مسجّلة.",  # with a diacritic
++        "مرحبا, welcome to Gulf Example Bank. سيتم تسجيل هذه المكالمة",
++    ],
++)
++def test_arabic_and_code_switched_openings(opening):
++    result = checks(("A", opening), ("B", "نعم"))
++    assert result["greeting"]["status"] == "pass"
++    assert result["disclosures"]["status"] == "pass"
++
++
++def test_missing_bank_name_and_disclosure_fail():
++    result = checks(("A", "Good morning, how can I help?"), ("B", "This call is recorded?"))
++    assert result["greeting"] == {"status": "fail", "greeted": True, "identified_bank": False}
++    # The customer saying the phrase does not satisfy the agent's obligation.
++    assert result["disclosures"]["found"] == {"call_recording": False}
++
++
++def test_late_greeting_fails():
++    result = checks(("A", "Yes?"), ("B", "Hi."), ("A", OPENING, 45_000))
++    assert result["greeting"]["status"] == "fail"
++
++
++def test_agent_found_when_customer_speaks_first():
++    report = run_checks(response(("A", "Hello?"), ("B", OPENING)), CONFIG)
++    assert report["agent_speaker"] == "B"
++
++
++@pytest.mark.parametrize(
++    "spoken, kind",
++    [
++        ("Your card is 4111 1111 1111 1111.", "long_number"),
++        ("Your card is 4111-1111-1111-1111", "long_number"),
++        ("Your IBAN is AE07 0331 2345 6789 0123 456.", "iban"),
++        ("رقم البطاقة ٤١١١ ١١١١ ١١١١ ١١١١", "long_number"),
++    ],
++)
++def test_agent_reading_a_full_number_fails_without_quoting_it(spoken, kind):
++    report = run_checks(response(("A", OPENING), ("B", "Yes."), ("A", spoken)), CONFIG)
++    readback = report["checks"]["number_readback"]
++    assert readback["status"] == "fail"
++    assert [h["kind"] for h in readback["exposed_by_agent"]] == [kind]
++    assert "1111" not in json.dumps(report) and "6789" not in json.dumps(report)
++
++
++def test_readback_split_by_a_customer_turn_fails():
++    result = checks(("A", OPENING + " It is 4111 1111"), ("B", "mm-hm"), ("A", "1111 1111."))
++    assert result["number_readback"]["status"] == "fail"
++
++
++@pytest.mark.parametrize(
++    "spoken", ["The last four are 1111.", "Call us on +971 50 123 4567.", "That is AED 25,000.00."]
++)
++def test_short_numbers_pass(spoken):
++    result = checks(("A", OPENING), ("B", "Ok."), ("A", spoken))
++    assert result["number_readback"]["status"] == "pass"
++
++
++def test_redacted_number_in_agent_turn_needs_review():
++    result = checks(("A", OPENING), ("B", "Ok."), ("A", "I see [ACCOUNT_NUMBER] here."))
++    assert result["number_readback"]["status"] == "review"
++
++
++def test_customer_giving_a_redacted_number_passes():
++    result = checks(("A", OPENING), ("B", "It is [CREDIT_CARD_NUMBER]."))
++    assert result["number_readback"]["status"] == "pass"
++
++
++def test_talk_time_ratio():
++    report = run_checks(response(("A", OPENING), ("B", "one two three")), CONFIG)
++    assert report["talk_time"]["A"]["share"] == 0.75  # 9 words against 3
++    assert report["talk_time"]["B"] == {"seconds": 0.9, "share": 0.25}
++
++
++def test_long_silences_in_the_middle_and_at_the_end():
++    result = checks(("A", OPENING, 0), ("B", "Hello?", 20_000), duration=40)
++    assert [s["from_seconds"] for s in result["silences"]["long_silences"]] == [3.5, 20.3]
++
++
++@pytest.mark.parametrize(
++    "transcript",
++    [response(("A", "Hi"), utterances=None), response(("A", "Hi"), status="error")],
++)
++def test_unusable_transcript_is_rejected(transcript):
++    with pytest.raises(ValueError):
++        run_checks(transcript, CONFIG)
++
++
++def test_empty_phrase_in_config_is_rejected(tmp_path):
++    path = tmp_path / "bad.json"
++    path.write_text(json.dumps({"bank_names": [""], "greetings": ["hi"], "disclosures": {}}))
++    with pytest.raises(ValueError):
++        QAConfig.load(path)
++
++
++def test_cli_on_fixture_without_a_key(tmp_path, monkeypatch):
++    monkeypatch.setattr(aai.settings, "api_key", None)
++    assert main(["--transcript-json", str(FIXTURE), "--out", str(tmp_path)]) == 0
++    report = json.loads((tmp_path / f"{FIXTURE.stem}.json").read_text(encoding="utf-8"))
++    assert report["overall"] == "review"
++    assert report["checks"]["silences"]["status"] == "review"
++    assert "**Overall: REVIEW**" in (tmp_path / f"{FIXTURE.stem}.md").read_text(encoding="utf-8")
++
++
++def test_cli_audio_without_a_key_says_so(monkeypatch, capsys):
++    monkeypatch.setattr(aai.settings, "api_key", None)
++    assert main(["call.wav"]) == 2
++    assert "ASSEMBLYAI_API_KEY" in capsys.readouterr().err
++
++
++def test_full_pipeline_against_mocked_api(tmp_path, monkeypatch, httpx_mock):
++    """Upload, create, poll and report through the real SDK, with the HTTP layer mocked."""
++    monkeypatch.setattr(aai.settings, "api_key", "fake-key-for-tests")
++    base = aai.settings.base_url
++    done = json.loads(FIXTURE.read_text(encoding="utf-8"))
++    queued = {"id": done["id"], "status": "queued", "audio_url": done["audio_url"]}
++    httpx_mock.add_response(url=f"{base}/v2/upload", json={"upload_url": done["audio_url"]})
++    httpx_mock.add_response(url=f"{base}/v2/transcript", method="POST", json=queued)
++    httpx_mock.add_response(url=f"{base}/v2/transcript/{done['id']}", json=done)
++    audio = tmp_path / "call.wav"
++    audio.write_bytes(b"not real audio")
++
++    assert main([str(audio), "--out", str(tmp_path)]) == 0
++    assert (tmp_path / f"{done['id']}.md").exists()
++
++    sent = json.loads(httpx_mock.get_request(method="POST", url=f"{base}/v2/transcript").content)
++    assert sent["speech_models"] == ["universal-3-5-pro", "universal-2"]
++    assert sent["language_detection"] is True
++    assert sent["language_detection_options"]["expected_languages"] == ["en", "ar"]
++    assert sent["language_detection_options"]["code_switching"] is True
++    assert sent["speaker_labels"] is True
++    assert sent["redact_pii"] is True
++    assert sent["redact_pii_sub"] == "entity_name"
++    assert sent["redact_pii_return_unredacted"] is False
++    assert {
++        "credit_card_number",
++        "account_number",
++        "banking_information",
++        "phone_number",
++        "email_address",
++        "person_name",
++    } <= set(sent["redact_pii_policies"])
++
++
++def test_api_error_is_reported(tmp_path, monkeypatch, httpx_mock, capsys):
++    monkeypatch.setattr(aai.settings, "api_key", "fake-key-for-tests")
++    base = aai.settings.base_url
++    failed = {"id": "t2", "status": "error", "error": "bad audio", "audio_url": "https://x.invalid/a"}
++    httpx_mock.add_response(url=f"{base}/v2/transcript", method="POST", json=failed)
++    httpx_mock.add_response(url=f"{base}/v2/transcript/t2", json=failed)
++
++    assert main(["https://x.invalid/a", "--out", str(tmp_path)]) == 2
++    assert "bad audio" in capsys.readouterr().err
++    assert not list(tmp_path.iterdir())
