@@ -1,0 +1,54 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 9feff22..679ed6b 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -666,7 +666,7 @@ client for it. Given alongside `client`, the key wins and the passed client is l
+ - **`transcribe_async()` returns a `concurrent.futures.Future`**, not an asyncio coroutine. In asyncio code use `aai.AsyncTranscriber` (see "Asyncio transcription" above) — or `aai.AsyncSyncTranscriber` for the sync API
+ - **LLM Gateway request params are `**kwargs`**: everything past `model`/`messages`/`stream` is forwarded verbatim, so there is no client-side check on the name — spell params carefully
+ - **Timestamps are in milliseconds** throughout the SDK
+-- **Minimum Python**: 3.8+
++- **Minimum Python**: 3.9+
+ 
+ ## Dependencies
+ 
+diff --git a/README.md b/README.md
+index f095e44..f391ea5 100644
+--- a/README.md
++++ b/README.md
+@@ -90,6 +90,8 @@ Browse the public classes and methods in the [Python SDK API reference](https://
+ pip install -U assemblyai
+ ```
+ 
++Requires Python 3.9 or newer. On Python 3.8, install `assemblyai==0.37.0`: releases 0.38.0 through 1.10.15 declare 3.8 support but fail on import.
++
+ Upgrading from 0.x? See the [**1.0 migration guide**](MIGRATION.md) for the breaking changes (LeMUR and the audio-capture extras were removed) and the recommended patterns going forward.
+ 
+ ## Examples
+diff --git a/assemblyai/__version__.py b/assemblyai/__version__.py
+index cbdbd05..bde9546 100644
+--- a/assemblyai/__version__.py
++++ b/assemblyai/__version__.py
+@@ -1 +1 @@
+-__version__ = "1.10.15"
++__version__ = "1.10.16"
+diff --git a/setup.py b/setup.py
+index 980965a..c8c12d8 100644
+--- a/setup.py
++++ b/setup.py
+@@ -39,7 +39,6 @@ setup(
+         "Topic :: Software Development :: Libraries",
+         "Topic :: Software Development :: Libraries :: Python Modules",
+         "Programming Language :: Python :: 3",
+-        "Programming Language :: Python :: 3.8",
+         "Programming Language :: Python :: 3.9",
+         "Programming Language :: Python :: 3.10",
+         "Programming Language :: Python :: 3.11",
+@@ -52,7 +51,7 @@ setup(
+     url="https://github.com/AssemblyAI/assemblyai-python-sdk",
+     license="MIT License",
+     license_files=["LICENSE"],
+-    python_requires=">=3.8",
++    python_requires=">=3.9",
+     project_urls={
+         "Code": "https://github.com/AssemblyAI/assemblyai-python-sdk",
+         "Issues": "https://github.com/AssemblyAI/assemblyai-python-sdk/issues",

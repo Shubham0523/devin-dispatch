@@ -120,11 +120,11 @@ def classify_claude(out: dict[str, Any] | None, has_diff: bool) -> str:
     return "needs_human" if report.get("blockers") else "no_changes"
 
 
-def _git(args: list[str], cwd: Path, check: bool = True) -> str:
+def _git(args: list[str], cwd: Path, check: bool = True, strip: bool = True) -> str:
     r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
     if check and r.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)} failed: {r.stderr.strip()}")
-    return r.stdout.strip()
+    return r.stdout.strip() if strip else r.stdout
 
 
 class ClaudeCodeBackend:
@@ -242,6 +242,28 @@ class ClaudeCodeBackend:
 
     # --- main
 
+    @staticmethod
+    def _ignore_setup_artifacts(worktree: Path) -> list[str]:
+        """Keep files that setup created (egg-info, build output) out of the agent's diff.
+
+        Untracked ones go into the repo's info/exclude; tracked files setup rewrote (e.g. a lockfile) are marked
+        skip-worktree. Either way even the agent's own `git add -A` skips them. Returns the tracked ones, so the
+        result can say which files the agent's changes to would not be captured.
+        """
+        status = _git(["status", "--porcelain", "-z", "--untracked-files=all"], cwd=worktree, strip=False)
+        untracked, modified = [], []
+        for entry in filter(None, status.split("\0")):
+            (untracked if entry.startswith("??") else modified).append(entry[3:])
+        if untracked:
+            exclude = Path(_git(["rev-parse", "--git-path", "info/exclude"], cwd=worktree))
+            exclude = exclude if exclude.is_absolute() else worktree / exclude
+            exclude.parent.mkdir(parents=True, exist_ok=True)
+            with exclude.open("a") as f:
+                f.writelines(f"/{p}\n" for p in untracked)
+        if modified:
+            _git(["update-index", "--skip-worktree", "--", *modified], cwd=worktree)
+        return modified
+
     def run(self, task: Task) -> dict[str, Any]:
         started = time.monotonic()
         result = {**base_result(task, self.name), "cost": 0.0, "cost_unit": "USD", "pull_requests": []}
@@ -256,13 +278,16 @@ class ClaudeCodeBackend:
             r = subprocess.run(cmd, shell=True, cwd=worktree, env=env, capture_output=True, text=True, timeout=1800)
             if r.returncode != 0:
                 return {**result, "outcome": "setup_failed", "error": f"{cmd}: {r.stderr[-1500:]}", "finished_at": _now()}
+        setup_dirt = self._ignore_setup_artifacts(worktree)
 
         out, timed_out, err, usage = self._run_claude(task.to_prompt(agent="claude-code"), worktree, env,
                                                task.max_budget_usd or self.budget_usd)
 
         if _git(["status", "--porcelain"], cwd=worktree):
             _git(["add", "-A"], cwd=worktree)
-            _git(["commit", "--quiet", "-m", f"agent({task.id}): uncommitted changes left by claude-code"], cwd=worktree)
+            if _git(["diff", "--cached", "--name-only"], cwd=worktree):
+                _git(["commit", "--quiet", "-m", f"agent({task.id}): uncommitted changes left by claude-code"],
+                     cwd=worktree)
         diff = _git(["diff", base_sha, "HEAD"], cwd=worktree)
         diff_path = None
         if diff:
@@ -284,6 +309,7 @@ class ClaudeCodeBackend:
             "self_report": out.get("structured_output"),
             "diff_stat": _git(["diff", "--shortstat", base_sha, "HEAD"], cwd=worktree) or None,
             "diff_path": str(diff_path) if diff_path else None,
+            "setup_modified": setup_dirt or None,
             "error": None if outcome not in {"error", "timeout"} else (out.get("result") or err),
             "wall_seconds": round(time.monotonic() - started, 1),
             "finished_at": _now(),

@@ -1,0 +1,68 @@
+# AssemblyAI (FDE roles in London). The SDK merges outside PRs (26 of the last 29 closed PRs were from contributors).
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-httpx pytest-asyncio pytest-mock factory-boy faker
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- Read CLAUDE.md and follow it.
+- 'Keep the change minimal: metadata and anything that must change with it (classifiers, tox/CI matrix, docs). Do not refactor
+  code.'
+- Add a test only if it is meaningful; otherwise explain how you verified the change.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: aai-331
+  repo: AssemblyAI/assemblyai-python-sdk
+  type: bugfix
+  title: python_requires says >=3.8 but the package needs 3.9
+  issue_url: https://github.com/AssemblyAI/assemblyai-python-sdk/issues/331
+  description: "Issue text (no comments yet):\n\n`setup.py` declares `python_requires=\">=3.8\"` and the `Programming Language\
+    \ :: Python :: 3.8` classifier, but the code has needed Python 3.9 since release 0.38.0 (April 2025). PyPI therefore serves\
+    \ Python 3.8 users the newest release, 1.10.11, and `import assemblyai` fails on the first line of `types.py`.\n\n## Summary\n\
+    \n1. On Python 3.8, `pip install assemblyai` resolves to **1.10.11**, and `import assemblyai` raises `ImportError: cannot\
+    \ import name 'Annotated' from 'typing'`.\n2. **0.37.0** (2025-02-03) is the last release that imports on 3.8. Every release\
+    \ from **0.38.0** (2025-04-10) through 1.10.11, about 75 releases, publishes `Requires-Python: >=3.8` and fails on import.\n\
+    3. `Annotated` is not the only 3.9+ API. With that import patched, `asyncio.to_thread` (3.9+) also breaks the async Dictation\
+    \ and Sync file-object uploads.\n4. CI (`.github/workflows/test.yml`, `tox.ini`) tests only 3.9 to 3.12, so nothing catches\
+    \ the mismatch.\n\nOpen PR #259 raises the floor to Python 3.11 as a support-policy change, which would also fix the metadata\
+    \ from its release on. This issue documents the breakage in the releases already on PyPI, which that PR doesn't mention.\n\
+    \n## Reproduction\n\nThis script needs only `uv`, no API key:\n\n<details><summary>python38_import.sh</summary>\n\n```bash\n\
+    #!/usr/bin/env bash\n# Shows that `pip install assemblyai` on Python 3.8 installs a release that cannot be imported.\n\
+    # Needs uv (https://docs.astral.sh/uv/). No API key, no AssemblyAI network calls.\nset -euo pipefail\nwork=$(mktemp -d)\n\
+    trap 'rm -rf \"$work\"' EXIT\nuv venv -q --python 3.8 \"$work/venv\"\npy=\"$work/venv/bin/python\"\necho \"Python: $($py\
+    \ --version)\"\n\necho\necho \"== What a resolver picks on 3.8 (Requires-Python on PyPI says >=3.8):\"\nuv pip install\
+    \ --python \"$py\" --dry-run assemblyai 2>&1 | grep -i \"assemblyai==\" || true\n\necho\necho \"== Latest release on 3.8:\"\
+    \nuv pip install -q --python \"$py\" assemblyai\nuv pip list --python \"$py\" 2>/dev/null | grep -i \"^assemblyai\" ||\
+    \ true\n(cd \"$work\" && \"$py\" -I -c \"import assemblyai\" 2>&1 | tail -1) || true\n\necho\necho \"== Last release that\
+    \ still imports on 3.8 (0.37.0) vs the first that doesn't (0.38.0):\"\nfor v in 0.37.0 0.38.0; do\n  uv pip install -q\
+    \ --python \"$py\" \"assemblyai==$v\"\n  printf '%s -> ' \"$v\"\n  (cd \"$work\" && \"$py\" -I -c \"import assemblyai\
+    \ as a; print('imports OK')\" 2>&1 | tail -1) || true\ndone\n```\n\n</details>\n\nOutput:\n\n```\n$ ./python38_import.sh\n\
+    Python: Python 3.8.20\n\n== What a resolver picks on 3.8 (Requires-Python on PyPI says >=3.8):\n + assemblyai==1.10.11\n\
+    \n== Latest release on 3.8:\nassemblyai        1.10.11\nImportError: cannot import name 'Annotated' from 'typing' (.../cpython-3.8-linux-x86_64-gnu/lib/python3.8/typing.py)\n\
+    \n== Last release that still imports on 3.8 (0.37.0) vs the first that doesn't (0.38.0):\n0.37.0 -> imports OK\n0.38.0\
+    \ -> ImportError: cannot import name 'Annotated' from 'typing' (...)\n```\n\nThe failing line is `assemblyai/types.py:3-4`:\n\
+    \n```python\nfrom typing import (\n    Annotated,   # typing.Annotated was added in Python 3.9\n```\n\n## Not just one\
+    \ import\n\nI copied `master` (0ba094c), replaced only that import with `from typing_extensions import Annotated`, and\
+    \ ran `tests/unit` on Python 3.8.20. The package then imports, and 1028 of 1034 tests pass. The failures that come from\
+    \ SDK code are:\n\n```\nassemblyai/_multipart.py:188\n    chunk = await asyncio.to_thread(data.read, _STREAM_READ_SIZE)\n\
+    E   AttributeError: module 'asyncio' has no attribute 'to_thread'\nFAILED tests/unit/test_dictation_async.py::test_body_reads_a_file_object_off_the_event_loop\n\
+    FAILED tests/unit/test_sync_live.py::test_async_body_reads_a_file_object_off_the_event_loop\n```\n\nThree of the other\
+    \ four failures are `typing.get_type_hints()` on `Transcriber.transcribe_async` / `transcribe_group_async` / `upload_file_async`,\
+    \ whose `-> concurrent.futures.Future[...]` annotations can only be evaluated on 3.9+. That only matters to code that\
+    \ introspects annotations. The fourth came from my copied test layout, not from Python 3.8.\n\nSo supporting 3.8 again\
+    \ would take more than one import fix, and 3.8 has been end-of-life since October 2024.\n\n## Why it matters\n\n`Requires-Python`\
+    \ is what lets pip on an old interpreter fall back to a compatible release. As published, a 3.8 user (for example on Ubuntu\
+    \ 20.04's system Python or an older Lambda or Cloud Functions runtime) never gets that fallback. The install succeeds\
+    \ and the program crashes on import, with an error that doesn't mention the Python version.\n\n## Suggested fix\n\n- Raise\
+    \ `python_requires` (to `>=3.9` at minimum, or `>=3.11` as #259 proposes) and drop the `Python :: 3.8` classifier. pip\
+    \ on 3.8 then installs 0.37.0, the last release that works there.\n- PyPI metadata can't be changed after upload, so the\
+    \ bump only helps from the next release on. Until then, a minimum-version note in the README's install section would help.\n\
+    - Test the newest declared versions too. I ran the unit suite on 3.14.6 (pydantic 2.14 + pydantic-settings 2.16), and\
+    \ all 1034 tests pass. That is also the only configuration in which `types.py` takes its `pydantic_v2 = True` branch,\
+    \ because CI's tox envs never install `pydantic-settings`, so today that branch only runs for users who happen to have\
+    \ `pydantic-settings` installed.\n\nTest: a CI job on the lowest declared Python version that runs `python -c \"import\
+    \ assemblyai\"`, or `pip install --dry-run` checking the resolver result, would have caught this at 0.38.0.\n"
+  acceptance:
+  - pip on Python 3.8 no longer resolves to a release that cannot import
+  - setup.py metadata matches the real minimum version
+  - Nothing else changes
+  max_budget_usd: 1.5

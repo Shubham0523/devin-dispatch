@@ -190,3 +190,15 @@ def test_agent_name_placeholder_in_task_file(tmp_path):
     f.write_text("rules: ['Written by {agent_name}']\ntasks:\n  - {id: a, repo: a/b, type: docs, title: t, description: d}\n")
     t = load_tasks(f)[0]
     assert "Written by Devin" in t.to_prompt("devin") and "Written by Claude Code" in t.to_prompt("claude-code")
+
+
+@pytest.mark.parametrize("mode", ["success", "untested"])
+def test_setup_artifacts_stay_out_of_the_diff(env, mode):
+    # `pip install -e .` writes egg-info; `uv sync` can rewrite a tracked lockfile. Neither is the agent's work,
+    # whether the agent commits with `git add -A` itself (success) or leaves the commit to the harness (untested).
+    setup = ["mkdir -p pkg.egg-info && echo meta > pkg.egg-info/PKG-INFO && echo y >> README"]
+    r = env["make"](mode, setup=setup).run(task())
+    diff = Path(r["diff_path"]).read_text()
+    assert "agent_change.txt" in diff
+    assert "egg-info" not in diff and "README" not in diff
+    assert r["setup_modified"] == ["README"]

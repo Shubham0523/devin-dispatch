@@ -82,6 +82,9 @@ def load_tasks(path: str | Path) -> list[Task]:
     data = yaml.safe_load(Path(path).read_text())
     items = data.get("tasks", []) if isinstance(data, dict) else data
     rules = data.get("rules", []) if isinstance(data, dict) else []
+    bad = [r for r in rules if not isinstance(r, str)]
+    if bad:
+        raise ValueError(f"rules must be strings; quote any rule containing ': ' (got {bad[0]!r})")
     tasks = [Task(**{"extra_rules": rules, **item}) for item in items]
     ids = [t.id for t in tasks]
     dupes = {i for i in ids if ids.count(i) > 1}

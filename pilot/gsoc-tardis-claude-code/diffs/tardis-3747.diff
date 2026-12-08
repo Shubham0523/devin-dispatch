@@ -1,0 +1,61 @@
+diff --git a/docs/physics_walkthrough/setup/plasma/macroatom.rst b/docs/physics_walkthrough/setup/plasma/macroatom.rst
+index da0dd5906..a7851730b 100644
+--- a/docs/physics_walkthrough/setup/plasma/macroatom.rst
++++ b/docs/physics_walkthrough/setup/plasma/macroatom.rst
+@@ -41,7 +41,10 @@ where :math:`i` is the current level, :math:`\epsilon` is the energy of the leve
+  rates.
+ 
+ 
+-We ignore the probability to emit a k-packet as TARDIS only works with photon packets.
++These expressions contain only radiative bound-bound transitions. When continuum processes are enabled (as in the
++Type IIP mode), the macro atom also includes continuum transitions and thermal energy packets (k-packets), see
++:ref:`macroatom_bound_free`.
++
+ Next we calculate the radiative
+ rates using equation 10 in :cite:`Lucy2003`.
+ 
+@@ -120,3 +123,23 @@ and one that is computed during the plasma calculations:
+                                                         \beta_\textrm{Sobolev} J_{\nu}^{b}\,
+                                                         (1-\frac{g_\textrm{i}}{g_\textrm{upper}}\frac{n_\textrm{upper}}{n_i})
+                                                         \,\epsilon_{i}.
++
++.. _macroatom_bound_free:
++
++Bound-Free Absorption
++^^^^^^^^^^^^^^^^^^^^^
++
++After a bound-free absorption of a packet with comoving frequency :math:`\nu` by a continuum with threshold frequency
++:math:`\nu_\textrm{th}`, the packet energy is converted either into ionization energy (an i-packet, which activates the
++macro atom) or into thermal energy (a k-packet). TARDIS samples between the two with the probabilities
++(:cite:`Lucy2003`, Section 4.3.1)
++
++.. math::
++    p_\textrm{i-packet} &= \frac{\nu_\textrm{th}}{\nu}\\
++    p_\textrm{k-packet} &= 1 - \frac{\nu_\textrm{th}}{\nu}
++
++.. note::
++    Section 2.1.2 of :cite:`Vogl2019` states that a k-packet is created with probability
++    :math:`p_\textrm{k} = \nu_\textrm{th}/\nu_0`, where :math:`\nu_0` is the frequency of the absorbed packet. This is a
++    typo: that is the i-packet probability. The k-packet probability is :math:`1 - \nu_\textrm{th}/\nu_0`, consistent
++    with Equation 6 of the same paper.
+diff --git a/docs/tardis.bib b/docs/tardis.bib
+index 4dd08929e..29046929d 100644
+--- a/docs/tardis.bib
++++ b/docs/tardis.bib
+@@ -463,3 +463,16 @@ archivePrefix = {arXiv},
+        adsurl = {https://ui.adsabs.harvard.edu/abs/2022JOSS....7.3318M},
+       adsnote = {Provided by the SAO/NASA Astrophysics Data System}
+ }
++
++@Article{Vogl2019,
++  Title                    = {{Spectral modeling of type II supernovae. I. Dilution factors}},
++  Author                   = {{Vogl}, C. and {Sim}, S.~A. and {Noebauer}, U.~M. and {Kerzendorf}, W.~E. and {Hillebrandt}, W.},
++  Journal                  = {Astronomy and Astrophysics},
++  Year                     = {2019},
++  Month                    = jan,
++  Pages                    = {A29},
++  Volume                   = {621},
++  Adsurl                   = {https://ui.adsabs.harvard.edu/abs/2019A&A...621A..29V},
++  Doi                      = {10.1051/0004-6361/201833701},
++  Eprint                   = {arXiv:1811.02543},
++}

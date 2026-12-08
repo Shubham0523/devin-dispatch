@@ -93,6 +93,27 @@ def check(tasks_file: Path) -> None:
         typer.echo(f"{t.id}\t{t.issue_url}\t{d['state']}\t{assignees}\t{prs}\t{'FREE' if free else 'taken'}")
 
 
+@app.command()
+def scout(
+    repos: list[str] = typer.Argument(..., help="owner/name repos to search"),
+    since: str = typer.Option("2026-01-01", help="Only issues created on or after this date"),
+    max_comments: int = typer.Option(3, help="Skip issues with longer threads"),
+    team_only: bool = typer.Option(True, help="Only issues filed by members/collaborators"),
+) -> None:
+    """Find open issues worth dispatching: team-filed, no PR, unassigned, not claimed. Read-only; needs `gh`."""
+    from .scout import scout_repo
+
+    for repo in repos:
+        try:
+            found, rejected = scout_repo(repo, since, max_comments, team_only)
+        except (subprocess.CalledProcessError, KeyError, TypeError) as e:
+            typer.echo(f"# {repo}: error {str(e)[:80]}")
+            continue
+        typer.echo(f"# {repo}: {len(found)} candidates; skipped {dict(sorted(rejected.items()))}")
+        for c in found:
+            typer.echo(f"{c.url}\t{c.created}\t{c.author}\t{c.comments}\t{','.join(c.labels)}\t{c.title[:80]}")
+
+
 replay_app = typer.Typer(no_args_is_help=True, help="Historical replay: score agents on issues the project already fixed.")
 app.add_typer(replay_app, name="replay")
 

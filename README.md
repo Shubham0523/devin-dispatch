@@ -26,18 +26,22 @@ tasks/*.yaml ─> check (issue still free?) ─> prompt builder ─> backend ─
 ```
 
 - **Scoped prompts.** Each prompt has the repo, the issue, acceptance criteria, standard working rules, and the customer's or project's own rules written once in the task file (`{agent_name}` is filled in per agent).
+- **Scouting.** `devin-dispatch scout owner/repo ...` lists open issues filed by the project's own team that have no PR, no assignee and no claim comment ("I'd like to work on this"). It also prints why every other issue was skipped.
 - **Backlog check.** `devin-dispatch check` confirms each issue is open, unassigned and has no linked PR before anything is dispatched.
 - **Least privilege for local agents.** The agent may read, edit, run tests and commit, and is denied `git push`, `gh`, `curl` and web access. Work stays on a local `agent/<task-id>` branch. The diff is saved for human review, and a human decides whether to open a PR.
-- **Environments outside the diff.** Per-task setup (for example a venv) lives outside the worktree.
+- **Environments outside the diff.** Per-task setup (for example a venv) lives outside the worktree. Files that setup creates or rewrites inside it (egg-info, a lockfile) are kept out of the agent's diff and listed under `setup_modified`.
 - **Structured self-report.** Every session ends with the same JSON: summary, confidence, tests passed, blockers.
 - **Outcome labels.** `changes_ready`, `changes_untested`, `needs_human`, `no_changes`, `budget_exceeded`, `timeout`, `setup_failed` (Claude Code); `pr_opened`, `needs_human`, `finished_no_pr`, `billing_limit`, `stalled` (Devin); `error` and `dispatch_failed` (both).
 - **Safe to re-run.** Results go to an append-only JSONL log, and finished tasks are skipped. Reports never add ACUs and dollars together.
-- **Tests.** 35 tests, with no network: a fake Devin API, a fake `claude` binary, and local git repos.
+- **Tests.** 48 tests, with no network: a fake Devin API, a fake `claude` binary, and local git repos.
 
 ## Usage
 
 ```bash
 uv sync && uv run pytest
+
+# Which issues are worth dispatching? (team-filed, no PR, unclaimed)
+uv run devin-dispatch scout dask/distributed sunpy/sunpy --since 2026-09-01
 
 # Is the backlog still free?
 uv run devin-dispatch check tasks/dask-distributed.yaml

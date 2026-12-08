@@ -1,0 +1,40 @@
+# TARDIS (GSoC org). Docs issue filed by the founder, 0 comments, no PR (checked 2026-12-08).
+setup:
+- 'true'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- This is a documentation-only change. Do not change any code.
+- Verify every physics claim against the code in tardis/transport/montecarlo and the cited equations; quote the function names
+  you checked in your report.
+- Match the existing reStructuredText style and math markup of the page. Keep it short.
+- If the repo has a changelog or news fragment convention for docs, follow it.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: tardis-3747
+  repo: tardis-sn/tardis
+  type: docs
+  title: Document the bound-free k-packet split and the Vogl et al. 2019 typo
+  issue_url: https://github.com/tardis-sn/tardis/issues/3747
+  description: 'Issue text (filed by TARDIS founder Wolfgang Kerzendorf, labels documentation + internal dev, no comments):
+
+
+    Vogl et al. (2019, A&A 621, A29), Sect. 2.1.2, says a bound-free absorption becomes a k-packet with probability p_k =
+    nu_th/nu_0. That is the ionization share. The thermal share is 1 - nu_th/nu_0, as in the paper''s own Eq. (6) and Lucy
+    (2003, Sect. 4.3.1).
+
+
+    The code is correct: `determine_bf_macro_activation_idx` (`transport/montecarlo/interaction_events.py`, and the non-homologous
+    mode) sends `nu_threshold / nu` to the i-packet and the rest to the k-packet.
+
+
+    Please document the correct split, and the paper''s typo, in the macro-atom page (`docs/physics_walkthrough/setup/plasma/macroatom.rst`),
+    which still says "We ignore the probability to emit a k-packet as TARDIS only works with photon packets."
+
+
+    '
+  acceptance:
+  - 'macroatom.rst states the correct split: i-packet share nu_th/nu, k-packet share 1 - nu_th/nu'
+  - The outdated sentence about ignoring k-packets is corrected
+  - The paper typo is noted with a citation
+  - No code changes
+  max_budget_usd: 1.5

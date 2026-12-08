@@ -125,3 +125,14 @@ def test_prompt_contains_scope_and_rules():
     assert "https://github.com/acme/widgets" in p
     assert "Done means:\n- tests pass" in p
     assert "stop and explain instead of guessing" in p
+
+
+def test_unquoted_rule_with_colon_is_rejected(tmp_path):
+    import pytest
+
+    from devin_dispatch.tasks import load_tasks
+
+    f = tmp_path / "t.yaml"
+    f.write_text("rules:\n- Do not fake success: say so\ntasks: []\n")
+    with pytest.raises(ValueError, match="quote any rule"):
+        load_tasks(f)
