@@ -1,0 +1,49 @@
+diff --git a/distributed/client.py b/distributed/client.py
+index b3291af..c50604e 100644
+--- a/distributed/client.py
++++ b/distributed/client.py
+@@ -2146,7 +2146,10 @@ class Client(SyncMethodMixin):
+                     *(parse_input(a) for a in args),
+                     **{k: parse_input(v) for k, v in kwargs.items()},
+                 )
+-            }
++            },
++            # Without an explicit token, the expression would tokenize the graph,
++            # which serializes the task arguments again
++            _determ_token=uuid.uuid4().hex,
+         )
+         futures = self._graph_to_futures(
+             expr,
+diff --git a/distributed/tests/test_client.py b/distributed/tests/test_client.py
+index ab863b7..f165f20 100644
+--- a/distributed/tests/test_client.py
++++ b/distributed/tests/test_client.py
+@@ -543,6 +543,28 @@ async def test_submit_naming(c, s, a, b):
+     assert c.key != a.key
+ 
+ 
++class CountSerialized:
++    count = 0
++
++    def __reduce__(self):
++        self.count += 1
++        return (CountSerialized, ())
++
++
++def return_none(*args, **kwargs):
++    return None
++
++
++@gen_cluster(client=True)
++async def test_submit_serializes_arguments_once(c, s, a, b):
++    x = CountSerialized()
++    y = CountSerialized()
++    # pure=False so that the arguments are not tokenized to generate the key
++    await c.submit(return_none, x, kwarg=y, pure=False)
++    assert x.count == 1
++    assert y.count == 1
++
++
+ @gen_cluster(client=True)
+ async def test_exceptions(c, s, a, b):
+     x = c.submit(div, 1, 2)

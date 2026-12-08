@@ -200,9 +200,14 @@ def build(repo: str, since: str, want: int, workdir: Path, setup: list[str], out
     workdir = workdir.expanduser().resolve()
     base = ensure_base(workdir, repo)
     found: list[dict[str, Any]] = []
-    candidates = discover(repo, since)
+    if out.exists():  # resume: keep tasks already validated into this file, don't redo them
+        found = (yaml.safe_load(out.read_text()) or {}).get("tasks", [])
+    done = {t["replay"]["fix_pr"] for t in found}
+    candidates = [p for p in discover(repo, since) if p["number"] not in done]
     log(f"{len(candidates)} candidate PRs since {since}; validating up to {max_candidates}")
     for pr in candidates[:max_candidates]:
+        if len(found) >= want:
+            break
         task = validate(base, workdir, pr, setup, log)
         if task:
             found.append(task)

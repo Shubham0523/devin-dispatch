@@ -1,6 +1,6 @@
 setup:
 - uv venv --quiet --python 3.12 "$VENV"
-- uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-timeout pytest-rerunfailures bokeh
+- uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-cov pytest-timeout pytest-rerunfailures bokeh
 rules:
 - This is a snapshot of the repository from when the issue was open. Fix the issue in the source code.
 - Do not look for or reconstruct the project's own fix; solve it from the issue and the code.

@@ -1,0 +1,99 @@
+diff --git a/distributed/client.py b/distributed/client.py
+index a07025e..6babc78 100644
+--- a/distributed/client.py
++++ b/distributed/client.py
+@@ -5007,9 +5007,9 @@ class Client(SyncMethodMixin):
+         the dashboard.  It includes the start, stop, transfer, and
+         deserialization time of every task for a particular duration.
+ 
+-        Note that the task stream diagnostic does not run by default.  You may
+-        wish to call this function once before you start work to ensure that
+-        things start recording, and then again after you have completed.
++        The scheduler records this data from the moment it starts, retaining only
++        the most recent tasks, as configured by the
++        ``distributed.scheduler.dashboard.*.task-stream-length`` settings.
+ 
+         Parameters
+         ----------
+@@ -5033,7 +5033,6 @@ class Client(SyncMethodMixin):
+ 
+         Examples
+         --------
+-        >>> client.get_task_stream()  # prime plugin if not already connected
+         >>> x.compute()  # do some work
+         >>> client.get_task_stream()
+         [{'task': ...,
+diff --git a/distributed/diagnostics/task_stream.py b/distributed/diagnostics/task_stream.py
+index 063238f..9c6d589 100644
+--- a/distributed/diagnostics/task_stream.py
++++ b/distributed/diagnostics/task_stream.py
+@@ -32,7 +32,9 @@ class TaskStreamPlugin(SchedulerPlugin):
+ 
+     def transition(self, key, start, finish, *args, **kwargs):
+         if start == "processing" and finish in ("memory", "erred"):
+-            assert kwargs["startstops"]
++            # Tasks can also err without having run, e.g. if they killed their workers
++            if not kwargs.get("startstops"):
++                return
+             kwargs["key"] = key
+             self.buffer.append(kwargs)
+             self.index += 1
+diff --git a/distributed/diagnostics/tests/test_task_stream.py b/distributed/diagnostics/tests/test_task_stream.py
+index e7daab7..2aab1a4 100644
+--- a/distributed/diagnostics/tests/test_task_stream.py
++++ b/distributed/diagnostics/tests/test_task_stream.py
+@@ -82,6 +82,20 @@ async def test_collect(c, s, a, b):
+     assert tasks.collect(start=start, count=3) == list(tasks.buffer)[:3]
+ 
+ 
++@gen_cluster(client=True)
++async def test_client_without_priming(c, s, a, b):
++    await c.submit(inc, 1)
++    data = await c.get_task_stream()
++    assert len(data) == 1
++
++
++@gen_cluster(client=True)
++async def test_erred_without_running(c, s, a, b):
++    tasks = TaskStreamPlugin(s)
++    tasks.transition("x", "processing", "erred")
++    assert not tasks.buffer
++
++
+ @gen_cluster(client=True)
+ async def test_client(c, s, a, b):
+     await c.get_task_stream()
+diff --git a/distributed/scheduler.py b/distributed/scheduler.py
+index 445ffd9..aaabfe5 100644
+--- a/distributed/scheduler.py
++++ b/distributed/scheduler.py
+@@ -4235,6 +4235,13 @@ class Scheduler(SchedulerState, ServerNode):
+         pc = PeriodicCallback(self._check_no_workers, 250)
+         self.periodic_callbacks["no-workers-timeout"] = pc
+ 
++        # Record from the start, so that Client.get_task_stream() also reports
++        # tasks that ran before it was first called
++        from distributed.diagnostics.task_stream import TaskStreamPlugin
++
++        self._default_task_stream = TaskStreamPlugin(self)
++        self.add_plugin(self._default_task_stream, idempotent=True)
++
+         if extensions is None:
+             extensions = DEFAULT_EXTENSIONS.copy()
+             if not dask.config.get("distributed.scheduler.work-stealing"):
+@@ -6212,10 +6219,12 @@ class Scheduler(SchedulerState, ServerNode):
+         if name in self.plugins:
+             if idempotent:
+                 return
+-            warnings.warn(
+-                f"Scheduler already contains a plugin with name {name}; overwriting.",
+-                category=UserWarning,
+-            )
++            # The built-in task stream may be replaced, e.g. to change its length
++            if self.plugins[name] is not self._default_task_stream:
++                warnings.warn(
++                    f"Scheduler already contains a plugin with name {name}; overwriting.",
++                    category=UserWarning,
++                )
+ 
+         self.plugins[name] = plugin

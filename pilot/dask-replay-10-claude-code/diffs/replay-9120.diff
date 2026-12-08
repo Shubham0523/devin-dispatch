@@ -1,0 +1,69 @@
+diff --git a/distributed/tests/test_worker.py b/distributed/tests/test_worker.py
+index 6d19465..0d8765b 100644
+--- a/distributed/tests/test_worker.py
++++ b/distributed/tests/test_worker.py
+@@ -2148,6 +2148,26 @@ async def test_multiple_executors(c, s):
+         assert "Dask-Foo-Threads" in gpu_result
+ 
+ 
++@pytest.mark.parametrize("Worker", [Worker, Nanny])
++@pytest.mark.parametrize(
++    "kwargs, expect",
++    [
++        ({}, "Dask-Default-Threads-"),
++        ({"name": 0}, "Dask-Default-Threads-0-"),
++        ({"name": "alice"}, "Dask-Default-Threads-alice-"),
++        ({"name": "alice", "thread_name_prefix": "foo"}, "foo-"),
++    ],
++)
++@gen_cluster(client=True, nthreads=[])
++async def test_thread_name_prefix(c, s, Worker, kwargs, expect):
++    def get_thread_name():
++        return threading.current_thread().name
++
++    async with Worker(s.address, **kwargs):
++        result = await c.submit(get_thread_name)
++        assert result.startswith(expect)
++
++
+ @gen_cluster(client=True)
+ async def test_bad_executor_annotation(c, s, a, b):
+     with dask.annotate(executor="bad"):
+diff --git a/distributed/worker.py b/distributed/worker.py
+index e68a778..8385886 100644
+--- a/distributed/worker.py
++++ b/distributed/worker.py
+@@ -386,6 +386,11 @@ class Worker(BaseWorker, ServerNode):
+             - Str: The string "offload", which refer to the same thread pool used for
+               offloading communications. This results in the same thread being used
+               for deserialization and computation.
++    thread_name_prefix: str, optional
++        Prefix for the names of the threads in the "default" executor. Ignored if
++        a "default" executor is provided through ``executor``.
++        Defaults to ``"Dask-Default-Threads-{name}"`` if ``name`` is set, and to
++        ``"Dask-Default-Threads"`` otherwise.
+     resources: dict
+         Resources that this worker has like ``{'GPU': 2}``
+     nanny: str
+@@ -527,6 +532,7 @@ class Worker(BaseWorker, ServerNode):
+         lifetime_stagger: Any | None = None,
+         lifetime_restart: bool | None = None,
+         transition_counter_max: int | Literal[False] = False,
++        thread_name_prefix: str | None = None,
+         ###################################
+         # Parameters to WorkerMemoryManager
+         memory_limit: str | float = "auto",
+@@ -661,8 +667,12 @@ class Worker(BaseWorker, ServerNode):
+         elif executor is not None:
+             self.executors["default"] = executor
+         if "default" not in self.executors:
++            if thread_name_prefix is None:
++                thread_name_prefix = "Dask-Default-Threads"
++                if name is not None:
++                    thread_name_prefix += f"-{name}"
+             self.executors["default"] = ThreadPoolExecutor(
+-                nthreads, thread_name_prefix="Dask-Default-Threads"
++                nthreads, thread_name_prefix=thread_name_prefix
+             )
+ 
+         self.batched_stream = BatchedSend(interval="2ms", loop=self.loop)

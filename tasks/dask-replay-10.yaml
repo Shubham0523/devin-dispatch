@@ -1,0 +1,362 @@
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-cov pytest-timeout pytest-rerunfailures bokeh
+rules:
+- This is a snapshot of the repository from when the issue was open. Fix the issue in the source code.
+- Do not look for or reconstruct the project's own fix; solve it from the issue and the code.
+- Your change will be checked with the project's own tests. Run the tests most relevant to your change.
+tasks:
+- id: replay-9391
+  repo: dask/distributed
+  type: bugfix
+  title: Client.cancel drops the client when it reaches a task that no client wants
+  description: "**Describe the issue**:\n\nSince 2023.12.0, `Client.cancel` makes the scheduler drop the whole client when\
+    \ the cancellation reaches a task that no client wants. That can be a dependent the client has already released, or an\
+    \ intermediate task of a graph, such as the per-chunk tasks of `x.sum()` after `x = x.persist()`. Every future the client\
+    \ holds is then cancelled, including unrelated ones.\n\nThe scheduler log shows:\n\n```\ndistributed.core - ERROR - Exception\
+    \ while handling op register-client\n...\n  File \"distributed/scheduler.py\", line 5777, in stimulus_cancel\n    self.stimulus_cancel(\n\
+    \  File \"distributed/scheduler.py\", line 5786, in stimulus_cancel\n    assert ts.who_wants\nAssertionError\n```\n\n\
+    `stimulus_cancel` recurses into the dependents of the key it cancels, and for a dependent with no `who_wants` the assert\
+    \ fails. The exception escapes `handle_stream`, so `add_client`'s `finally` calls `remove_client`, which releases every\
+    \ key the client wants.\n\nThe assert came in with #8331, when `who_wants` became `set | None`. Before that `who_wants`\
+    \ was always a set and there was no assert, so an empty set did no harm.\n\n**Minimal Complete Verifiable Example**:\n\
+    \n```python\nimport time\n\nfrom distributed import Client\n\n\ndef inc(v):\n    return v + 1\n\n\nif __name__ == \"__main__\"\
+    :\n    with Client(processes=False, dashboard_address=None) as client:\n        x = client.submit(inc, 1, key=\"x\")\n\
+    \        y = client.submit(inc, x, key=\"y\")\n        z = client.submit(inc, y, key=\"z\")\n        other = client.submit(inc,\
+    \ 10, key=\"other\")\n        assert z.result() == 4 and other.result() == 11\n        del y  # still on the scheduler\
+    \ because z depends on it\n\n        client.cancel(x)\n        time.sleep(1)\n\n        for name, fut in [(\"z\", z),\
+    \ (\"other\", other)]:\n            try:\n                print(name, fut.result())\n            except Exception as e:\n\
+    \                print(name, \"raised\", type(e).__name__, str(e).splitlines()[0])\n```\n\nThis worked in 2023.11.0 (`z\
+    \ 4`, `other 11`). On 2026.8.0 and main it prints:\n\n```\nz raised FutureCancelledError z cancelled for reason: scheduler-connection-lost.\n\
+    other raised FutureCancelledError other cancelled for reason: scheduler-connection-lost.\n```\n\nThe same happens with\
+    \ a collection, where `total` and every other future of the client get cancelled:\n\n```python\nimport dask.array as da\n\
+    \nx = da.ones((20, 20), chunks=10).persist()\ntotal = client.compute(x.sum())\ntotal.result()\nclient.cancel(x)  # the\
+    \ per-chunk sum tasks depend on x and no client wants them\n```\n\n**Anything else we need to know?**:\n\n`force=True`\
+    \ goes through the same assert. I couldn't find an existing issue for this. I have a fix with a test and will open a PR.\n\
+    \n**Environment**:\n\n- Dask version: 2026.8.0 and main (dc182bda), also checked 2023.11.0, 2023.12.0, 2024.12.1 and 2025.11.0\n\
+    - Python version: 3.11, 3.12\n- Operating System: Linux, macOS\n- Install method (conda, pip, source): pip, source"
+  replay:
+    issue: 9390
+    fix_pr: 9391
+    fix_sha: 4347eadbc015d6249be450350e6cf09c01a3089c
+    base_sha: 4f2b43de644a1c9e12f9e740c6b6206fca168b69
+    merged_at: '2026-11-30T13:27:55Z'
+    test_files:
+    - distributed/tests/test_client.py
+    fail_to_pass:
+    - distributed/tests/test_client.py::test_cancel_dependent_not_wanted_by_any_client[False-False]
+    - distributed/tests/test_client.py::test_cancel_dependent_not_wanted_by_any_client[False-True]
+    - distributed/tests/test_client.py::test_cancel_dependent_not_wanted_by_any_client[True-False]
+    - distributed/tests/test_client.py::test_cancel_dependent_not_wanted_by_any_client[True-True]
+    pass_to_pass:
+    - distributed/tests/test_client.py::test_cancel
+    - distributed/tests/test_client.py::test_cancel_before_known_to_scheduler
+    - distributed/tests/test_client.py::test_cancel_clears_processing
+    - distributed/tests/test_client.py::test_cancel_collection
+    - distributed/tests/test_client.py::test_cancel_multi_client
+    - distributed/tests/test_client.py::test_cancel_sync
+    - distributed/tests/test_client.py::test_cancel_tuple_key
+- id: replay-9393
+  repo: dask/distributed
+  type: bugfix
+  title: Worker crashes with InvalidTransition fetch->waiting when computing a task it is fetching
+  description: "**Describe the issue**:\n\nA worker crashes with `InvalidTransition` when the scheduler asks it to compute\
+    \ a task it is fetching, and one of the task's dependencies isn't in memory or scheduled to run on that worker and nothing\
+    \ else there waits for it:\n\n```\ndistributed.worker_state_machine.InvalidTransition: InvalidTransition: 'x' :: fetch->waiting\n\
+    ```\n\nThe cause is `RecommendationsConflict(\"Mismatched recommendations for 'y': released vs. fetch\")`. `Worker.handle_stimulus`\
+    \ is decorated with `@fail_hard`, so the worker shuts down.\n\nThere is no `fetch -> waiting` transition, so `WorkerState._transition`\
+    \ goes through `released`. `_transition_generic_released` recommends `released` for every dependency with no other waiters\
+    \ that isn't in `memory`, `waiting`, `ready`, `constrained`, `executing` or `long-running`, and a dependency that `compute-task`\
+    \ just created is in `released`. `_transition_released_waiting` then recommends `fetch` for the same dependency, and `merge_recs_instructions`\
+    \ raises.\n\nThis is the race from #6244 and #6248 (the AMM asks for a replica, then the task gets computed on that worker\
+    \ instead), when the task has a dependency that isn't in memory on that worker. `test_fetch_via_amm_to_compute` covers\
+    \ the case without a dependency, which works.\n\nI found this with a stress test that retires a worker under memory pressure\
+    \ while the client cancels some futures and resubmits them under the same keys. It happened once in about 3,700 runs.\
+    \ The worker's story for the key started with an `ensure-task-exists` from `active_memory_manager`. The worker died, and\
+    \ the graph still finished correctly on the remaining worker.\n\n**Minimal Complete Verifiable Example**:\n\n```python\n\
+    from distributed.utils_test import ws  # noqa: F401\nfrom distributed.worker_state_machine import (\n    AcquireReplicasEvent,\n\
+    \    ComputeTaskEvent,\n    PauseEvent,\n)\n\n\ndef test_acquire_replicas_to_compute_with_dependency(ws):\n    ws2 = \"\
+    127.0.0.1:2\"\n    ws.handle_stimulus(\n        PauseEvent(stimulus_id=\"s1\"),  # keeps x in fetch\n        AcquireReplicasEvent(who_has={\"\
+    x\": [ws2]}, nbytes={\"x\": 1}, stimulus_id=\"s2\"),\n        ComputeTaskEvent.dummy(\"x\", who_has={\"y\": [ws2]}, stimulus_id=\"\
+    s3\"),\n    )  # InvalidTransition: 'x' :: fetch->waiting\n```\n\nPausing is only a way to keep `x` in `fetch`. A busy\
+    \ peer or the transfer limits do the same. It also happens through real workers with `Scheduler.request_acquire_replicas`,\
+    \ like `test_fetch_via_amm_to_compute` but with the dependency on a third worker. The worker that was fetching the key\
+    \ dies, and the task hangs if it is restricted to that worker.\n\n**Anything else we need to know?**:\n\n`missing -> waiting`\
+    \ has its own transition (`_transition_missing_waiting`) and doesn't have this problem. A `fetch -> waiting` transition\
+    \ that does the same thing (purge the task, then `_transition_released_waiting`) fixes it. I have that with tests and\
+    \ will open a PR.\n\n`error -> waiting` goes through `released` the same way and fails the same way in a `WorkerState`\
+    \ test. I couldn't find a way to reach it from the scheduler: before an erred task is retried, the scheduler sends `free-keys`\
+    \ to the workers it erred on. #7967, which added that case, wasn't sure it can happen either, so I've left it out.\n\n\
+    **Environment**:\n\n- Dask version: 2026.8.0 and main at dc182bda\n- Python version: 3.12\n- Operating System: Linux,\
+    \ macOS\n- Install method (conda, pip, source): pip, source"
+  replay:
+    issue: 9392
+    fix_pr: 9393
+    fix_sha: 4f2b43de644a1c9e12f9e740c6b6206fca168b69
+    base_sha: b8fbd9a9d5b46939c5c5fe7483674f60745ddbbd
+    merged_at: '2026-11-30T11:46:39Z'
+    test_files:
+    - distributed/tests/test_worker_state_machine.py
+    fail_to_pass:
+    - distributed/tests/test_worker_state_machine.py::test_acquire_replicas_to_compute_with_dependency
+    - distributed/tests/test_worker_state_machine.py::test_fetch_via_amm_to_compute_with_dependency
+    pass_to_pass:
+    - distributed/tests/test_worker_state_machine.py::test_fetch_via_amm_to_compute
+- id: replay-9351
+  repo: dask/distributed
+  type: bugfix
+  title: Bokeh 3.10 breaks LocalCluster shutdown on a running event loop
+  description: "### Minimal Complete Verifiable Example\n\nWith `distributed==2026.7.1` and `bokeh==3.10.0`:\n\n```python\n\
+    from distributed import Client\n\nclient = Client(processes=False)\nclient.close()\n```\n\n### Observed behavior\n\n`Client.close()`\
+    \ raises:\n\n```text\nTraceback (most recent call last):\n  File \"distributed/scheduler.py\", line 4513, in close\n \
+    \   self.stop_services()\n  File \"distributed/node.py\", line 79, in stop_services\n    application.stop()\n  File \"\
+    bokeh/server/tornado.py\", line 761, in stop\n    raise RuntimeError(\"Cannot synchronously wait on a running event loop;\
+    \ use 'await stop_async()'\")\nRuntimeError: Cannot synchronously wait on a running event loop; use 'await stop_async()'\n\
+    ```\n\nThe scheduler's asynchronous `close()` path invokes the synchronous Bokeh application `stop()` method. Bokeh 3.10\
+    \ rejects that call when its event loop is running.\n\n### Expected behavior\n\n`Client.close()` shuts down the local\
+    \ cluster without raising.\n\n### Environment and regression range\n\n- Python 3.14.7\n- distributed 2026.7.1\n- bokeh\
+    \ 3.10.0\n- tornado 6.5.8\n- Linux aarch64\n\nThe reproducer passes with Bokeh 3.9.2. It also passes with Bokeh 3.10.0\
+    \ when the dashboard service is disabled:\n\n```python\nclient = Client(processes=False, dashboard_address=None)\nclient.close()\n\
+    ```\n\nWe also reproduced the failure in CI on Python 3.12 through 3.14, x86_64 and aarch64. In an eight-worker pytest\
+    \ run, each worker's module-scoped client fixture failed during teardown while all test bodies passed:\n\nhttps://github.com/NVIDIA/cudf/actions/runs/32277617246/job/96196009417"
+  replay:
+    issue: 9350
+    fix_pr: 9351
+    fix_sha: c88eb0b8c458940ebbe11ba67900b0035f2c0877
+    base_sha: b6d33471016c7601cada748349ee8b34b86853cf
+    merged_at: '2026-08-20T16:30:06Z'
+    test_files:
+    - distributed/tests/test_scheduler.py
+    fail_to_pass:
+    - distributed/tests/test_scheduler.py::test_dashboard_address
+    - distributed/tests/test_scheduler.py::test_stop_services
+    pass_to_pass: []
+- id: replay-9282
+  repo: dask/distributed
+  type: bugfix
+  title: High latency can cause `get_task_stream()` to miss tasks
+  description: "**Describe the issue**:\n\nWhen submitting a task after starting a cluster, it is not available per `get_task_stream()`\
+    \ inquiry. If we \"ping\" the cluster first by invoking an initial `get_task_stream()`, everything is accounted for perfectly\
+    \ afterwards.\n\n**Minimal Complete Verifiable Example**:\n\n```python\n#!/usr/bin/env python\nfrom dask.distributed import\
+    \ Client\n\n\ndef main():\n    with Client() as client:\n\n        # FIXME: The program succeeds only when this line is\
+    \ active.\n        # tasks = client.get_task_stream()\n\n        # Submit dummy task.\n        client.submit(lambda: True).result()\n\
+    \n        # Inquire tasks and validate the submitted task has been run.\n        tasks = client.get_task_stream()\n  \
+    \      if not tasks:\n            raise RuntimeError(\"No tasks have been recorded\")\n        task = tasks[-1]\n    \
+    \    assert task[\"key\"].startswith(\"lambda\"), f\"Task has wrong key: {task['key']}\"\n        assert task[\"status\"\
+    ] == \"OK\", f\"Task status not OK: {task['status']}\"\n        print(\"SUCCESS\")\n\n\nif __name__ == \"__main__\":\n\
+    \    main()\n```\n\n**Anything else we need to know?**:\n\nWe have been running into this on behalf of those downstream\
+    \ exercises:\n- https://github.com/crate/cratedb-toolkit/pull/788\n- https://github.com/crate/cratedb-examples/pull/1676\n\
+    \n**Environment**:\n\n- Dask version: 2026.3.0\n- Python version: 3.13\n- Operating System: macOS / Linux\n- Install method\
+    \ (conda, pip, source): OCI / conda / uv\n\n**Kudos**:\n\nThank you for conceiving Dask. It's a true gem."
+  replay:
+    issue: 9253
+    fix_pr: 9282
+    fix_sha: de408989e652b923194e8a53b79fc5e108789c4f
+    base_sha: fbc5b3beaa0cdc73495cf282c30833f2df5f0cc0
+    merged_at: '2026-06-09T11:29:57Z'
+    test_files:
+    - distributed/diagnostics/tests/test_task_stream.py
+    fail_to_pass:
+    - distributed/diagnostics/tests/test_task_stream.py::test_collect_start_index
+    pass_to_pass:
+    - distributed/diagnostics/tests/test_task_stream.py::test_collect
+- id: replay-9281
+  repo: dask/distributed
+  type: feature
+  title: Dask worker CLI error message might be misleading
+  description: '**Describe the issue**:
+
+
+    Dask worker cli error message is not always helpful as[ it doesn''t check for unknown options](https://github.com/dask/distributed/blob/main/distributed/cli/dask_worker.py#L40).
+    It might be hard to understand what is wrong. (See discussion in https://dask.discourse.group/t/unexpected-dask-argument/3979).
+
+
+    **Minimal Complete Verifiable Example**:
+
+
+    ```
+
+    dask worker --scheduler-file random_file --nprocs 1
+
+    ```
+
+    outputs:
+
+    ```
+
+    Usage: dask worker [OPTIONS] [SCHEDULER] [PRELOAD_ARGV]…
+
+    Try ‘dask worker -h’ for help.
+
+
+    Error: Got unexpected extra argument: (1)
+
+    ```
+
+
+    Which is true: `1` is an argument, but in this case, a user wants to know that `--nprocs` is not a valid option.
+
+
+    **Anything else we need to know?**:
+
+
+    This is probably due to the need to have a `preload` free argv in the `dask worker` command. So options are not enforced
+    in click.
+
+
+    I''d be happy to help, but I''m not a click expert and I''m not sure of the side effects of enabling options checking.'
+  replay:
+    issue: 9094
+    fix_pr: 9281
+    fix_sha: 6da5bd6d4680404e76445a87dc81cb94071f686f
+    base_sha: 3b14fd8b4908e5880bdcffe85d957c0fac9f7d70
+    merged_at: '2026-06-04T15:51:12Z'
+    test_files:
+    - distributed/cli/tests/test_dask_worker.py
+    fail_to_pass:
+    - distributed/cli/tests/test_dask_worker.py::test_stray_positional_hints_at_help_and_preload
+    pass_to_pass:
+    - distributed/cli/tests/test_dask_worker.py::test_unknown_option_reports_no_such_option
+    - distributed/cli/tests/test_dask_worker.py::test_version_option
+- id: replay-9197
+  repo: dask/distributed
+  type: feature
+  title: '`retry` can produce excessively large logs'
+  description: "As discussed in https://github.com/dask/distributed/pull/8511, `retry` can produce very large logs if the\
+    \ retried `coro` has a very large string representation.\r\n\r\nWe can probably truncate the string representation to\
+    \ avoid this. If there are cases where truncating would remove relevant information, please speak up."
+  replay:
+    issue: 8529
+    fix_pr: 9197
+    fix_sha: c813e6d15b562dc9829a7aca36cfd1c0163e2ba9
+    base_sha: 1ebbbf6ec195655f32dd4d488b013f4b200e8b94
+    merged_at: '2026-05-19T10:43:50Z'
+    test_files:
+    - distributed/tests/test_utils_comm.py
+    fail_to_pass:
+    - distributed/tests/test_utils_comm.py::test_retry_truncates_large_coro_repr[1]
+    - distributed/tests/test_utils_comm.py::test_retry_truncates_large_coro_repr[2]
+    pass_to_pass:
+    - distributed/tests/test_utils_comm.py::test_retry_does_retry_and_sleep
+    - distributed/tests/test_utils_comm.py::test_unpack_remotedata
+- id: replay-9195
+  repo: dask/distributed
+  type: bugfix
+  title: Total CPU % on /workers tab makes little sense
+  description: "From https://dask.discourse.group/t/dask-worker-using-600-of-the-cpu/2489/2\r\n\r\nThe CPU % on each individual\
+    \ worker scales from 0 to nthreads*100; e.g. on a worker with 8 threads it can go from 0% to 800%. This is coherent with\
+    \ several other CPU monitors in the wild so it makes sense.\r\n\r\nThe CPU% on the Total row, however, is calculated as\
+    \ \r\nhttps://github.com/dask/distributed/blob/4425516f86d7de9aed06053fc3e21a17fe20efc4/distributed/dashboard/components/scheduler.py#L4303-L4308\r\
+    \n\r\nSo for example on a cluster with 2 workers, 8 threads per worker, if one worker is flat out busy while the other\
+    \ is idle, the Total will be 400%, which makes very little sense.\r\n\r\n| name | nthreads | cpu |\r\n| --- | --- | ---\
+    \ |\r\nTotal (2) | 16 | 400% |\r\ntcp://... | 8 | 800% |\r\ntcp://... | 8 | 0% |\r\n\r\nI think we should change the CPU%\
+    \ on each worker to go from 0 to 100% and that on the total line to do the same (total CPU usage across the cluster /\
+    \ total number of threads)\r\nIn the above example, that would become\r\n\r\n| name | nthreads | cpu |\r\n| --- | ---\
+    \ | --- |\r\nTotal (2) | 16 | 50% |\r\ntcp://... | 8 | 100% |\r\ntcp://... | 8 | 0% |"
+  replay:
+    issue: 8490
+    fix_pr: 9195
+    fix_sha: 991fda7cf985289631a2590aac422ffb8c0d4adf
+    base_sha: 4fb4814bcf0015445f2cfe82487591bf1553ac2c
+    merged_at: '2026-03-02T15:01:07Z'
+    test_files:
+    - distributed/dashboard/tests/test_scheduler_bokeh.py
+    fail_to_pass:
+    - distributed/dashboard/tests/test_scheduler_bokeh.py::test_WorkerTable
+    pass_to_pass:
+    - distributed/dashboard/tests/test_scheduler_bokeh.py::test_WorkerTable_add_and_remove_metrics
+    - distributed/dashboard/tests/test_scheduler_bokeh.py::test_WorkerTable_custom_metric_overlap_with_core_metric
+    - distributed/dashboard/tests/test_scheduler_bokeh.py::test_WorkerTable_custom_metrics
+    - distributed/dashboard/tests/test_scheduler_bokeh.py::test_WorkerTable_different_metrics
+    - distributed/dashboard/tests/test_scheduler_bokeh.py::test_WorkerTable_metrics_with_different_metric_2
+    - distributed/dashboard/tests/test_scheduler_bokeh.py::test_WorkerTable_with_memory_limit_as_0
+- id: replay-9174
+  repo: dask/distributed
+  type: bugfix
+  title: distributed.utils_test.popen does not use binaries from PATH
+  description: "While debugging some `dask-mpi` issue I noticed that tests fail if `openmpi` is installed with `apt` rather\
+    \ than `conda`. xref https://github.com/dask/dask-mpi/issues/71#issuecomment-880630882\r\n\r\nThis seems to be because\
+    \ `distributed.utils_test.popen` assumes all binaries will be within the `sys.prefix` which in this case is not true.\r\
+    \n\r\nhttps://github.com/dask/distributed/blob/942f2355892117ed95723b909cbcc7a672c6b269/distributed/utils_test.py#L1053\r\
+    \n\r\nI would assume that `popen([\"foo\", ...]...` would call the same binary that `which foo` displays.\r\n\r\nIt seems\
+    \ this was done in #1954 but there's isn't much context as to why this was done. @mrocklin could you shed any light on\
+    \ this?"
+  replay:
+    issue: 5069
+    fix_pr: 9174
+    fix_sha: 7649d2f0472f1df09d4a69fa6034aa21b0d135e5
+    base_sha: 1c130e4e8c451efdec8e5cbdcf2ddd53541724f9
+    merged_at: '2026-01-22T11:35:37Z'
+    test_files:
+    - distributed/tests/test_utils_test.py
+    fail_to_pass:
+    - distributed/tests/test_utils_test.py::test_popen_file_not_found
+    pass_to_pass:
+    - distributed/tests/test_utils_test.py::test_captured_context_meter
+- id: replay-9120
+  repo: dask/distributed
+  type: feature
+  title: Allow renaming worker ThreadPool's thread_name_prefix from worker parameters
+  description: "The [distributed ThreadPoolExecutor](https://github.com/dask/distributed/blob/main/distributed/threadpoolexecutor.py#L86-L91)\
+    \ sets the name of each thread based on thread_name_prefix parameter.\n\nThe dask worker, by default, passes a fixed name\
+    \ `Dask-Default-Threads` as the `thread_name_prefix` \n[Corresponding code in dask worker which sets name](https://github.com/dask/distributed/blob/main/distributed/worker.py#L663-L666)\n\
+    \nDask's worker parameters only allow [overriding the executor](https://github.com/dask/distributed/blob/main/distributed/worker.py#L380-L388),\
+    \ but since `executor` has to be an instance of some `Executor` (i.e. its a python object), we can't pass this object\
+    \ from outside of python,\nfor example, when passing \"worker json spec\" to the `dask spec` command to start a worker.\n\
+    \nIf we can allow user to override this thread_name_prefix of the default executor, by adding one more parameter in the\
+    \ worker params which accepts a string, that would be useful.\n\nAlso on another note, the default name of the worker\
+    \ threadpool, can be derived from the worker's `self.name` attribute itself, rather than always defaulting to `Dask-Default-Threads`"
+  replay:
+    issue: 9112
+    fix_pr: 9120
+    fix_sha: c9e7aca18e267cf18b34070afedf0348589f14ea
+    base_sha: 8e604a0136c67e374d5ec96c433ade80867615eb
+    merged_at: '2025-10-02T12:28:26Z'
+    test_files:
+    - distributed/tests/test_worker.py
+    fail_to_pass:
+    - distributed/tests/test_worker.py::test_executor_inherit_threadname_from_worker
+    pass_to_pass:
+    - distributed/tests/test_worker.py::test_multiple_executors
+- id: replay-9057
+  repo: dask/distributed
+  type: bugfix
+  title: Input objects to `client.submit` are serialized multiple times after bump to 2025.4.0
+  description: "<!-- Please include a self-contained copy-pastable example that generates the issue if possible.\n\nPlease\
+    \ be concise with code posted. See guidelines below on how to provide a good bug report:\n\n- Craft Minimal Bug Reports\
+    \ http://matthewrocklin.com/blog/work/2018/02/28/minimal-bug-reports\n- Minimal Complete Verifiable Examples https://stackoverflow.com/help/mcve\n\
+    \nBug reports that follow these guidelines are easier to diagnose, and so are often handled much more quickly.\n-->\n\n\
+    **Describe the issue**:\n\nAfter bump to 2025.4.0 releases, some inputs to `client.submit` are serialized several times,\
+    \ where only one serialization used to occur with 2025.3.0.\n\nMore context: this caused a joblib unit test to fail. The\
+    \ test checks that task inputs are serialized an expected number of time when using dask backend. For reference, here\
+    \ is [the relevant test](https://github.com/joblib/joblib/blob/main/joblib/test/test_dask.py#L261-L293) and [here's](https://github.com/joblib/joblib/actions/runs/14642648923/job/41088663014#step:5:1792)\
+    \ an example of failing pipeline. But instead the following snippet reproduce the issue in a simpler way.\n\n**Minimal\
+    \ Complete Verifiable Example**:\n\n```python\nfrom dask.distributed import Client, LocalCluster\n\nif __name__ == \"\
+    __main__\":\n    cluster = LocalCluster()\n    client = Client(cluster)\n\n    class CountSerialized:\n        \"\"\"\
+    Simple wrapper on an object that counts the number of times it's\n        serialized.\"\"\"\n\n        def __init__(self,\
+    \ x):\n            self.x = x\n            self.count = 0\n\n        def __reduce__(self):\n            self.count +=\
+    \ 1\n            return (CountSerialized, (self.x,))\n\n    def task(foo, bar):\n        \"\"\"Some dummy task on CountSerialized\
+    \ objects.\"\"\"\n        return foo.x == bar.x == 1\n\n    def func_(task_and_args):\n        f, args = task_and_args\n\
+    \        return f(*args)\n\n    x = CountSerialized(1)\n    task_and_args = task, [x, x]\n    task = lambda: func_(task_and_args)\n\
+    \    result = client.submit(task).result()\n\n    # output with 2025.3.0: 4\n    # output with 2025.4.0: 6\n    print(x.count)\n\
+    \n```\n\n**Anything else we need to know?**:\n\nI did some superficial inspection, and it seems the related changes are\
+    \ the addition of [the LLGExpr in the body of client.submit](https://github.com/dask/distributed/blob/c97335888f5264e62006daf722cdd7de6fa5a061/distributed/client.py#L2141-L2153)\
+    \ . There are several serializations occuring in LLGExpr, and additional ones in the `_graph_to_futures` ones.\n\nThe\
+    \ issue seems to only appear in callables where the `x` is hidden in several layers of sub functions and variables, like\
+    \ shown in the reproducer. In joblib, the issue appears because of the commonly used `delayed` helper function.\n\n(edit:\
+    \ I am also a bit surprised that the print with 2025.3.0 shows \"4\" rather than \"1\" there ?)\n\n**Environment**:\n\n\
+    - Dask version: 2025.4.0\n- Python version: tested in 3.12.10 and 3.10.17\n- Operating System: linux\n- Install method\
+    \ (conda, pip, source): tested with conda and pip"
+  replay:
+    issue: 9054
+    fix_pr: 9057
+    fix_sha: 905604d4cf743f829cf0b14d838c236a07dbbd32
+    base_sha: 01ab4e93b51177becddf013c95b2f7d8a6d16af0
+    merged_at: '2025-04-30T10:35:37Z'
+    test_files:
+    - distributed/tests/test_client.py
+    fail_to_pass:
+    - distributed/tests/test_client.py::test_count_serialization[True]
+    pass_to_pass:
+    - distributed/tests/test_client.py::test_adjust_heartbeat
+    - distributed/tests/test_client.py::test_count_serialization[False]

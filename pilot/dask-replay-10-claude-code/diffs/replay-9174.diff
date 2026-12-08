@@ -1,0 +1,58 @@
+diff --git a/distributed/tests/test_utils_test.py b/distributed/tests/test_utils_test.py
+index 7f67655..2d82fe2 100755
+--- a/distributed/tests/test_utils_test.py
++++ b/distributed/tests/test_utils_test.py
+@@ -2,6 +2,7 @@ from __future__ import annotations
+ 
+ import asyncio
+ import logging
++import os
+ import pathlib
+ import signal
+ import socket
+@@ -888,6 +889,19 @@ def test_popen_always_prints_output(capsys):
+     assert "foo" in captured.out
+ 
+ 
++@pytest.mark.skipif(WINDOWS, reason="Uses a shell script")
++def test_popen_uses_path(tmp_path, monkeypatch):
++    script = tmp_path / "my-test-command"
++    script.write_text("#!/bin/sh\necho foo\n")
++    script.chmod(0o755)
++    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
++
++    with popen(["my-test-command"], capture_output=True) as proc:
++        out, _ = proc.communicate(timeout=5)
++
++    assert out.strip() == b"foo"
++
++
+ @gen_test()
+ async def test_freeze_batched_send():
+     async with EchoServer() as e:
+diff --git a/distributed/utils_test.py b/distributed/utils_test.py
+index 99928a4..645d352 100644
+--- a/distributed/utils_test.py
++++ b/distributed/utils_test.py
+@@ -1152,7 +1152,8 @@ def popen(
+     Parameters
+     ----------
+     args: list[str]
+-        Command line arguments
++        Command line arguments. As in :class:`subprocess.Popen`, an executable given
++        without a path is looked up in ``PATH``.
+     capture_output: bool, default False
+         Set to True if you need to read output from the subprocess.
+         Stdout and stderr will both be piped to ``proc.stdout``.
+@@ -1193,11 +1194,6 @@ def popen(
+         # Allow using CTRL_C_EVENT / CTRL_BREAK_EVENT
+         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+ 
+-    args = list(args)
+-    if sys.platform.startswith("win"):
+-        args[0] = os.path.join(sys.prefix, "Scripts", args[0])
+-    else:
+-        args[0] = os.path.join(sys.prefix, "bin", args[0])
+     with subprocess.Popen(args, **kwargs) as proc:
+         try:
+             yield proc

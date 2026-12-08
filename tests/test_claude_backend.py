@@ -22,6 +22,9 @@ FAKE_CLAUDE = textwrap.dedent('''\
     base = {"type": "result", "subtype": "success", "is_error": False, "result": "done",
             "total_cost_usd": 0.42, "num_turns": 7, "session_id": "sess-1"}
     if mode == "hang":
+        print(json.dumps({"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 100, "output_tokens": 20}}}), flush=True)
+        print(json.dumps({"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 100, "output_tokens": 20}}}), flush=True)
+        print(json.dumps({"type": "assistant", "message": {"id": "m2", "usage": {"input_tokens": 50, "output_tokens": 5}}}), flush=True)
         time.sleep(60)
     if mode in ("success", "untested"):
         open("agent_change.txt", "w").write("hello\\n")
@@ -107,6 +110,8 @@ def test_outcomes_without_changes(env, mode, expected):
 def test_timeout_kills_agent(env):
     r = env["make"]("hang", timeout_seconds=1).run(task())
     assert r["outcome"] == "timeout"
+    # cost is unknown, not zero; tokens streamed before the kill are kept (duplicate message ids counted once)
+    assert r["cost"] is None and r["tokens"] == {"input_tokens": 150, "output_tokens": 25}
 
 
 def test_existing_worktree_is_not_overwritten(env):

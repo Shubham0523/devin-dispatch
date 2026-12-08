@@ -187,7 +187,7 @@ class ClaudeCodeBackend:
 
     def _argv(self) -> list[str]:
         argv = [
-            self.claude_bin, "-p", "--output-format", "json",
+            self.claude_bin, "-p", "--output-format", "stream-json", "--verbose",
             "--json-schema", json.dumps(REPORT_SCHEMA),
             "--max-budget-usd", str(self.budget_usd),
             "--permission-mode", "acceptEdits",
@@ -198,21 +198,47 @@ class ClaudeCodeBackend:
             argv += ["--model", self.model]
         return argv
 
-    def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float) -> tuple[dict | None, bool, str]:
+    @staticmethod
+    def _parse_stream(stdout: str) -> tuple[dict | None, dict[str, int]]:
+        """Final `result` event (or a plain JSON object) plus token usage summed over assistant messages.
+
+        The usage totals matter when a run is killed: there is no result event, so they are the only cost record.
+        """
+        result, usage, seen = None, {}, set()
+        for line in stdout.splitlines():
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(ev, dict):
+                continue
+            if ev.get("type") == "result" or "type" not in ev:
+                result = ev
+            elif ev.get("type") == "assistant":
+                msg = ev.get("message") or {}
+                if msg.get("id") in seen:  # one API message can be streamed as several events with the same usage
+                    continue
+                seen.add(msg.get("id"))
+                for k, v in (msg.get("usage") or {}).items():
+                    if isinstance(v, int):
+                        usage[k] = usage.get(k, 0) + v
+        return result, usage
+
+    def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float):
         argv = self._argv()
         argv[argv.index("--max-budget-usd") + 1] = str(budget)
         proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, start_new_session=True)
+        timed_out = False
         try:
             stdout, stderr = proc.communicate(prompt, timeout=self.timeout_seconds)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)  # kill the agent and anything it started (test runs etc.)
-            proc.communicate()
-            return None, True, "timed out"
-        try:
-            return json.loads(stdout), False, stderr[-2000:]
-        except json.JSONDecodeError:
-            return None, False, (stderr or stdout)[-2000:]
+            stdout, stderr = proc.communicate()  # whatever was streamed before the kill
+            timed_out = True
+        out, usage = self._parse_stream(stdout or "")
+        err = "timed out" if timed_out else (stderr or ("" if out else stdout) or "")[-2000:]
+        return out, timed_out, err, usage
 
     # --- main
 
@@ -231,7 +257,7 @@ class ClaudeCodeBackend:
             if r.returncode != 0:
                 return {**result, "outcome": "setup_failed", "error": f"{cmd}: {r.stderr[-1500:]}", "finished_at": _now()}
 
-        out, timed_out, err = self._run_claude(task.to_prompt(agent="claude-code"), worktree, env,
+        out, timed_out, err, usage = self._run_claude(task.to_prompt(agent="claude-code"), worktree, env,
                                                task.max_budget_usd or self.budget_usd)
 
         if _git(["status", "--porcelain"], cwd=worktree):
@@ -246,11 +272,14 @@ class ClaudeCodeBackend:
 
         outcome = "timeout" if timed_out else classify_claude(out, bool(diff))
         out = out or {}
+        cost = out.get("total_cost_usd")
         return {
             **result,
             "outcome": outcome,
             "session_id": out.get("session_id"),
-            "cost": round(out.get("total_cost_usd") or 0.0, 4),
+            # None = unknown (killed before Claude Code reported a cost); token usage is still recorded
+            "cost": round(cost, 4) if cost is not None else None,
+            "tokens": usage or None,
             "num_turns": out.get("num_turns"),
             "self_report": out.get("structured_output"),
             "diff_stat": _git(["diff", "--shortstat", base_sha, "HEAD"], cwd=worktree) or None,

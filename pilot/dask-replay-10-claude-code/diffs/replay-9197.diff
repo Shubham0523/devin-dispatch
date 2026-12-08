@@ -1,0 +1,67 @@
+diff --git a/distributed/tests/test_utils_comm.py b/distributed/tests/test_utils_comm.py
+index 36f5fca..4406937 100644
+--- a/distributed/tests/test_utils_comm.py
++++ b/distributed/tests/test_utils_comm.py
+@@ -2,6 +2,7 @@ from __future__ import annotations
+ 
+ import asyncio
+ import random
++from functools import partial
+ from unittest import mock
+ 
+ import pytest
+@@ -19,7 +20,13 @@ from distributed.utils_comm import (
+     subs_multiple,
+     unpack_remotedata,
+ )
+-from distributed.utils_test import BarrierGetData, BrokenComm, gen_cluster, inc
++from distributed.utils_test import (
++    BarrierGetData,
++    BrokenComm,
++    captured_logger,
++    gen_cluster,
++    inc,
++)
+ 
+ 
+ def test_pack_data():
+@@ -229,6 +236,25 @@ def test_retry_does_retry_and_sleep(cleanup):
+     assert sleep_calls == [0.0, 1.0, 3.0, 6.0, 6.0]
+ 
+ 
++def test_retry_truncates_long_operation_in_log(cleanup):
++    async def coro(arg):
++        raise OSError("RT_ERROR")
++
++    async def f():
++        return await retry(
++            partial(coro, "x" * 100_000), count=1, delay_min=0, delay_max=0
++        )
++
++    with captured_logger("distributed.utils_comm") as log:
++        with pytest.raises(OSError, match="RT_ERROR"):
++            asyncio_run(f(), loop_factory=get_loop_factory())
++
++    msg = log.getvalue()
++    assert msg.startswith("Retrying functools.partial(")
++    assert "... after exception in attempt 0/1: RT_ERROR" in msg
++    assert len(msg) < 1000
++
++
+ def test_unpack_remotedata():
+     def assert_eq(keys1: set[TaskRef], keys2: set[TaskRef]) -> None:
+         if len(keys1) != len(keys2):
+diff --git a/distributed/utils_comm.py b/distributed/utils_comm.py
+index 92679b1..150faf4 100644
+--- a/distributed/utils_comm.py
++++ b/distributed/utils_comm.py
+@@ -385,6 +385,9 @@ async def retry(
+             return await coro()
+         except retry_on_exceptions as ex:
+             operation = operation or str(coro)
++            # str(coro) may include all arguments of a partial and be huge
++            if len(operation) > 500:
++                operation = operation[:500] + "..."
+             logger.info(
+                 f"Retrying {operation} after exception in attempt {i_try}/{count}: {ex}"
+             )

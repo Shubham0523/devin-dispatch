@@ -1,3 +1,5 @@
+> **Superseded** by the [10-bug run](../dask-replay-10-claude-code/RESULTS.md), which fixed a test-setup bug that was skipping valid tasks.
+
 # Replay pilot: Claude Code on 4 real dask/distributed bugs
 
 **Agent:** Claude Code (headless, Sonnet), run with `devin-dispatch run --agent claude-code`. This is not a Devin run. The same task file runs on Devin with `--agent devin`.

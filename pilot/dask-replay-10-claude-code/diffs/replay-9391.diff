@@ -1,0 +1,67 @@
+diff --git a/distributed/scheduler.py b/distributed/scheduler.py
+index dd022eb..c70263a 100644
+--- a/distributed/scheduler.py
++++ b/distributed/scheduler.py
+@@ -5787,8 +5787,8 @@ class Scheduler(SchedulerState, ServerNode):
+                     )
+                 logger.info("Scheduler cancels key %s.  Force=%s", key, force)
+                 cancelled_keys.append(key)
+-            assert ts.who_wants
+-            clients.extend(list(ts.who_wants) if force else [cs])
++            # who_wants is empty for released dependents and intermediate tasks
++            clients.extend(list(ts.who_wants or ()) if force else [cs])
+         for cs in clients:
+             self.client_releases_keys(
+                 keys=cancelled_keys,
+diff --git a/distributed/tests/test_client.py b/distributed/tests/test_client.py
+index 68b1afb..e50eebf 100644
+--- a/distributed/tests/test_client.py
++++ b/distributed/tests/test_client.py
+@@ -2500,6 +2500,47 @@ async def test_cancel_multi_client(s, a, b):
+             await x
+ 
+ 
++@pytest.mark.parametrize("force", [False, True])
++@gen_cluster(client=True)
++async def test_cancel_reaches_unwanted_dependent(c, s, a, b, force):
++    x = c.submit(inc, 1, key="x")
++    y = c.submit(inc, x, key="y")
++    z = c.submit(inc, y, key="z")
++    other = c.submit(inc, 10, key="other")
++    await wait([z, other])
++
++    del y  # still on the scheduler because z depends on it
++    while s.tasks["y"].who_wants:
++        await asyncio.sleep(0.01)
++
++    await c.cancel(x, force=force)
++    while "x" in s.clients[c.id].wants_what or x.status != "cancelled":
++        await asyncio.sleep(0.01)
++
++    assert await other == 11
++    if force:
++        with pytest.raises(CancelledError):
++            await z
++    else:
++        assert await z == 4
++
++
++@gen_cluster(client=True)
++async def test_cancel_collection_with_intermediate_dependents(c, s, a, b):
++    pytest.importorskip("numpy")
++    da = pytest.importorskip("dask.array")
++    x = c.persist(da.ones((20, 20), chunks=10))
++    total = c.compute(x.sum())
++    assert await total == 400
++
++    keys = [f.key for f in futures_of(x)]
++    await c.cancel(x)
++    while any(ts.key in keys for ts in s.clients[c.id].wants_what):
++        await asyncio.sleep(0.01)
++
++    assert await total == 400
++
++
+ @gen_cluster(nthreads=[("", 1)], client=True)
+ async def test_cancel_before_known_to_scheduler(c, s, a):
+     f = c.submit(inc, 1)

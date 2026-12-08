@@ -1,0 +1,59 @@
+diff --git a/distributed/dashboard/components/scheduler.py b/distributed/dashboard/components/scheduler.py
+index 859c55c..002afae 100644
+--- a/distributed/dashboard/components/scheduler.py
++++ b/distributed/dashboard/components/scheduler.py
+@@ -4278,8 +4278,8 @@ class WorkerTable(DashboardComponent):
+             data["memory_unmanaged_recent"][-1] = minfo.unmanaged_recent
+             data["memory_unmanaged_recent"][-1] = minfo.unmanaged_recent
+             data["memory_spilled"][-1] = minfo.spilled
+-            data["cpu"][-1] = ws.metrics["cpu"] / 100.0
+-            data["cpu_fraction"][-1] = ws.metrics["cpu"] / 100.0 / ws.nthreads
++            data["cpu"][-1] = ws.metrics["cpu"] / 100.0 / ws.nthreads
++            data["cpu_fraction"][-1] = data["cpu"][-1]
+             data["nthreads"][-1] = ws.nthreads
+ 
+         for name in self.names + self.extra_names:
+@@ -4304,13 +4304,7 @@ class WorkerTable(DashboardComponent):
+                         if total_mem
+                         else ""
+                     )
+-                elif name == "cpu":
+-                    total_data = (
+-                        sum(ws.metrics["cpu"] for ws in self.scheduler.workers.values())
+-                        / 100
+-                        / len(self.scheduler.workers.values())
+-                    )
+-                elif name == "cpu_fraction":
++                elif name in ("cpu", "cpu_fraction"):
+                     total_data = (
+                         sum(ws.metrics["cpu"] for ws in self.scheduler.workers.values())
+                         / 100
+diff --git a/distributed/dashboard/tests/test_scheduler_bokeh.py b/distributed/dashboard/tests/test_scheduler_bokeh.py
+index bf2f843..999c5f7 100644
+--- a/distributed/dashboard/tests/test_scheduler_bokeh.py
++++ b/distributed/dashboard/tests/test_scheduler_bokeh.py
+@@ -565,6 +565,24 @@ async def test_WorkerTable(c, s, a, b):
+     assert nthreads[0] == nthreads[1] + nthreads[2]
+ 
+ 
++@gen_cluster(client=True, nthreads=[("", 2), ("", 6)])
++async def test_WorkerTable_cpu(c, s, a, b):
++    """CPU usage is normalized by the number of threads, from 0 to 100%"""
++    s.workers[a.address].metrics["cpu"] = 200
++    s.workers[b.address].metrics["cpu"] = 0
++
++    wt = WorkerTable(s)
++    wt.update()
++    data = wt.source.data
++    ia, ib = data["address"].index(a.address), data["address"].index(b.address)
++
++    for name in ("cpu", "cpu_fraction"):
++        assert data[name][ia] == 1
++        assert data[name][ib] == 0
++        # Total usage over total threads, not the mean of the workers
++        assert data[name][0] == 0.25
++
++
+ @gen_cluster(client=True)
+ async def test_WorkerTable_custom_metrics(c, s, a, b):
+     def metric_port(worker):

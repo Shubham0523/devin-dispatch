@@ -28,7 +28,9 @@ def _stats(rows: list[dict[str, Any]], agent: str) -> dict[str, Any]:
     ok = sum(1 for r in rows if r["outcome"] in SUCCESS.get(agent, set()))
     merged = sum(1 for r in rows for pr in r.get("pull_requests", []) if pr.get("pr_state") == "merged")
     cost = sum(_cost(r) for r in rows)
+    unknown = sum(1 for r in rows if r.get("cost", 0) is None)
     return {
+        "cost_unknown": unknown,
         "tasks": len(rows),
         "success": ok,
         "success_rate": round(ok / len(rows), 2) if rows else 0.0,
@@ -65,7 +67,8 @@ def to_markdown(summary: dict[str, Any]) -> str:
             f"## {agent}",
             "",
             f"**{o['tasks']} tasks, {o['success']} successful ({o['success_rate']:.0%}), {o['merged']} merged, "
-            f"{o['cost']} {unit} total" + (f", {o['cost_per_success']} {unit} per success**" if o["cost_per_success"] else "**"),
+            f"{o['cost']} {unit} total" + (f", {o['cost_per_success']} {unit} per success**" if o["cost_per_success"] else "**")
+            + (f" ({o['cost_unknown']} runs killed at the time limit have unknown cost, not counted)" if o["cost_unknown"] else ""),
             "",
             f"Success means `{success_def}`.",
             "",

@@ -72,7 +72,7 @@ uv run devin-dispatch replay build --repo dask/distributed --since 2024-06-01 --
 
 # Run any agent on them, then score with the project's own tests
 uv run devin-dispatch run tasks/dask-replay.yaml --agent claude-code --workdir ../pilot-work \
-  --log pilot/dask-replay-claude-code/results.jsonl --timeout-minutes 40
+  --log pilot/dask-replay-claude-code/results.jsonl --timeout-minutes 50
 uv run devin-dispatch replay score tasks/dask-replay.yaml --log pilot/dask-replay-claude-code/results.jsonl --workdir ../pilot-work
 uv run devin-dispatch report --log pilot/dask-replay-claude-code/scored.jsonl
 ```
@@ -89,5 +89,5 @@ dask's AI policy allows agents to open draft PRs only, labelled as AI-written, a
 
 - Devin backend: built, tested against the mock API. Live runs need credits.
 - Claude Code backend: built and tested. The dask environment setup is verified (dask installs and its cluster-dump tests pass).
-- Historical replay: built and run. **First result: Claude Code resolved 2 of 4 real dask/distributed bugs, scored by dask's own tests, at about $0.54 per resolved bug.** See [`pilot/dask-replay-claude-code/RESULTS.md`](pilot/dask-replay-claude-code/RESULTS.md).
+- Historical replay: built and run. **Latest result: Claude Code resolved 3 of 10 real dask/distributed bugs, scored by dask's own tests.** That's $5.34 API-equivalent in total: $1.78 per resolved bug, or $0.53 per attempt. In 6 of the 7 failures, the hidden test checked a detail the issue never stated, such as an exact message or an argument name. See [`pilot/dask-replay-10-claude-code/RESULTS.md`](pilot/dask-replay-10-claude-code/RESULTS.md).
 - Live runs on open issues: not run yet. Results will go in `pilot/`, with the agent named on every line.

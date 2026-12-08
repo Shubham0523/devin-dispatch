@@ -1,0 +1,53 @@
+diff --git a/distributed/cli/dask_worker.py b/distributed/cli/dask_worker.py
+index 375c204..2dcc208 100755
+--- a/distributed/cli/dask_worker.py
++++ b/distributed/cli/dask_worker.py
+@@ -37,8 +37,17 @@ logger = logging.getLogger("distributed.dask_worker")
+ pem_file_option_type = click.Path(exists=True, resolve_path=True)
+ 
+ 
++def _validate_scheduler(ctx, param, value):
++    """Report an unknown option which was parsed as the SCHEDULER argument"""
++    # ignore_unknown_options=True turns unknown options into positional arguments.
++    # With --preload they may be meant for the preload module, so leave them alone.
++    if value and value.startswith("-") and not ctx.params.get("preload"):
++        raise click.NoSuchOption(value.split("=", 1)[0], ctx=ctx)
++    return value
++
++
+ @click.command(name="worker", context_settings=dict(ignore_unknown_options=True))
+-@click.argument("scheduler", type=str, required=False)
++@click.argument("scheduler", type=str, required=False, callback=_validate_scheduler)
+ @click.option(
+     "--tls-ca-file",
+     type=pem_file_option_type,
+diff --git a/distributed/cli/tests/test_dask_worker.py b/distributed/cli/tests/test_dask_worker.py
+index 5449f17..c727e22 100644
+--- a/distributed/cli/tests/test_dask_worker.py
++++ b/distributed/cli/tests/test_dask_worker.py
+@@ -813,6 +813,25 @@ def test_error_during_startup(monkeypatch, nanny, loop):
+                 assert worker.wait(10) == 1
+ 
+ 
++@pytest.mark.parametrize(
++    "args",
++    [
++        ["--nprocs", "1"],
++        ["--nprocs=1"],
++        ["--scheduler-file", "scheduler.json", "--nprocs", "1"],
++        ["--scheduler-file", "scheduler.json", "--nprocs=1"],
++        ["tcp://127.0.0.1:8786", "--nprocs", "1"],
++    ],
++)
++def test_unknown_option(args):
++    result = CliRunner().invoke(main, args)
++    assert result.exit_code == 2
++    # The exact punctuation of the message depends on the version of click
++    assert "No such option" in result.output
++    assert "--nprocs" in result.output
++    assert "--nprocs=1" not in result.output
++
++
+ @pytest.mark.parametrize("nanny", ["--nanny", "--no-nanny"])
+ @gen_cluster(client=True, nthreads=[])
+ async def test_uvloop(c, s, nanny):

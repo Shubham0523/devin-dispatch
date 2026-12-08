@@ -97,7 +97,7 @@ replay_app = typer.Typer(no_args_is_help=True, help="Historical replay: score ag
 app.add_typer(replay_app, name="replay")
 
 DEFAULT_SETUP = ['uv venv --quiet --python 3.12 "$VENV"',
-                 'uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-timeout pytest-rerunfailures bokeh']
+                 'uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-cov pytest-timeout pytest-rerunfailures bokeh']
 
 
 @replay_app.command("build")
