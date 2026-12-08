@@ -1,0 +1,31 @@
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-asyncio ruff mypy
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no network. Run only the relevant offline tests, plus the linters/type-checkers the repo uses if installed.
+- Add a regression test that fails without your fix. Keep the change minimal and match the surrounding style.
+- Before finishing, review your own diff adversarially (what would a maintainer object to?). Fix it or list it under blockers.
+- src/cohere/utils.py is hand-written (listed in .fernignore); do not edit Fern-generated files.
+tasks:
+- id: cohere-844
+  repo: cohere-ai/cohere-python
+  type: bugfix
+  title: wait/async_wait overshoot the timeout and return success instead of raising
+  issue_url: https://github.com/cohere-ai/cohere-python/issues/844
+  description: "Issue text:\n\n**SDK Version (required)**\n\n7.3.2, tested from [main at `e1a0e33`](https://github.com/cohere-ai/cohere-python/commit/e1a0e335715e64a32e9d587ca27ad924ea03e0e8).\n\
+    \n**Describe the bug**\n\nWhen the polling interval exceeds the time remaining, `Client.wait` and `AsyncClient.wait` can\
+    \ sleep past the deadline, start another poll, and report success for a job that finished after the requested timeout.\n\
+    \n**Local reproduction:** Run each wait path with `timeout=2` and `interval=10`, a fake clock, and a synthetic job that\
+    \ reports pending at t=0 and becomes terminal at t=5. At t=0 both clients poll once, then sleep until t=10. Both make\
+    \ a second poll at t=10 and return success. I reproduced this with the real SDK classes and a stubbed job API; no Cohere\
+    \ service was contacted.\n\n**Expected:** The polling deadline is reached at t=2, so the wait raises `TimeoutError` without\
+    \ starting a second poll. Timeouts for a network request already in flight are a separate concern.\n\n**Impact:** A caller\
+    \ that relies on the wait deadline can get a late success instead of its timeout path. In the same local fixture, limiting\
+    \ each sleep to the remaining time and checking a monotonic deadline before the next poll stopped both waits at t=2. [Sync\
+    \ and async polling source](https://github.com/cohere-ai/cohere-python/blob/e1a0e335715e64a32e9d587ca27ad924ea03e0e8/src/cohere/utils.py#L93-L160).\n\
+    \nReported by UniqueOSS (uniqueoss.com) \xB7 contact@uniqueoss.com."
+  acceptance:
+  - wait and async_wait raise TimeoutError once the deadline passes, never sleeping past it
+  - Regression tests with a fake clock, no network
+  max_budget_usd: 2

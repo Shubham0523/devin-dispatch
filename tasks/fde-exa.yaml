@@ -1,0 +1,32 @@
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-asyncio pytest-mock respx
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no network. Run only the relevant offline tests, plus the linters/type-checkers the repo uses if installed.
+- Add a regression test that fails without your fix. Keep the change minimal and match the surrounding style.
+- Before finishing, review your own diff adversarially (what would a maintainer object to?). Fix it or list it under blockers.
+- 'Follow AGENTS.md: Conventional Commit message (fix:), do not edit versions or the changelog, Google-style docstrings.'
+tasks:
+- id: exa-304
+  repo: exa-labs/exa-py
+  type: bugfix
+  title: wrap() auto mode answers only the first of several search tool calls
+  issue_url: https://github.com/exa-labs/exa-py/issues/304
+  description: "Issue text:\n\n## What happens\n\nIn the default `use_exa=\"auto\"` mode, `Exa.wrap` and `AsyncExa.wrap` allow\
+    \ an initial Chat Completions response to contain multiple `search` calls. The assistant message is sent back with both\
+    \ call IDs, but the wrapper adds a tool result for only the first. A server that validates the message sequence rejects\
+    \ the follow-up because the second tool call has no response.\n\n## Reproduction\n\nVerified with the Exa Python SDK `2.30.0`\
+    \ at `7c082f1ef5c0d875d66dea7955ce7f94712ac730`, using the real sync and async SDK clients with an in-process HTTP transport.\
+    \ Return an assistant message with two calls to the `search` tool, `call-1` and `call-2`, for a wrapped chat completion\
+    \ in default auto mode. Inspect the second request: the assistant message contains both IDs, but the only tool response\
+    \ is for `call-1`. The fixture returns a 400 when the IDs do not match. This also reproduces when the caller explicitly\
+    \ enables parallel tool calls.\n\nExpected: answer each tool call, or request at most one when the wrapper only supports\
+    \ one search. [`parallel_tool_calls: false`](https://developers.openai.com/api/docs/guides/function-calling#parallel-function-calling)\
+    \ already enforces the latter for `use_exa=\"required\"`, but not for auto mode.\n\nFour synthetic regression cases failed\
+    \ against current source. No real Exa or OpenAI APIs were called.\n\nUniqueOSS (https://uniqueoss.com) \xB7 contact@uniqueoss.com"
+  acceptance:
+  - "Every tool call in the assistant message gets a tool result (sync and async), or parallel tool calls are disabled consistently\
+    \ with required mode \u2014 pick one and justify it"
+  - Regression test in tests/unit with mocked transport
+  max_budget_usd: 2

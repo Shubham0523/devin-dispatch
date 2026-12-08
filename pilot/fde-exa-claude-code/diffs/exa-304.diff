@@ -1,0 +1,221 @@
+diff --git a/exa_py/api.py b/exa_py/api.py
+index d682895..5df783b 100644
+--- a/exa_py/api.py
++++ b/exa_py/api.py
+@@ -48,9 +48,10 @@ from exa_py.utils import (
+     ExaOpenAICompletion,
+     _convert_schema_input,
+     _get_package_version,
++    _get_search_queries,
+     add_message_to_messages,
+     format_exa_result,
+-    maybe_get_query,
++    maybe_get_query,  # noqa: F401  (importable from here in earlier releases)
+     JSONSchemaInput,
+ )
+ from .websets import WebsetsClient
+@@ -4128,7 +4129,9 @@ class Exa:
+         After wrapping, any call to `client.chat.completions.create` will be intercepted
+         and enhanced with Exa RAG functionality. To disable Exa for a specific call,
+         set `use_exa="none"` in the `create` method; `use_exa="required"` makes
+-        the model search once before it answers. To wrap an `AsyncOpenAI`
++        the model search once before it answers. By default the model decides,
++        and may ask for several searches at once: each one is run, and the
++        completion's `exa_result` holds the first. To wrap an `AsyncOpenAI`
+         client, use `AsyncExa.wrap`.
+ 
+         Args:
+@@ -4210,35 +4213,41 @@ class Exa:
+ 
+         completion = create_fn(messages=messages, **create_kwargs)
+ 
+-        query = maybe_get_query(completion)
++        queries = _get_search_queries(completion)
+ 
+-        if not query:
++        if not queries:
+             return ExaOpenAICompletion.from_completion(
+                 completion=completion, exa_result=None
+             )
+ 
+-        # We do a search_and_contents automatically
+-        exa_result = self.search_and_contents(
+-            query=query,
+-            num_results=exa_kwargs.get("num_results"),
+-            include_domains=exa_kwargs.get("include_domains"),
+-            exclude_domains=exa_kwargs.get("exclude_domains"),
+-            start_crawl_date=exa_kwargs.get("start_crawl_date"),
+-            end_crawl_date=exa_kwargs.get("end_crawl_date"),
+-            start_published_date=exa_kwargs.get("start_published_date"),
+-            end_published_date=exa_kwargs.get("end_published_date"),
+-            include_text=exa_kwargs.get("include_text"),
+-            exclude_text=exa_kwargs.get("exclude_text"),
+-            type=exa_kwargs.get("type"),
+-            category=exa_kwargs.get("category"),
+-            flags=exa_kwargs.get("flags"),
+-        )
+-        exa_str = format_exa_result(exa_result, max_len=max_len)
+-        new_messages = add_message_to_messages(completion, messages, exa_str)
++        # We do a search_and_contents automatically, one for each search call
++        exa_results = {
++            call_id: self.search_and_contents(
++                query=query,
++                num_results=exa_kwargs.get("num_results"),
++                include_domains=exa_kwargs.get("include_domains"),
++                exclude_domains=exa_kwargs.get("exclude_domains"),
++                start_crawl_date=exa_kwargs.get("start_crawl_date"),
++                end_crawl_date=exa_kwargs.get("end_crawl_date"),
++                start_published_date=exa_kwargs.get("start_published_date"),
++                end_published_date=exa_kwargs.get("end_published_date"),
++                include_text=exa_kwargs.get("include_text"),
++                exclude_text=exa_kwargs.get("exclude_text"),
++                type=exa_kwargs.get("type"),
++                category=exa_kwargs.get("category"),
++                flags=exa_kwargs.get("flags"),
++            )
++            for call_id, query in queries.items()
++        }
++        exa_strs = {
++            call_id: format_exa_result(result, max_len=max_len)
++            for call_id, result in exa_results.items()
++        }
++        new_messages = add_message_to_messages(completion, messages, exa_strs)
+         completion = create_fn(messages=new_messages, **_answer_kwargs(create_kwargs))
+ 
+         exa_completion = ExaOpenAICompletion.from_completion(
+-            completion=completion, exa_result=exa_result
++            completion=completion, exa_result=next(iter(exa_results.values()))
+         )
+         return exa_completion
+ 
+@@ -5570,15 +5579,17 @@ class AsyncExa(Exa):
+         """`Exa._create_with_tool`'s steps, awaiting the OpenAI client and the Exa search."""
+         create_kwargs["tools"] = _openai_search_tools()
+         completion = await create_fn(messages=messages, **create_kwargs)
+-        query = maybe_get_query(completion)
+-        if not query:
++        queries = _get_search_queries(completion)
++        if not queries:
+             return ExaOpenAICompletion.from_completion(completion=completion, exa_result=None)
+ 
+-        exa_result = await self.search_and_contents(query=query, **exa_kwargs)
+-        exa_str = format_exa_result(exa_result, max_len=max_len)
+-        new_messages = add_message_to_messages(completion, messages, exa_str)
++        exa_results = {
++            call_id: await self.search_and_contents(query=query, **exa_kwargs) for call_id, query in queries.items()
++        }
++        exa_strs = {call_id: format_exa_result(result, max_len=max_len) for call_id, result in exa_results.items()}
++        new_messages = add_message_to_messages(completion, messages, exa_strs)
+         completion = await create_fn(messages=new_messages, **_answer_kwargs(create_kwargs))
+-        return ExaOpenAICompletion.from_completion(completion=completion, exa_result=exa_result)
++        return ExaOpenAICompletion.from_completion(completion=completion, exa_result=next(iter(exa_results.values())))
+ 
+     async def answer(
+         self,
+diff --git a/exa_py/utils.py b/exa_py/utils.py
+index df63e5e..b1a5518 100644
+--- a/exa_py/utils.py
++++ b/exa_py/utils.py
+@@ -20,25 +20,42 @@ def maybe_get_query(completion) -> Optional[str]:
+     return None
+ 
+ 
+-def add_message_to_messages(completion, messages, exa_result) -> list[dict]:
+-    """Add assistant message and exa result to messages list. Also remove previous exa call and results."""
++def _get_search_queries(completion) -> dict[str, str]:
++    """Map the ID of each search tool call in the completion to its query."""
++    queries = {}
++    for tool_call in completion.choices[0].message.tool_calls or []:
++        if tool_call.function.name == "search":
++            query = json.loads(tool_call.function.arguments)["query"]
++            if query:
++                queries[tool_call.id] = query
++    return queries
++
++
++def add_message_to_messages(completion, messages, exa_result: Union[str, dict[str, str]]) -> list[dict]:
++    """Add assistant message and exa result to messages list. Also remove previous exa call and results.
++
++    Every tool call in the assistant message gets a tool message, since the API
++    rejects a request that leaves one unanswered. `exa_result` maps tool call
++    IDs to their search results; a string is the result of the first call.
++    """
+     assistant_message = completion.choices[0].message
+     assert assistant_message.tool_calls, "Must use this with a tool call request"
++    if isinstance(exa_result, str):
++        exa_result = {assistant_message.tool_calls[0].id: exa_result}
+     # Remove previous exa call and results to prevent blowing up history
+     messages = [
+         message for message in messages if not (message.get("role") == "function")
+     ]
+ 
++    messages.append(assistant_message)
+     messages.extend(
+-        [
+-            assistant_message,
+-            {
+-                "role": "tool",
+-                "name": "search",
+-                "tool_call_id": assistant_message.tool_calls[0].id,
+-                "content": exa_result,
+-            },
+-        ]
++        {
++            "role": "tool",
++            "name": tool_call.function.name,
++            "tool_call_id": tool_call.id,
++            "content": exa_result.get(tool_call.id, "No search was run for this tool call."),
++        }
++        for tool_call in assistant_message.tool_calls
+     )
+ 
+     return messages
+diff --git a/tests/unit/test_openai_wrap.py b/tests/unit/test_openai_wrap.py
+index 3848f91..3fea0ee 100644
+--- a/tests/unit/test_openai_wrap.py
++++ b/tests/unit/test_openai_wrap.py
+@@ -160,3 +160,44 @@ async def test_use_exa_auto_lets_the_model_choose_then_makes_it_answer(asynchron
+     assert "tool_choice" not in api.requests[0]
+     assert "parallel_tool_calls" not in api.requests[0]
+     assert api.requests[1]["tool_choice"] == "none"
++
++
++def tool_call(call_id: str, name: str, **arguments: str) -> Dict[str, Any]:
++    """A function tool call as the OpenAI API sends it."""
++    return {"id": call_id, "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}
++
++
++@pytest.mark.parametrize("parallel", [{}, {"parallel_tool_calls": True}], ids=["default", "parallel"])
++@pytest.mark.parametrize("asynchronous", CLIENTS)
++async def test_answers_every_search_the_model_asked_for(asynchronous, parallel):
++    calls = [tool_call("call-1", "search", query="alpha news"), tool_call("call-2", "search", query="beta news")]
++    api = FakeOpenAIApi(completion(content=None, tool_calls=calls), ANSWER)
++    exa, client = wrapped(asynchronous, api)
++    request = exa.async_request if asynchronous else exa.request
++    second = {**SEARCH_RESPONSE, "results": [{**SEARCH_RESPONSE["results"][0], "text": "Beta text"}]}
++    request.side_effect = [SEARCH_RESPONSE, second]
++
++    reply = await ask(asynchronous, client, num_results=2, **parallel)
++
++    searches = [call.args[1] for call in request.call_args_list]
++    assert [(search["query"], search["numResults"]) for search in searches] == [("alpha news", 2), ("beta news", 2)]
++    assistant, *tool_messages = api.requests[1]["messages"][len(QUESTION) :]
++    assert [call["id"] for call in assistant["tool_calls"]] == ["call-1", "call-2"]
++    assert [message["tool_call_id"] for message in tool_messages] == ["call-1", "call-2"]
++    assert "Alpha text" in tool_messages[0]["content"]
++    assert "Beta text" in tool_messages[1]["content"]
++    assert [result.text for result in reply.exa_result.results] == ["Alpha text"]
++
++
++@pytest.mark.parametrize("asynchronous", CLIENTS)
++async def test_answers_a_tool_call_it_cannot_search_for(asynchronous):
++    calls = [tool_call("call-1", "lookup"), tool_call("call-2", "search", query="alpha news")]
++    api = FakeOpenAIApi(completion(content=None, tool_calls=calls), ANSWER)
++    _, client = wrapped(asynchronous, api)
++
++    await ask(asynchronous, client)
++
++    tool_messages = api.requests[1]["messages"][len(QUESTION) + 1 :]
++    assert [message["tool_call_id"] for message in tool_messages] == ["call-1", "call-2"]
++    assert tool_messages[0]["content"] == "No search was run for this tool call."
++    assert "Alpha text" in tool_messages[1]["content"]
