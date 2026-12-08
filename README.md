@@ -29,11 +29,12 @@ tasks/*.yaml ─> check (issue still free?) ─> prompt builder ─> backend ─
 - **Scouting.** `devin-dispatch scout owner/repo ...` lists open issues filed by the project's own team that have no PR, no assignee and no claim in the issue or its comments ("I'd like to work on this", "happy to send a PR"), and skips issues marked as not open for contribution. It also prints why every other issue was skipped.
 - **Backlog check.** `devin-dispatch check` confirms each issue is open, unassigned and has no linked PR before anything is dispatched.
 - **Least privilege for local agents.** The agent may read, edit, run tests and commit, and is denied `git push`, `gh`, `curl` and web access. Work stays on a local `agent/<task-id>` branch. The diff is saved for human review, and a human decides whether to open a PR.
+- **Network sandbox (opt-in).** With `--sandbox`, the agent's shell runs in Claude Code's OS sandbox with no network, apart from any `--allow-domain` entries. The sandbox can't fall back to running unsandboxed. Without it, denying `curl` doesn't stop code the agent runs from reaching the internet: a pilot run reached ElevenLabs that way. A live probe with `--sandbox` was blocked (`deny network-outbound example.com:443`).
 - **Environments outside the diff.** Per-task setup (for example a venv) lives outside the worktree. Files that setup creates or rewrites inside it (egg-info, a lockfile) are kept out of the agent's diff and listed under `setup_modified`.
 - **Structured self-report.** Every session ends with the same JSON: summary, confidence, tests passed, blockers.
 - **Outcome labels.** `changes_ready`, `changes_untested`, `needs_human`, `no_changes`, `budget_exceeded`, `timeout`, `setup_failed` (Claude Code); `pr_opened`, `needs_human`, `finished_no_pr`, `billing_limit`, `stalled` (Devin); `error` and `dispatch_failed` (both).
 - **Safe to re-run.** Results go to an append-only JSONL log, and finished tasks are skipped. Reports never add ACUs and dollars together.
-- **Tests.** 48 tests, with no network: a fake Devin API, a fake `claude` binary, and local git repos.
+- **Tests.** 52 tests, with no network: a fake Devin API, a fake `claude` binary, and local git repos.
 
 ## Usage
 
@@ -49,8 +50,8 @@ uv run devin-dispatch check tasks/dask-distributed.yaml
 # Preview prompts for either agent
 uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code --dry-run
 
-# Claude Code, local (needs `claude` logged in)
-uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code \
+# Claude Code, local (needs `claude` logged in); --sandbox cuts the agent's network off
+uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code --sandbox \
   --workdir ../pilot-work --log pilot/dask-claude-code/results.jsonl --budget-usd 2
 
 # Devin, cloud (needs a Devin service user key)

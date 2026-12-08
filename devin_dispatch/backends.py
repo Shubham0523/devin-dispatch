@@ -105,6 +105,16 @@ ALLOWED_TOOLS = [
 DISALLOWED_TOOLS = ["Bash(git push:*)", "Bash(gh:*)", "Bash(curl:*)", "Bash(wget:*)", "WebFetch", "WebSearch"]
 
 
+def sandbox_settings(domains: list[str]) -> dict[str, Any]:
+    return {"sandbox": {
+        "enabled": True,
+        "failIfUnavailable": True,  # never silently run unsandboxed
+        "allowUnsandboxedCommands": False,  # no dangerouslyDisableSandbox retries
+        "autoAllowBashIfSandboxed": True,
+        "network": {"allowedDomains": list(domains)},
+    }}
+
+
 def classify_claude(out: dict[str, Any] | None, has_diff: bool) -> str:
     """Outcome for a Claude Code run, from its JSON output and whether the branch has changes."""
     if not out:
@@ -141,12 +151,16 @@ class ClaudeCodeBackend:
         model: str | None = None,
         claude_bin: str = "claude",
         repo_url: Callable[[str], str] = lambda repo: f"https://github.com/{repo}.git",
+        sandbox_domains: list[str] | None = None,
     ):
         self.workdir = Path(workdir).expanduser().resolve()
         self.diffs_dir = Path(diffs_dir)
         self.budget_usd, self.timeout_seconds = budget_usd, timeout_seconds
         self.setup, self.model, self.claude_bin, self.repo_url = setup or [], model, claude_bin, repo_url
         self._locks: dict[str, threading.Lock] = {}
+        # None: no OS sandbox. A list (possibly empty): Bash runs in Claude Code's sandbox and can only reach
+        # these domains, so code the agent runs (tests, scripts) cannot call outside services either.
+        self.sandbox_domains = sandbox_domains
 
     # --- workspace
 
@@ -196,6 +210,8 @@ class ClaudeCodeBackend:
         ]
         if self.model:
             argv += ["--model", self.model]
+        if self.sandbox_domains is not None:
+            argv += ["--settings", json.dumps(sandbox_settings(self.sandbox_domains))]
         return argv
 
     @staticmethod

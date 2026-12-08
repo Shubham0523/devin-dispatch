@@ -31,6 +31,8 @@ def run(
     workdir: Path = typer.Option(None, help="claude-code only: where repos and worktrees live"),
     budget_usd: float = typer.Option(2.0, help="claude-code only: spend cap per task"),
     model: str = typer.Option(None, help="claude-code only"),
+    sandbox: bool = typer.Option(False, help="claude-code only: run Bash in Claude Code's OS sandbox, no network"),
+    allow_domain: list[str] = typer.Option([], help="claude-code only, with --sandbox: a domain the agent may reach"),
     dry_run: bool = typer.Option(False, help="Print the prompts and exit without running anything"),
 ) -> None:
     if agent not in AGENT_NAMES:
@@ -55,7 +57,8 @@ def run(
             raise typer.BadParameter("--workdir is required for claude-code")
         setup = (yaml.safe_load(tasks_file.read_text()) or {}).get("setup", [])
         backend = ClaudeCodeBackend(workdir, log.parent / "diffs", budget_usd=budget_usd,
-                                    timeout_seconds=(timeout_minutes or 45) * 60, setup=setup, model=model)
+                                    timeout_seconds=(timeout_minutes or 45) * 60, setup=setup, model=model,
+                                    sandbox_domains=list(allow_domain) if sandbox else None)
         concurrency = concurrency or 1
 
     def show(r: dict) -> None:

@@ -202,3 +202,16 @@ def test_setup_artifacts_stay_out_of_the_diff(env, mode):
     assert "agent_change.txt" in diff
     assert "egg-info" not in diff and "README" not in diff
     assert r["setup_modified"] == ["README"]
+
+
+def test_sandbox_flag_passes_network_allowlist(env):
+    env["make"]("success", sandbox_domains=["pypi.org"]).run(task())
+    argv = json.loads(env["argv"].read_text())["argv"]
+    sb = json.loads(argv[argv.index("--settings") + 1])["sandbox"]
+    assert sb["enabled"] and sb["failIfUnavailable"] and not sb["allowUnsandboxedCommands"]
+    assert sb["network"]["allowedDomains"] == ["pypi.org"]
+
+
+def test_no_sandbox_by_default(env):
+    env["make"]("success").run(task())
+    assert "--settings" not in json.loads(env["argv"].read_text())["argv"]

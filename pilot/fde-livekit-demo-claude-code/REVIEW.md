@@ -34,7 +34,7 @@
 
 ## Harness finding
 
-The agent ran a `console --text` smoke test with dummy keys, and it reached ElevenLabs. The harness denies the agent's web tools, but code the agent runs can still use the network.
+The agent ran a `console --text` smoke test with dummy keys, and it reached ElevenLabs. The harness denies the agent's web tools, but code the agent runs could still use the network. **Fixed:** `devin-dispatch run --sandbox` now runs the agent's shell in Claude Code's OS sandbox with no network; a live probe was blocked.
 
 That's a real gap for an enterprise rollout. Agents need a network sandbox (an egress allowlist), not only tool permissions.
 
