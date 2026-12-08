@@ -1,0 +1,88 @@
+# Pilot backlog for reflex-dev/reflex (Reflex, YC W23).
+#
+# Selection (2026-12-08). Started from 5 YC repos (LiteLLM, Reflex, Skyvern, Browser Use, Ragas, plus mem0):
+# - Browser Use #6476 and #6352 target code that the 1.0 rewrite deleted, so they're obsolete.
+# - Reflex #7102, #7255 and #6478, Ragas #3028, #2992, #3163 and #3181, and mem0 #8201 already have someone
+#   working on them: a competing PR or a "working fix" comment.
+# - Kept: two issues that Reflex maintainers filed and scoped themselves, with no PR and no claim.
+#
+# Reflex AI policy (CONTRIBUTING.md, "AI-Assisted PRs"):
+# - a human is responsible for the PR
+# - every changed line has tests with real assertions
+# - the patch gets an adversarial self-review
+# Local agents never push; a human opens the PR after reviewing it.
+
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync --quiet --python 3.12
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- Every added or changed line must be covered by a unit test with real assertions. Add a test that fails without your change.
+- Run only the relevant tests (for example `python -m pytest tests/units/<area> -q`); the full suite is slow.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- Keep the change minimal and match the surrounding code style. No explanatory comments that restate the code.
+tasks:
+- id: reflex-7013
+  repo: reflex-dev/reflex
+  type: refactor
+  title: Memoize RadixThemesColorModeProvider instead of building a fresh instance per component
+  issue_url: https://github.com/reflex-dev/reflex/issues/7013
+  description: "`RadixThemesComponent._get_app_wrap_components` (packages/reflex-components-radix/src/reflex_components_radix/themes/base.py)\n\
+    builds a new RadixThemesColorModeProvider on every call. Every Radix component in the tree contributes one, and all\n\
+    but one are discarded because the dict key is the same. The maintainer asked for this NOT to be merged without a\nbenchmark\
+    \ showing it pays off. Read the full issue text in the repository's context; the key points are:\nmemoize the provider\
+    \ safely (no shared mutable state leaking between apps or compiles), and measure compile time\nbefore and after on a page\
+    \ with many Radix components.\n\nFull issue text:\n\n**Low priority**, and it should not be merged without a benchmark\
+    \ showing it actually pays — see \"Must be benchmarked\" below.\n\n**Describe the Enhancement you want**\n\n`RadixThemesComponent._get_app_wrap_components`\
+    \ builds a new provider on every call:\n\n```python\n# packages/reflex-components-radix/src/reflex_components_radix/themes/base.py#L131-L134\n\
+    @staticmethod\ndef _get_app_wrap_components() -> dict[tuple[int, str], Component]:\n    return {\n        (45, \"RadixThemesColorModeProvider\"\
+    ): RadixThemesColorModeProvider.create(),\n    }\n```\n\nEvery Radix component in the tree contributes one, and they are\
+    \ all equivalent — the dict is keyed `(45, \"RadixThemesColorModeProvider\")`, so `_get_all_app_wrap_components` collapses\
+    \ them and all but one is discarded. The rest are constructed only to be thrown away, and anything that walks or renders\
+    \ them in between pays for each one separately.\n\nThe enhancement is to return a memoized instance rather than a fresh\
+    \ one per call.\n\n**What this costs today**\n\nProfiling a memoization-heavy page (a synthetic one built for this, not\
+    \ a repo benchmark), during a **single page compile**:\n\n| | |\n| --- | --- |\n| `RadixThemesColorModeProvider` values\
+    \ reaching the memo-name hash | 114 |\n| distinct object identities among them | **113** |\n| time spent encoding them\
+    \ | 6.58 ms of 22.1 ms total encoding (~30%) |\n| encoder share of `component_hash` | ~13–14% |\n| `component_hash` share\
+    \ of the compile | ~45% |\n\nSo the encoder-side cost alone is roughly 1.6% of that compile. Because the instances are\
+    \ distinct objects with identity-based equality, no cache in the hash can collapse them — the duplication has to be removed\
+    \ where they are created.\n\n**What has not been measured**\n\nOnly the *encoding* cost above was measured. The construction\
+    \ cost of the ~113 discarded instances, and whatever they add to the `_get_all_app_wrap_components` walk, are unmeasured\
+    \ and plausibly larger than the encoding. That is the main thing a benchmark needs to settle.\n\n**Must be benchmarked**\n\
+    \nThe numbers above come from one synthetic page on one machine. Before this is worth taking:\n\n- show the improvement\
+    \ on `tests/benchmarks/test_compilation.py` (codspeed), not just a local script\n- confirm it holds on a page with many\
+    \ Radix components, which is where the duplication concentrates\n- if the win is inside noise, close this — the change\
+    \ is not worth the risk on its own\n\n**Correctness to check first**\n\nSharing one instance is not automatically safe.\
+    \ The compiler mutates component trees in place (for example when inserting memo wrappers), so a module-level singleton\
+    \ could be mutated by one page's compile and observed by the next. Anything done here needs to establish that the shared\
+    \ provider is never mutated, or hand out a copy at the point where mutation could happen. A per-compile cache may be a\
+    \ better fit than a process-lifetime one.\n\n**Additional context**\n\nFound while profiling the memo-name hash in #6947.\
+    \ That PR does not touch this; the hash is only what made the duplication visible.\n\nA different angle on the same waste,\
+    \ if the memoization turns out to be awkward: hash app-wrap components by their `(priority, tag)` key plus class rather\
+    \ than by rendering them, since the key already identifies the wrapper uniquely. That helps the hash only, not the construction\
+    \ cost, so it is the weaker of the two."
+  acceptance:
+  - The provider is built once and reused, without sharing mutable state across separate apps or compiles
+  - A benchmark script or test with numbers before and after the change, included in the final summary
+  - Existing radix and app-wrap tests pass
+  max_budget_usd: 3
+- id: reflex-6436
+  repo: reflex-dev/reflex
+  type: bugfix
+  title: Dev server serves .md files without a charset, so non-ASCII characters break
+  issue_url: https://github.com/reflex-dev/reflex/issues/6436
+  description: "Running the docs app locally (`cd docs/app && uv run reflex run`) and opening\nhttp://localhost:3000/docs/getting-started/introduction.md\
+    \ shows broken characters. A maintainer confirmed that the\ndeployed site is fine, and that locally Vite serves `.md`\
+    \ as `text/plain` without appending a charset. Find where Reflex\nconfigures the Vite dev server (the generated frontend\
+    \ config/templates) or where the docs app serves these `.md`\nfiles, and make the dev server send `charset=utf-8` for\
+    \ them. Choose the narrowest fix and explain the choice.\n\nFull issue text:\n\n**Describe the bug**\nmarkdown files are\
+    \ served with default encoding, which has broken characters on my machine.\n\n**To Reproduce**\n```\ncd docs/app\nuv run\
+    \ reflex run\n```\n\nhttp://localhost:3000/docs/getting-started/introduction.md\n\n**Expected behavior**\nThere shouldn't\
+    \ be broken characters.\n\n**Screenshots**\n\n<img width=\"1059\" height=\"458\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/099d7aed-9586-440f-96f9-d37228418384\"\
+    \ />\n\nComment by Alek99:\nThis issue needs to be fixed with someheaders in our cloudflare\n\nComment by carlosabadia:\n\
+    They seems to be right in the deployed app https://reflex.dev/docs/getting-started/installation.md \n\nlocally, looks\
+    \ like Vite serves `.md` as `text/plain` and never appends a charset"
+  acceptance:
+  - Locally served .md files carry Content-Type with charset=utf-8
+  - A test covers the generated config or the serving code
+  - No change to production behaviour
+  max_budget_usd: 3

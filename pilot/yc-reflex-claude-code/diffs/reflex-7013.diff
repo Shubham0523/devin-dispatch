@@ -1,0 +1,155 @@
+diff --git a/packages/reflex-components-radix/news/+shared-color-mode-provider.performance.md b/packages/reflex-components-radix/news/+shared-color-mode-provider.performance.md
+new file mode 100644
+index 000000000..38e911fb6
+--- /dev/null
++++ b/packages/reflex-components-radix/news/+shared-color-mode-provider.performance.md
+@@ -0,0 +1 @@
++Speed up compiling stateful pages with many Radix Themes components by reusing one color mode provider instead of building one per use.
+diff --git a/packages/reflex-components-radix/src/reflex_components_radix/themes/base.py b/packages/reflex-components-radix/src/reflex_components_radix/themes/base.py
+index d7e8c3776..64f804b0a 100644
+--- a/packages/reflex-components-radix/src/reflex_components_radix/themes/base.py
++++ b/packages/reflex-components-radix/src/reflex_components_radix/themes/base.py
+@@ -2,6 +2,7 @@
+ 
+ from __future__ import annotations
+ 
++import functools
+ from typing import Any, ClassVar, Literal
+ 
+ from reflex_base.components.component import Component, field
+@@ -130,7 +131,7 @@ class RadixThemesComponent(Component):
+     @staticmethod
+     def _get_app_wrap_components() -> dict[tuple[int, str], Component]:
+         return {
+-            (45, "RadixThemesColorModeProvider"): RadixThemesColorModeProvider.create(),
++            (45, "RadixThemesColorModeProvider"): _color_mode_provider(),
+         }
+ 
+ 
+@@ -274,5 +275,18 @@ class RadixThemesColorModeProvider(Component):
+     is_default = True
+ 
+ 
++@functools.cache
++def _color_mode_provider() -> Component:
++    """Get the color mode provider shared by all radix-themes components.
++
++    The instance must not be mutated: ``App._app_root`` deep-copies app wraps
++    before nesting or styling them.
++
++    Returns:
++        The shared provider.
++    """
++    return RadixThemesColorModeProvider.create()
++
++
+ theme = Theme.create
+ theme_panel = ThemePanel.create
+diff --git a/tests/benchmarks/test_compilation.py b/tests/benchmarks/test_compilation.py
+index 8d38ae3a7..121e214e8 100644
+--- a/tests/benchmarks/test_compilation.py
++++ b/tests/benchmarks/test_compilation.py
+@@ -4,11 +4,24 @@ from pytest_codspeed import BenchmarkFixture
+ from reflex_base.components.component import Component
+ from reflex_base.plugins import CompileContext, CompilerHooks, PageContext
+ 
++import reflex as rx
+ from reflex.app import UnevaluatedPage
+ from reflex.compiler import compiler
+ from reflex.compiler.plugins import DefaultCollectorPlugin, default_page_plugins
+ from reflex.compiler.plugins.memoize import MemoizeStatefulPlugin
+ 
++RADIX_CARD_COUNT = 50
++
++
++class RadixPageState(rx.State):
++    """State that makes the Radix page's components stateful."""
++
++    label: rx.Field[str] = rx.field("label")
++
++    @rx.event
++    def noop(self):
++        """Do nothing."""
++
+ 
+ def import_templates():
+     # Importing the templates module to avoid the import time in the benchmark
+@@ -81,6 +94,36 @@ def test_compile_page_full_context(
+     benchmark(lambda: _compile_page_full_context(unevaluated_page))
+ 
+ 
++def _many_radix_components_page() -> Component:
++    """Build a stateful page made of many Radix Themes components.
++
++    Returns:
++        The page's root component.
++    """
++    return rx.box(*[
++        rx.card(
++            rx.flex(
++                rx.heading("Title"),
++                rx.text(RadixPageState.label),
++                rx.badge("badge"),
++                rx.button("Go", on_click=RadixPageState.noop),
++            )
++        )
++        for _ in range(RADIX_CARD_COUNT)
++    ])
++
++
++def test_compile_many_radix_components(benchmark: BenchmarkFixture):
++    """Compile a page where every card repeats several Radix Themes components.
++
++    Args:
++        benchmark: The codspeed benchmark fixture.
++    """
++    import_templates()
++
++    benchmark(lambda: _compile_page_full_context(_many_radix_components_page))
++
++
+ def test_compile_all_artifacts(
+     evaluated_page: Component,
+     benchmark: BenchmarkFixture,
+diff --git a/tests/units/reflex_components_radix/themes/test_base.py b/tests/units/reflex_components_radix/themes/test_base.py
+new file mode 100644
+index 000000000..06583353e
+--- /dev/null
++++ b/tests/units/reflex_components_radix/themes/test_base.py
+@@ -0,0 +1,36 @@
++from reflex_components_core.base.fragment import Fragment
++from reflex_components_radix.themes.base import RadixThemesColorModeProvider
++from reflex_components_radix.themes.components.button import Button
++from reflex_components_radix.themes.typography.text import Text
++
++import reflex as rx
++
++KEY = (45, "RadixThemesColorModeProvider")
++
++
++def test_color_mode_provider_is_shared_in_fresh_mappings():
++    """Radix components share one provider but not the mapping that holds it."""
++    first = Button.create()._get_app_wrap_components()
++    second = Text.create()._get_app_wrap_components()
++
++    assert list(first) == list(second) == [KEY]
++    assert type(first[KEY]) is RadixThemesColorModeProvider
++    assert first[KEY] is second[KEY]
++    assert first is not second
++
++
++def test_shared_color_mode_provider_is_not_mutated_by_app_root():
++    """Nesting wraps and styling the app root must only touch copies."""
++    provider = Button.create()._get_app_wrap_components()[KEY]
++    expected_render = RadixThemesColorModeProvider.create().render()
++
++    app = rx.App()
++    for _ in range(2):
++        root = app._app_root({KEY: provider, (1, "Fragment"): Fragment.create()})
++        root._add_style_recursive({RadixThemesColorModeProvider: {"color": "red"}})
++
++        assert root is not provider
++        assert len(root.children) == 1
++        assert provider.children == []
++        assert provider.style == {}
++        assert provider.render() == expected_render

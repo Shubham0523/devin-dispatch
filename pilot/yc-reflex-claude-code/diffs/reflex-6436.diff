@@ -1,0 +1,127 @@
+diff --git a/packages/reflex-base/news/+markdown-dev-charset.bugfix.md b/packages/reflex-base/news/+markdown-dev-charset.bugfix.md
+new file mode 100644
+index 000000000..b4e0e2bf6
+--- /dev/null
++++ b/packages/reflex-base/news/+markdown-dev-charset.bugfix.md
+@@ -0,0 +1 @@
++The dev server now sends `charset=utf-8` for `.md` files, so non-ASCII characters in them display correctly.
+diff --git a/packages/reflex-base/src/reflex_base/compiler/templates.py b/packages/reflex-base/src/reflex_base/compiler/templates.py
+index c06f4c3a8..4f6605ab5 100644
+--- a/packages/reflex-base/src/reflex_base/compiler/templates.py
++++ b/packages/reflex-base/src/reflex_base/compiler/templates.py
+@@ -958,6 +958,21 @@ function patchReactRouterHmrRuntime() {{
+   }};
+ }}
+ 
++// Vite sends public files without a charset, which garbles non-ASCII Markdown.
++function markdownCharset() {{
++  return {{
++    name: "reflex-markdown-charset",
++    configureServer(server) {{
++      server.middlewares.use((req, res, next) => {{
++        if (req.url.split("?")[0].endsWith(".md")) {{
++          res.setHeader("Content-Type", "text/markdown; charset=utf-8");
++        }}
++        next();
++      }});
++    }},
++  }};
++}}
++
+ export default defineConfig((config) => ({{
+   base: "{base}",
+   plugins: [
+@@ -965,6 +980,7 @@ export default defineConfig((config) => ({{
+ {react_compiler_plugin}    reactRouter(),
+     patchReactRouterHmrRuntime(),
+     safariCacheBustPlugin(),
++    markdownCharset(),
+   ].concat({"[fullReload()]" if force_full_reload else "[]"}),
+   build: {{
+     minify: {"true" if minify else "false"},
+diff --git a/tests/units/reflex_base/compiler/test_templates.py b/tests/units/reflex_base/compiler/test_templates.py
+index 196a30a21..419d09031 100644
+--- a/tests/units/reflex_base/compiler/test_templates.py
++++ b/tests/units/reflex_base/compiler/test_templates.py
+@@ -1,6 +1,16 @@
+ """Tests for reflex_base.compiler.templates."""
+ 
+-from reflex_base.compiler.templates import _merge_state_hooks, _render_hooks
++import json
++import re
++import shutil
++import subprocess
++
++import pytest
++from reflex_base.compiler.templates import (
++    _merge_state_hooks,
++    _render_hooks,
++    vite_config_template,
++)
+ from reflex_base.constants.state import FIELD_MARKER
+ from reflex_base.utils.format import format_state_name
+ from reflex_base.vars.base import Var, VarData
+@@ -78,3 +88,63 @@ def test_render_hooks_declares_a_merged_state_hook_before_its_readers():
+         f"const parentRead = {state_var}.a{FIELD_MARKER}",
+         f"const childValue = {state_var}.b{FIELD_MARKER}",
+     ])
++
++
++@pytest.mark.skipif(shutil.which("node") is None, reason="node missing")
++def test_vite_config_markdown_charset():
++    """The dev server declares UTF-8 for Markdown files and nothing else."""
++    config = vite_config_template(
++        base="/docs/",
++        hmr=True,
++        force_full_reload=False,
++        experimental_hmr=False,
++        sourcemap=False,
++    )
++    # Stub the npm imports so node can evaluate the config without node_modules.
++    stubs = """
++const fileURLToPath = String;
++const reactRouter = () => ({});
++const safariCacheBustPlugin = () => ({});
++const defineConfig = (factory) => factory;
++"""
++    driver = """
++const plugin = viteConfig({}).plugins.find(
++  ({ name }) => name === "reflex-markdown-charset",
++);
++let middleware;
++plugin.configureServer({ middlewares: { use: (fn) => (middleware = fn) } });
++const results = [
++  "/docs/getting-started/introduction.md",
++  "/docs/index.md?v=1",
++  "/docs/getting-started/introduction",
++  "/docs/llms.txt",
++  "/app/routes/page.jsx?source=readme.md",
++].map((url) => {
++  const headers = {};
++  let nextCalls = 0;
++  middleware(
++    { url },
++    { setHeader: (name, value) => (headers[name] = value) },
++    () => nextCalls++,
++  );
++  return { headers, nextCalls };
++});
++console.log(JSON.stringify(results));
++"""
++    module = re.sub(r"(?m)^import .*$", "", config).replace(
++        "export default ", "const viteConfig = "
++    )
++    result = subprocess.run(
++        ["node", "--input-type=module"],
++        input=stubs + module + driver,
++        capture_output=True,
++        encoding="utf-8",
++        check=True,
++    )
++
++    markdown = {
++        "headers": {"Content-Type": "text/markdown; charset=utf-8"},
++        "nextCalls": 1,
++    }
++    other = {"headers": {}, "nextCalls": 1}
++    assert json.loads(result.stdout) == [markdown, markdown, other, other, other]
