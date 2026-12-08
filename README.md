@@ -26,7 +26,7 @@ tasks/*.yaml ─> check (issue still free?) ─> prompt builder ─> backend ─
 ```
 
 - **Scoped prompts.** Each prompt has the repo, the issue, acceptance criteria, standard working rules, and the customer's or project's own rules written once in the task file (`{agent_name}` is filled in per agent).
-- **Scouting.** `devin-dispatch scout owner/repo ...` lists open issues filed by the project's own team that have no PR, no assignee and no claim comment ("I'd like to work on this"). It also prints why every other issue was skipped.
+- **Scouting.** `devin-dispatch scout owner/repo ...` lists open issues filed by the project's own team that have no PR, no assignee and no claim in the issue or its comments ("I'd like to work on this", "happy to send a PR"), and skips issues marked as not open for contribution. It also prints why every other issue was skipped.
 - **Backlog check.** `devin-dispatch check` confirms each issue is open, unassigned and has no linked PR before anything is dispatched.
 - **Least privilege for local agents.** The agent may read, edit, run tests and commit, and is denied `git push`, `gh`, `curl` and web access. Work stays on a local `agent/<task-id>` branch. The diff is saved for human review, and a human decides whether to open a PR.
 - **Environments outside the diff.** Per-task setup (for example a venv) lives outside the worktree. Files that setup creates or rewrites inside it (egg-info, a lockfile) are kept out of the agent's diff and listed under `setup_modified`.
@@ -94,4 +94,9 @@ dask's AI policy allows agents to open draft PRs only, labelled as AI-written, a
 - Devin backend: built, tested against the mock API. Live runs need credits.
 - Claude Code backend: built and tested. The dask environment setup is verified (dask installs and its cluster-dump tests pass).
 - Historical replay: built and run. **Latest result: Claude Code resolved 3 of 10 real dask/distributed bugs, scored by dask's own tests.** That's $5.34 API-equivalent in total: $1.78 per resolved bug, or $0.53 per attempt. In 6 of the 7 failures, the hidden test checked a detail the issue never stated, such as an exact message or an argument name. See [`pilot/dask-replay-10-claude-code/RESULTS.md`](pilot/dask-replay-10-claude-code/RESULTS.md).
-- Live runs on open issues: not run yet. Results will go in `pilot/`, with the agent named on every line.
+- Live runs on open issues, all by Claude Code (each has a human review in `pilot/`):
+  - [Reflex #7013](pilot/yc-reflex-claude-code/REVIEW.md): became [reflex-dev/reflex#8175](https://github.com/reflex-dev/reflex/pull/8175).
+  - [Prior Labs #54](pilot/fde-prior-labs-claude-code/REVIEW.md): became [PriorLabs/tabpfn-extensions#428](https://github.com/PriorLabs/tabpfn-extensions/pull/428).
+  - [AssemblyAI SDK #331](pilot/fde-assemblyai-claude-code/REVIEW.md), [TARDIS #3747](pilot/gsoc-tardis-claude-code/REVIEW.md) and [Airbyte CDK #1256](pilot/yc-airbyte-claude-code/REVIEW.md): reviewed, not submitted.
+  - Plus one greenfield customer demo: a [bilingual LiveKit clinic agent](pilot/fde-livekit-demo-claude-code/REVIEW.md).
+- Scouting: across 56 YC and GSoC repos, only 66 of 2,753 issues filed since September (2.4%) were team-filed, free and unclaimed. See [`pilot/scout-2026-12-08/RESULTS.md`](pilot/scout-2026-12-08/RESULTS.md). Finding real, wanted work is the bottleneck, not writing the fix.

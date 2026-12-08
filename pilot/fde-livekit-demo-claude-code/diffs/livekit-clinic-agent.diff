@@ -1,0 +1,800 @@
+diff --git a/.env.example b/.env.example
+new file mode 100644
+index 0000000..eaa02d4
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,14 @@
++# Copy to .env and fill in. Never commit .env.
++OPENAI_API_KEY=
++ELEVEN_API_KEY=
++
++# Needed for `python agent.py dev` (not for `console`)
++LIVEKIT_URL=
++LIVEKIT_API_KEY=
++LIVEKIT_API_SECRET=
++
++# Optional
++# LLM_MODEL=gpt-4.1
++# ELEVEN_VOICE_ID=
++# Where transfer_to_human sends SIP callers, e.g. tel:+9714XXXXXXX
++# CLINIC_TRANSFER_TO=
+diff --git a/.gitignore b/.gitignore
+index 685d3da..ed1a010 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,3 +1,4 @@
+ .venv/
+ __pycache__/
+ .env*
++!.env.example
+diff --git a/README.md b/README.md
+index c1e8e20..a9f430d 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,100 @@
+ # livekit-clinic-agent
+ 
+ A bilingual (Arabic/English) appointment line for a Dubai clinic, built on LiveKit Agents.
++
++It greets in both languages, is instructed to reply in the caller's language, and can list
++slots, book, cancel, and hand the call to a person (`list_available_slots`,
++`book_appointment`, `cancel_appointment`, `transfer_to_human`). The schedule is demo data
++held in memory. **This is an onboarding example, not production software.**
++
++## Run it
++
++Python 3.12 is what was tested.
++
++```bash
++python -m venv .venv && source .venv/bin/activate
++pip install -r requirements.txt
++cp .env.example .env              # add OPENAI_API_KEY and ELEVEN_API_KEY
++python agent.py console           # talk through your mic and speakers
++python agent.py console --text    # type instead
++python agent.py dev               # also needs the LIVEKIT_* keys
++pytest                            # no keys needed
++```
++
++livekit-agents 1.9.1 marks `python agent.py console` as deprecated in favour of
++`lk agent console` (LiveKit CLI).
++
++For phone calls you also need a LiveKit SIP trunk and dispatch rule (not included), call
++transfer enabled on the trunk provider, and `CLINIC_TRANSFER_TO`.
++
++## Architecture
++
++```
++caller -> LiveKit room -> VAD + turn detector (local) -> ElevenLabs Scribe STT
++       -> OpenAI LLM + 4 tools -> ElevenLabs Flash v2.5 TTS -> caller
++tools  -> clinic.py (InMemorySchedule; replace with your booking/EHR API)
++```
++
++- `agent.py`: prompt, tools, guardrails, session setup. `clinic.py`: schedule rules.
++- **Medical advice and emergencies (998):** prompt only.
++- **Confirm before booking:** also enforced in code. `book_appointment` books only when
++  called with the same details again after a further caller message. It cannot tell
++  whether that message was actually a "yes". Cancelling is confirmed by prompt only.
++- **Phone numbers in logs:** our log lines show the last three digits. The framework's
++  `lk.pii.*` log fields (transcripts, tool arguments and outputs) are blanked entirely.
++- **Data leaving the machine:** audio goes to ElevenLabs, conversation text (including
++  names and phone numbers) to OpenAI and ElevenLabs, and call media through your LiveKit
++  server. Session recording upload is off (`record=False`).
++
++## What was and wasn't verified
++
++Verified offline against livekit-agents 1.9.1:
++
++- `pytest`: 19 tests covering the schedule rules, the tool functions, Arabic-Indic digit
++  phone numbers, log redaction, and construction of the real plugins with dummy keys.
++- Behaviour tests run a real `AgentSession` with `run()`/`expect` and a **scripted** LLM:
++  greeting text, tool registration and execution, and the confirmation gate.
++- `python -c "import agent"` works without keys.
++
++One manual run of `python agent.py console --text` with dummy keys (this one did reach
++ElevenLabs, which rejected the key): the worker and job started, and the ElevenLabs error
++log showed its `lk.pii.data` field redacted.
++
++**Not verified (needs real keys, a microphone or a phone line):**
++
++- Any real conversation. Whether the model replies in the right language, refuses medical
++  advice, redirects emergencies to 998 or reads details back is **untested**.
++- Arabic speech recognition and voice quality, Gulf dialects, Arabic/English code
++  switching, and how the default ElevenLabs voice sounds in Arabic.
++- That the chosen STT/TTS models accept these settings server-side, and turn detection and
++  interruptions on live audio.
++- SIP transfer. The test stubs the transfer API call.
++- `python agent.py dev` against a LiveKit server.
++- Log redaction across all plugin and SDK logs during a real call. The console UI itself
++  still shows the conversation on screen.
++- A fresh `pip install -r requirements.txt` (tests ran in an existing environment).
++
++## Known limits
++
++- Each call runs in its own job with its own schedule, so **bookings do not persist
++  between calls**: a booking cannot be cancelled on a later call, and two calls can take
++  the same slot. A real backend fixes this and must make `book` atomic.
++- Anyone who gives a booking ID can cancel it. There is no caller verification.
++- The transfer reason is not passed to the human who picks up.
++- Departments, hours (closed Sundays) and the 14-day window are made up.
++
++## What I'd ask the customer before production
++
++1. **Data residency:** must audio, transcripts and patient data stay in the UAE? UAE health
++   data law restricts moving health data abroad, and DHA has its own rules. Which LiveKit,
++   STT, LLM and TTS regions or self-hosted options are acceptable?
++2. **PDPL and health data law:** which apply to you (including free zone regimes such as
++   DHCC), what is the lawful basis, retention period and deletion process, and will each
++   vendor sign a data processing agreement with zero retention?
++3. **EHR integration:** which system is the source of truth for slots and patients, what API
++   does it offer (HL7 FHIR?), is NABIDH involved, and how is a patient identified?
++4. **Call recording consent:** do you record? What notice must play, in which languages, and
++   what happens if the caller refuses?
++5. Who answers transfers, during which hours, and what happens when nobody does?
++6. Who signs off the emergency and medical-advice wording, in both languages?
++7. Which Arabic dialects and other languages (Hindi, Urdu, Tagalog) do callers use?
+diff --git a/agent.py b/agent.py
+new file mode 100644
+index 0000000..ad4214e
+--- /dev/null
++++ b/agent.py
+@@ -0,0 +1,239 @@
++"""Bilingual (English / Arabic) appointment line for a Dubai outpatient clinic.
++
++Run with the LiveKit Agents CLI:  python agent.py console  |  python agent.py dev
++"""
++
++import logging
++import os
++from typing import Literal
++
++from dotenv import load_dotenv
++from livekit import rtc
++from livekit.agents import (
++    Agent,
++    AgentServer,
++    AgentSession,
++    JobContext,
++    RunContext,
++    ToolError,
++    cli,
++    function_tool,
++    get_job_context,
++    inference,
++)
++from livekit.plugins import elevenlabs, openai
++
++from clinic import InMemorySchedule, ScheduleError
++
++load_dotenv()
++logger = logging.getLogger("clinic-agent")
++
++Department = Literal["general_practice", "dermatology", "pediatrics", "dental"]
++
++GREETING = (
++    "Hello, you've reached the clinic's appointment line. How can I help you? "
++    "مرحباً، معكم خط المواعيد في العيادة. كيف يمكنني مساعدتك؟"
++)
++
++INSTRUCTIONS = """\
++You are the phone receptionist for an outpatient clinic in Dubai. You only handle
++appointments: finding slots, booking, cancelling, and transferring to a person.
++
++Language: reply in the language of the caller's latest message, English or Arabic.
++If they switch, switch with them. Keep replies short and natural for speech: no lists,
++no markdown. Never read slot IDs aloud.
++
++Medical safety: never give medical advice, diagnosis, triage or medication guidance,
++even if asked repeatedly. Say that a doctor needs to answer that and offer to book one.
++If anything sounds like an emergency (chest pain, trouble breathing, heavy bleeding,
++loss of consciousness, stroke signs, a seizure, thoughts of self-harm), immediately tell
++the caller to hang up and call 998, the ambulance number. Do this before anything else.
++
++Booking: collect department, date, time, patient name and phone number.
++book_appointment does not book on the first call: it returns the details. Read all of
++them back and ask the caller to confirm. Call it again with the same details only after
++the caller says yes. After booking, give the booking ID digit by digit.
++Before cancelling, repeat the booking ID and ask the caller to confirm.
++
++Never invent slots or booking IDs. Never say something was booked, cancelled or
++transferred unless the tool result says so.
++
++Today is {today} (Dubai time).
++"""
++
++
++def mask_phone(phone: str) -> str:
++    return "***" + phone[-3:]
++
++
++class RedactPII(logging.Filter):
++    """livekit-agents puts transcripts and tool arguments (so also phone numbers) in
++    `lk.pii.*` log record attributes. Blank them before a handler formats the record."""
++
++    def filter(self, record: logging.LogRecord) -> bool:
++        for key in list(record.__dict__):
++            if key.startswith("lk.pii."):
++                record.__dict__[key] = "[redacted]"
++        return True
++
++
++class ClinicAgent(Agent):
++    def __init__(self, schedule: InMemorySchedule, transfer_to: str | None = None) -> None:
++        super().__init__(instructions=INSTRUCTIONS.format(today=f"{schedule.now():%A %Y-%m-%d}"))
++        self._schedule = schedule
++        self._transfer_to = transfer_to
++        # (booking details, ID of the caller message during which they were proposed)
++        self._pending: tuple[tuple[str, str, str], str | None] | None = None
++
++    async def on_enter(self) -> None:
++        # fixed text rather than generate_reply(), so both languages are always spoken
++        self.session.say(GREETING)
++
++    @function_tool
++    async def list_available_slots(
++        self, context: RunContext, department: Department, date: str
++    ) -> list[dict[str, str]] | str:
++        """List free appointment slots.
++
++        Args:
++            department: Clinic department.
++            date: Day to search, as YYYY-MM-DD.
++        """
++        try:
++            slots = await self._schedule.list_available_slots(department, date)
++        except ScheduleError as e:
++            raise ToolError(str(e)) from None
++        if not slots:
++            return "No free slots on that date. Offer another day."
++        return [{"slot_id": s.slot_id, "time": f"{s.start:%H:%M}"} for s in slots]
++
++    @function_tool
++    async def book_appointment(
++        self, context: RunContext, slot_id: str, patient_name: str, phone: str
++    ) -> str:
++        """Book a slot. The first call only returns the details to read back to the caller.
++        Call again with the same details after the caller confirms.
++
++        Args:
++            slot_id: A slot_id returned by list_available_slots.
++            patient_name: The patient's full name.
++            phone: Contact phone number.
++        """
++        try:
++            slot, name, number = await self._schedule.check_booking(slot_id, patient_name, phone)
++            details = (slot_id, name, number)
++            turn = next(
++                (m.id for m in reversed(context.session.history.messages()) if m.role == "user"),
++                None,
++            )
++            # Enforced here and not only in the prompt: the caller must have had a turn
++            # between the details being proposed and the booking being made.
++            if self._pending is None or self._pending[0] != details:
++                self._pending = (details, turn)
++            if self._pending[1] == turn:
++                return (
++                    f"NOT BOOKED YET. Read back and ask the caller to confirm: {slot.department} "
++                    f"on {slot.start:%A %d %B at %H:%M}, patient {name}, phone {number}."
++                )
++            context.disallow_interruptions()  # don't drop a booking half-way
++            booking = await self._schedule.book(*details)
++        except ScheduleError as e:
++            raise ToolError(str(e)) from None
++        self._pending = None
++        logger.info("booked %s for phone %s", booking.booking_id, mask_phone(booking.phone))
++        return (
++            f"Booked. Booking ID {booking.booking_id}: {slot.department} "
++            f"on {slot.start:%A %d %B at %H:%M}."
++        )
++
++    @function_tool
++    async def cancel_appointment(self, context: RunContext, booking_id: str) -> str:
++        """Cancel a booking, after the caller has confirmed they want to.
++
++        Args:
++            booking_id: The booking ID, for example BK123456.
++        """
++        context.disallow_interruptions()
++        try:
++            booking = await self._schedule.cancel(booking_id)
++        except ScheduleError as e:
++            raise ToolError(str(e)) from None
++        logger.info("cancelled %s", booking.booking_id)
++        return f"Booking {booking.booking_id} is cancelled."
++
++    @function_tool
++    async def transfer_to_human(self, context: RunContext, reason: str) -> str:
++        """Transfer the call to a human receptionist. Tell the caller before calling this.
++
++        Args:
++            reason: Short reason for the transfer.
++        """
++        # `reason` may contain health information: it is deliberately not logged
++        unavailable = (
++            "NOT TRANSFERRED: no transfer is possible on this call. Apologise and ask the "
++            "caller to ring the clinic's reception. For an emergency they must call 998."
++        )
++        try:
++            job = get_job_context()
++        except RuntimeError:  # not running inside a LiveKit job
++            return unavailable
++        caller = next(
++            (
++                p
++                for p in job.room.remote_participants.values()
++                if p.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP
++            ),
++            None,
++        )
++        if caller is None or not self._transfer_to:
++            logger.warning("transfer requested but there is no SIP caller or CLINIC_TRANSFER_TO")
++            return unavailable
++
++        context.disallow_interruptions()
++        await context.wait_for_playout()  # let "I'll transfer you" finish first
++        try:
++            await job.transfer_sip_participant(caller, self._transfer_to)
++        except Exception:
++            logger.exception("SIP transfer failed")
++            return unavailable
++        return "Transferred."
++
++
++def build_session() -> AgentSession:
++    voice_id = os.getenv("ELEVEN_VOICE_ID")
++    return AgentSession(
++        # Scribe auto-detects the spoken language. Deepgram's "multi" mode is not used
++        # because, as far as we know, its language list does not include Arabic.
++        stt=elevenlabs.STT(model="scribe_v2_realtime", tag_audio_events=False),
++        llm=openai.LLM(model=os.getenv("LLM_MODEL", "gpt-4.1")),
++        tts=elevenlabs.TTS(
++            model="eleven_flash_v2_5",
++            **({"voice_id": voice_id} if voice_id else {}),
++        ),
++        # Run turn detection and interruption handling on this machine. In dev/hosted mode
++        # the defaults send call audio to LiveKit's hosted models (data residency).
++        turn_handling={
++            "turn_detection": inference.TurnDetector(version="v1-mini"),
++            "interruption": {"mode": "vad"},
++        },
++    )
++
++
++server = AgentServer()
++
++
++@server.rtc_session()
++async def entrypoint(ctx: JobContext) -> None:
++    redact = RedactPII()
++    for handler in logging.getLogger().handlers:
++        handler.addFilter(redact)
++
++    await build_session().start(
++        agent=ClinicAgent(InMemorySchedule(), os.getenv("CLINIC_TRANSFER_TO")),
++        room=ctx.room,
++        record=False,  # no audio/transcript upload until consent and residency are settled
++    )
++
++
++if __name__ == "__main__":
++    cli.run_app(server)
+diff --git a/clinic.py b/clinic.py
+new file mode 100644
+index 0000000..3194a55
+--- /dev/null
++++ b/clinic.py
+@@ -0,0 +1,111 @@
++"""In-memory clinic schedule.
++
++To connect a real booking system / EHR, write a class with the same `now` attribute and
++async methods (list_available_slots, check_booking, book, cancel) and pass it to
++ClinicAgent. Raise ScheduleError for anything the caller can be told about.
++"""
++
++import re
++import secrets
++from collections.abc import Callable
++from dataclasses import dataclass
++from datetime import date, datetime, time, timedelta
++from zoneinfo import ZoneInfo
++
++DUBAI = ZoneInfo("Asia/Dubai")
++DEPARTMENTS = ("general_practice", "dermatology", "pediatrics", "dental")
++TIMES = (time(9, 0), time(10, 30), time(14, 0), time(16, 30))
++DAYS_AHEAD = 14
++
++
++class ScheduleError(Exception):
++    pass
++
++
++@dataclass(frozen=True)
++class Slot:
++    slot_id: str
++    department: str
++    start: datetime
++
++
++@dataclass(frozen=True)
++class Booking:
++    booking_id: str
++    slot: Slot
++    patient_name: str
++    phone: str
++
++
++def normalize_phone(phone: str) -> str:
++    """Strip separators and convert Arabic-Indic digits to ASCII."""
++    ascii_digits = "".join(str(int(c)) if c.isdecimal() else c for c in phone)
++    cleaned = re.sub(r"[\s\-().]", "", ascii_digits)
++    if not re.fullmatch(r"\+?[0-9]{7,15}", cleaned):
++        raise ScheduleError("That phone number is not valid. Ask the caller to repeat it.")
++    return cleaned
++
++
++class InMemorySchedule:
++    def __init__(self, now: Callable[[], datetime] = lambda: datetime.now(DUBAI)) -> None:
++        self.now = now
++        self._bookings: dict[str, Booking] = {}
++        self._slots: dict[str, Slot] = {}
++        today = now().date()
++        for offset in range(DAYS_AHEAD):
++            day = today + timedelta(days=offset)
++            if day.weekday() == 6:  # the demo clinic is closed on Sundays
++                continue
++            for department in DEPARTMENTS:
++                for t in TIMES:
++                    start = datetime.combine(day, t, DUBAI)
++                    slot_id = f"{department}-{start:%Y%m%d-%H%M}"
++                    self._slots[slot_id] = Slot(slot_id, department, start)
++
++    def _is_free(self, slot: Slot) -> bool:
++        taken = any(b.slot.slot_id == slot.slot_id for b in self._bookings.values())
++        return not taken and slot.start > self.now()
++
++    async def list_available_slots(self, department: str, day: str) -> list[Slot]:
++        if department not in DEPARTMENTS:
++            raise ScheduleError(f"Unknown department. Choose one of: {', '.join(DEPARTMENTS)}.")
++        try:
++            wanted = date.fromisoformat(day)
++        except ValueError:
++            raise ScheduleError("The date must be in YYYY-MM-DD format.") from None
++        if wanted < self.now().date():
++            raise ScheduleError("That date is in the past.")
++        return [
++            s
++            for s in self._slots.values()
++            if s.department == department and s.start.date() == wanted and self._is_free(s)
++        ]
++
++    async def check_booking(
++        self, slot_id: str, patient_name: str, phone: str
++    ) -> tuple[Slot, str, str]:
++        """Validate a booking request without booking it. Returns the cleaned details."""
++        slot = self._slots.get(slot_id)
++        if slot is None or not self._is_free(slot):
++            raise ScheduleError("That slot is not available. List the available slots again.")
++        name = " ".join(patient_name.split())
++        if not name:
++            raise ScheduleError("The patient's name is missing.")
++        return slot, name, normalize_phone(phone)
++
++    async def book(self, slot_id: str, patient_name: str, phone: str) -> Booking:
++        # no real I/O between the availability check and the write, so no double booking
++        slot, name, number = await self.check_booking(slot_id, patient_name, phone)
++        booking_id = f"BK{secrets.randbelow(1_000_000):06d}"
++        while booking_id in self._bookings:
++            booking_id = f"BK{secrets.randbelow(1_000_000):06d}"
++        booking = Booking(booking_id, slot, name, number)
++        self._bookings[booking_id] = booking
++        return booking
++
++    async def cancel(self, booking_id: str) -> Booking:
++        key = re.sub(r"[\s\-]", "", booking_id).upper()
++        booking = self._bookings.pop(key, None)
++        if booking is None:
++            raise ScheduleError("No booking was found with that ID.")
++        return booking
+diff --git a/pytest.ini b/pytest.ini
+new file mode 100644
+index 0000000..5202955
+--- /dev/null
++++ b/pytest.ini
+@@ -0,0 +1,5 @@
++[pytest]
++testpaths = tests
++pythonpath = .
++asyncio_mode = auto
++asyncio_default_fixture_loop_scope = function
+diff --git a/requirements.txt b/requirements.txt
+new file mode 100644
+index 0000000..a51e55c
+--- /dev/null
++++ b/requirements.txt
+@@ -0,0 +1,8 @@
++livekit-agents==1.9.1
++livekit-plugins-elevenlabs==1.9.1
++livekit-plugins-openai==1.9.1
++python-dotenv>=1.0
++
++# tests
++pytest>=8
++pytest-asyncio>=1.0
+diff --git a/tests/conftest.py b/tests/conftest.py
+new file mode 100644
+index 0000000..383fe18
+--- /dev/null
++++ b/tests/conftest.py
+@@ -0,0 +1,13 @@
++from datetime import datetime
++
++import pytest
++
++from clinic import DUBAI, InMemorySchedule
++
++NOW = datetime(2030, 1, 7, 8, 0, tzinfo=DUBAI)  # a Monday
++SLOT = "dermatology-20300108-0900"
++
++
++@pytest.fixture
++def schedule() -> InMemorySchedule:
++    return InMemorySchedule(now=lambda: NOW)
+diff --git a/tests/test_agent_behaviour.py b/tests/test_agent_behaviour.py
+new file mode 100644
+index 0000000..bb1701b
+--- /dev/null
++++ b/tests/test_agent_behaviour.py
+@@ -0,0 +1,93 @@
++"""Drives ClinicAgent through a real AgentSession using AgentSession.run() and .expect.
++
++The LLM is scripted, so this tests the agent's wiring (greeting, tool schemas, tool
++execution, the confirmation gate), NOT what a real model would choose to do or say.
++No fake LLM was found in the installed livekit-agents 1.9.1, hence the one below.
++"""
++
++import json
++import logging
++
++from conftest import SLOT
++from livekit.agents import DEFAULT_API_CONNECT_OPTIONS, AgentSession, llm
++
++from agent import GREETING, ClinicAgent, RedactPII
++
++
++class ScriptedLLM(llm.LLM):
++    """Each chat() call plays the next step: a str reply or a (tool, args) call."""
++
++    def __init__(self, *steps):
++        super().__init__()
++        self.steps = list(steps)
++        self.tool_names: set[str] = set()
++
++    def chat(self, *, chat_ctx, tools=None, conn_options=DEFAULT_API_CONNECT_OPTIONS, **_):
++        self.tool_names = {t.info.name for t in tools or []}
++        return ScriptedStream(self, chat_ctx=chat_ctx, tools=tools or [], conn_options=conn_options)
++
++
++class ScriptedStream(llm.LLMStream):
++    async def _run(self):
++        step = self._llm.steps.pop(0)
++        if isinstance(step, str):
++            delta = llm.ChoiceDelta(role="assistant", content=step)
++        else:
++            name, args = step
++            call = llm.FunctionToolCall(
++                name=name, arguments=json.dumps(args), call_id=f"call_{len(self._llm.steps)}"
++            )
++            delta = llm.ChoiceDelta(role="assistant", tool_calls=[call])
++        self._event_ch.send_nowait(llm.ChatChunk(id="scripted", delta=delta))
++
++
++async def test_greets_in_both_languages(schedule):
++    async with ScriptedLLM() as model, AgentSession(llm=model) as session:
++        await session.start(ClinicAgent(schedule), capture_run=True)
++        assert [m.text_content for m in session.history.messages()] == [GREETING]
++
++
++async def test_framework_logs_do_not_leak_the_phone_number(schedule, caplog):
++    """The framework's own DEBUG logs of tool calls pass through RedactPII."""
++    caplog.set_level(logging.DEBUG)
++    caplog.handler.addFilter(RedactPII())
++    book = ("book_appointment", {"slot_id": SLOT, "patient_name": "Sara", "phone": "0501234567"})
++
++    async with ScriptedLLM(book, "Confirm?") as model, AgentSession(llm=model) as session:
++        await session.start(ClinicAgent(schedule))
++        await session.run(user_input="my number is 0501234567")
++
++    everything = [str(record.__dict__) for record in caplog.records]
++    assert any("lk.pii." in line for line in everything), "expected framework PII logs"
++    assert not [line for line in everything if "0501234567" in line]
++
++
++async def test_books_only_after_the_caller_confirms(schedule):
++    book = ("book_appointment", {"slot_id": SLOT, "patient_name": "Sara", "phone": "0501234567"})
++    script = (book, "Shall I confirm?", book, "Booked.")
++
++    async def free_slots():
++        return len(await schedule.list_available_slots("dermatology", "2030-01-08"))
++
++    async with ScriptedLLM(*script) as model, AgentSession(llm=model) as session:
++        await session.start(ClinicAgent(schedule))
++
++        result = await session.run(user_input="Book me dermatology tomorrow at 9")
++        result.expect.next_event().is_function_call(name="book_appointment")
++        output = result.expect.next_event().is_function_call_output(is_error=False)
++        assert "NOT BOOKED YET" in output.event().item.output
++        result.expect.next_event().is_message(role="assistant")
++        assert await free_slots() == 4
++
++        result = await session.run(user_input="نعم، أكد الحجز")
++        result.expect.next_event().is_function_call(name="book_appointment")
++        output = result.expect.next_event().is_function_call_output(is_error=False)
++        assert "Booking ID BK" in output.event().item.output
++        assert await free_slots() == 3
++
++        assert model.tool_names == {
++            "list_available_slots",
++            "book_appointment",
++            "cancel_appointment",
++            "transfer_to_human",
++        }
+diff --git a/tests/test_clinic.py b/tests/test_clinic.py
+new file mode 100644
+index 0000000..84041c6
+--- /dev/null
++++ b/tests/test_clinic.py
+@@ -0,0 +1,43 @@
++import pytest
++from conftest import SLOT
++
++from clinic import ScheduleError, normalize_phone
++
++
++async def test_lists_only_free_slots(schedule):
++    slots = await schedule.list_available_slots("dermatology", "2030-01-08")
++    assert [f"{s.start:%H:%M}" for s in slots] == ["09:00", "10:30", "14:00", "16:30"]
++    await schedule.book(SLOT, "Sara Ali", "0501234567")
++    slots = await schedule.list_available_slots("dermatology", "2030-01-08")
++    assert SLOT not in [s.slot_id for s in slots]
++
++
++async def test_closed_on_sunday(schedule):
++    assert await schedule.list_available_slots("dental", "2030-01-13") == []
++
++
++@pytest.mark.parametrize(
++    "department,day",
++    [("cardiology", "2030-01-08"), ("dental", "tomorrow"), ("dental", "2030-01-01")],
++)
++async def test_rejects_bad_queries(schedule, department, day):
++    with pytest.raises(ScheduleError):
++        await schedule.list_available_slots(department, day)
++
++
++async def test_no_double_booking_and_cancel_frees_the_slot(schedule):
++    booking = await schedule.book(SLOT, "Sara Ali", "0501234567")
++    with pytest.raises(ScheduleError):
++        await schedule.book(SLOT, "Omar", "0507654321")
++    # the ID as a transcript might render it
++    await schedule.cancel(f" {booking.booking_id[:2].lower()}-{booking.booking_id[2:]} ")
++    with pytest.raises(ScheduleError):
++        await schedule.cancel(booking.booking_id)
++    await schedule.book(SLOT, "Omar", "0507654321")
++
++
++def test_phone_normalisation_handles_arabic_digits():
++    assert normalize_phone("+971 50-123-4567") == "+971501234567"
++    assert normalize_phone("٠٥٠١٢٣٤٥٦٧") == "0501234567"
++    with pytest.raises(ScheduleError):
++        normalize_phone("12ab")
+diff --git a/tests/test_tools.py b/tests/test_tools.py
+new file mode 100644
+index 0000000..d902851
+--- /dev/null
++++ b/tests/test_tools.py
+@@ -0,0 +1,106 @@
++"""Tool functions called directly, plus logging and wiring checks."""
++
++import logging
++from types import SimpleNamespace
++from typing import get_args
++
++import pytest
++from conftest import SLOT
++from livekit import rtc
++from livekit.agents import ToolError, llm
++from livekit.agents.testing import fake_job_context
++
++import agent
++from clinic import DEPARTMENTS
++
++
++def context():
++    history = llm.ChatContext.empty()
++    history.add_message(role="user", content="I'd like to book")
++    return SimpleNamespace(
++        session=SimpleNamespace(history=history), disallow_interruptions=lambda: None
++    )
++
++
++async def test_booking_needs_a_new_caller_turn(schedule, caplog):
++    caplog.set_level(logging.INFO)
++    clinic_agent, ctx = agent.ClinicAgent(schedule), context()
++    args = (ctx, SLOT, "Sara Ali", "050 123 4567")
++
++    # the model calling twice within one turn must not book
++    for _ in range(2):
++        assert "NOT BOOKED YET" in await clinic_agent.book_appointment(*args)
++    ctx.session.history.add_message(role="user", content="yes")
++    assert "Booking ID BK" in await clinic_agent.book_appointment(*args)
++
++    assert "***567" in caplog.text
++    assert "0501234567" not in caplog.text and "050 123 4567" not in caplog.text
++
++
++async def test_changed_details_must_be_confirmed_again(schedule):
++    clinic_agent, ctx = agent.ClinicAgent(schedule), context()
++    await clinic_agent.book_appointment(ctx, SLOT, "Sara Ali", "0501234567")
++    ctx.session.history.add_message(role="user", content="no, the number ends in 8")
++    result = await clinic_agent.book_appointment(ctx, SLOT, "Sara Ali", "0501234568")
++    assert "NOT BOOKED YET" in result
++
++
++async def test_schedule_errors_become_tool_errors(schedule):
++    clinic_agent = agent.ClinicAgent(schedule)
++    with pytest.raises(ToolError):
++        await clinic_agent.list_available_slots(context(), "dental", "soon")
++    with pytest.raises(ToolError):
++        await clinic_agent.book_appointment(context(), "nope", "Sara", "0501234567")
++    with pytest.raises(ToolError):
++        await clinic_agent.cancel_appointment(context(), "BK000000")
++
++
++async def test_list_and_cancel(schedule):
++    clinic_agent = agent.ClinicAgent(schedule)
++    booking = await schedule.book(SLOT, "Sara Ali", "0501234567")
++    assert "cancelled" in await clinic_agent.cancel_appointment(context(), booking.booking_id)
++    slots = await clinic_agent.list_available_slots(context(), "dermatology", "2030-01-08")
++    assert slots[0] == {"slot_id": SLOT, "time": "09:00"}
++
++
++async def test_transfer_never_claims_success_without_a_sip_caller(schedule):
++    clinic_agent = agent.ClinicAgent(schedule, "tel:+97140000000")
++    assert "NOT TRANSFERRED" in await clinic_agent.transfer_to_human(context(), "billing")
++    with fake_job_context():
++        assert "NOT TRANSFERRED" in await clinic_agent.transfer_to_human(context(), "billing")
++
++
++async def test_transfer_for_a_sip_caller(schedule):
++    """The fake job context stubs the SIP API call, so no real transfer is exercised."""
++    caller = SimpleNamespace(kind=rtc.ParticipantKind.PARTICIPANT_KIND_SIP, identity="sip_1")
++    room = SimpleNamespace(
++        name="call", remote_participants={"sip_1": caller}, on=lambda *_: None
++    )
++    ctx = context()
++
++    async def wait_for_playout():
++        pass
++
++    ctx.wait_for_playout = wait_for_playout
++    clinic_agent = agent.ClinicAgent(schedule, "tel:+97140000000")
++    with fake_job_context(room=room):
++        assert await clinic_agent.transfer_to_human(ctx, "billing") == "Transferred."
++
++
++def test_tool_departments_match_the_schedule():
++    assert get_args(agent.Department) == DEPARTMENTS
++
++
++def test_framework_pii_log_attributes_are_redacted():
++    record = logging.makeLogRecord({"lk.pii.arguments": '{"phone": "0501234567"}'})
++    assert agent.RedactPII().filter(record)
++    assert record.__dict__["lk.pii.arguments"] == "[redacted]"
++
++
++async def test_session_builds_with_dummy_keys(monkeypatch):
++    """Constructs the real plugins (no network): catches wrong constructor arguments."""
++    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
++    monkeypatch.setenv("ELEVEN_API_KEY", "dummy")
++    session = agent.build_session()
++    assert session.stt.capabilities.streaming
++    await session.aclose()

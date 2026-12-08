@@ -9,12 +9,18 @@ from dataclasses import dataclass
 TEAM = {"MEMBER", "OWNER", "COLLABORATOR"}
 CLAIM = re.compile(
     r"\b(i'?d (like|love) to (work|take|pick|try|contribute)|open for (implementation|contribution)|i('?m| am) (working|on it)|can i (work|take)|"
-    r"assign (it |this )?(to )?me|pick (this|it) up|i'?ll (take|work|try)|i have a (working )?fix)",
+    r"assign (it |this )?(to )?me|pick (this|it) up|i'?ll (take|work|try)|i have a (working )?fix|happy to (send|open|submit) a (pr|pull request))",
+    re.I,
+)
+
+CLOSED = re.compile(
+    r"not open for contribution|reserved for (a )?maintainer|not open for (outside |external )?contributors|"
+    r"help wanted: no|will be closed and pointed here",
     re.I,
 )
 
 QUERY = """query($o:String!,$n:String!){repository(owner:$o,name:$n){issues(states:OPEN,first:100,
-orderBy:{field:CREATED_AT,direction:DESC}){nodes{number title url createdAt authorAssociation author{login}
+orderBy:{field:CREATED_AT,direction:DESC}){nodes{number title url body createdAt authorAssociation author{login}
 assignees(first:1){totalCount} labels(first:8){nodes{name}} comments(last:6){totalCount nodes{body}}
 timelineItems(itemTypes:[CROSS_REFERENCED_EVENT,CONNECTED_EVENT],first:20){nodes{__typename
 ... on CrossReferencedEvent{source{__typename}}}}}}}}"""
@@ -48,12 +54,14 @@ def reject_reason(issue: dict, since: str, max_comments: int, team_only: bool) -
         return "not filed by the team"
     if issue["assignees"]["totalCount"]:
         return "assigned"
+    if CLOSED.search(issue.get("body") or ""):
+        return "not open to outside contributors"
     if linked_prs(issue):
         return "has a PR"
     if issue["comments"]["totalCount"] > max_comments:
         return "busy thread"
-    if any(CLAIM.search(c["body"] or "") for c in issue["comments"]["nodes"]):
-        return "claimed in a comment"
+    if any(CLAIM.search(c.get("body") or "") for c in [issue, *issue["comments"]["nodes"]]):
+        return "claimed"
     return None
 
 

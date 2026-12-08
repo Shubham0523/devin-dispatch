@@ -1,0 +1,122 @@
+# posthog/posthog-python: 0 candidates; skipped {'not filed by the team': 1, 'old': 1}
+# langfuse/langfuse-python: 0 candidates; skipped {'not filed by the team': 8, 'old': 6}
+# ComposioHQ/composio: 0 candidates; skipped {'assigned': 4, 'not filed by the team': 68, 'old': 6}
+# e2b-dev/E2B: 0 candidates; skipped {'not filed by the team': 28, 'old': 20}
+# browser-use/browser-use: 0 candidates; skipped {'not filed by the team': 100}
+# Skyvern-AI/skyvern: 0 candidates; skipped {'not filed by the team': 32, 'old': 28}
+# mem0ai/mem0: 0 candidates; skipped {'not filed by the team': 100}
+# explodinggradients/ragas: 0 candidates; skipped {'not filed by the team': 50, 'old': 50}
+# reflex-dev/reflex: 4 candidates; skipped {'assigned': 1, 'busy thread': 1, 'claimed': 1, 'has a PR': 38, 'not filed by the team': 21, 'old': 34}
+https://github.com/reflex-dev/reflex/issues/7618	2026-10-20	masenf	1	roadmap,priority: P2	Remove interim `Tag` in Component render pipeline
+https://github.com/reflex-dev/reflex/issues/7612	2026-10-20	masenf	1	roadmap,priority: P2	State Refactor: Tracking Issue
+https://github.com/reflex-dev/reflex/issues/7263	2026-09-22	masenf	1	release-train,priority: P3	Decide: should BaseVarShadowsInheritedVarError (#7077) stay a hard error with no
+https://github.com/reflex-dev/reflex/issues/7147	2026-09-14	masenf	1	priority: P3	Re-enable dill-based state fallback pickling on Python 3.15 once dill#753 is rel
+# airbytehq/airbyte-python-cdk: 0 candidates; skipped {'not filed by the team': 5, 'old': 33}
+# hatchet-dev/hatchet: 0 candidates; skipped {'not filed by the team': 42, 'old': 13}
+# OpenPipe/ART: 10 candidates; skipped {'has a PR': 9, 'not filed by the team': 11, 'old': 38}
+https://github.com/OpenPipe/ART/issues/1247	2026-12-07	bradhilton	0	enhancement	DeepSeek-V4.1-Flash [Phase 2A] — Megatron trainer (art/megatron/dsv41): CSA2 + 2
+https://github.com/OpenPipe/ART/issues/1246	2026-12-07	bradhilton	0		Inkling 2 (Mini & Small) [Phase 2] — Custom Megatron trainer (art/megatron/inkli
+https://github.com/OpenPipe/ART/issues/1240	2026-12-05	bradhilton	0	enhancement	Poolside Laguna (XS-2.1 & S-2.1) [Phase 2A] — Custom Megatron trainer (art/megat
+https://github.com/OpenPipe/ART/issues/1239	2026-12-05	bradhilton	0	enhancement	Nemotron 3.5 [Phase 2A] — Super-VL-120B Megatron trainer (text-only bridge, Late
+https://github.com/OpenPipe/ART/issues/1237	2026-12-04	bradhilton	0	enhancement	Qwen4-35B-A3B [Phase 2B] — Megatron trainer model, HF bridge, HC-4, PLE n-gram t
+https://github.com/OpenPipe/ART/issues/1236	2026-12-04	bradhilton	0	enhancement	Qwen4-35B-A3B [Phase 2A] — TileLang QSA Sparse-GQA (16Q/2KV, d=256, block=4) fwd
+https://github.com/OpenPipe/ART/issues/948	2026-09-24	bradhilton	0		TrainerRank oversized admission reaches CUDA OOM during Qwen3.6-35B-A3B forward
+https://github.com/OpenPipe/ART/issues/917	2026-09-16	bradhilton	0		Support combined expert and data parallelism in TrainerRank
+https://github.com/OpenPipe/ART/issues/916	2026-09-16	bradhilton	0		Support pipeline parallelism in TrainerRank without exposing stage scheduling to
+https://github.com/OpenPipe/ART/issues/869	2026-09-09	bradhilton	3		Determine whether a large dynamics RL batch refusal is necessary or avoidable by
+# BerriAI/litellm: 0 candidates; skipped {'not filed by the team': 100}
+# pipecat-ai/pipecat: 0 candidates; skipped {'not filed by the team': 100}
+# onyx-dot-app/onyx: 0 candidates; skipped {'not filed by the team': 100}
+# lancedb/lancedb: 0 candidates; skipped {'claimed': 1, 'not filed by the team': 46, 'old': 53}
+# lmnr-ai/lmnr: 0 candidates; skipped {'not filed by the team': 56, 'old': 30}
+# supabase/supabase-py: 0 candidates; skipped {}
+# getzep/graphiti: 0 candidates; skipped {'not filed by the team': 100}
+# traceloop/openllmetry: 0 candidates; skipped {'claimed': 1, 'has a PR': 7, 'not filed by the team': 54, 'old': 38}
+# khoj-ai/khoj: 0 candidates; skipped {'not filed by the team': 11, 'old': 89}
+# confident-ai/deepeval: 0 candidates; skipped {'not filed by the team': 90, 'old': 10}
+# unslothai/unsloth: 0 candidates; skipped {'assigned': 1, 'not filed by the team': 99}
+# OpenHands/OpenHands: 3 candidates; skipped {'assigned': 4, 'claimed': 1, 'has a PR': 36, 'not filed by the team': 56}
+https://github.com/OpenHands/OpenHands/issues/20400	2026-12-06	neubig	0	priority:low,ready-for-dev	Add a composer reasoning-effort switcher for native OpenHands models
+https://github.com/OpenHands/OpenHands/issues/20327	2026-12-04	DevinVinson	1		Starting a conversation in a workspace limits the LLM profile to a single profil
+https://github.com/OpenHands/OpenHands/issues/20299	2026-12-03	DevinVinson	2	bug,priority:medium	[Bug]: Experimental Projects cannot launch an in-project conversation with a sel
+# livekit/agents: 0 candidates; skipped {'has a PR': 1, 'not filed by the team': 99}
+# PriorLabs/tabpfn-extensions: 0 candidates; skipped {'old': 5}
+# AssemblyAI/assemblyai-python-sdk: 0 candidates; skipped {'not filed by the team': 35}
+# sympy/sympy: 3 candidates; skipped {'claimed': 1, 'has a PR': 11, 'not filed by the team': 85}
+https://github.com/sympy/sympy/issues/31163	2026-11-17	asmeurer	2		Using AI to write the release notes
+https://github.com/sympy/sympy/issues/31034	2026-11-10	smichr	1	core.evalf	investigate ignoring accuracy of evalf results
+https://github.com/sympy/sympy/issues/30820	2026-10-24	smichr	0	core,core.sympify	evaluate=None
+# networkx/networkx: 0 candidates; skipped {'not filed by the team': 5, 'old': 95}
+# MDAnalysis/mdanalysis: 0 candidates; skipped {'assigned': 7, 'claimed': 1, 'has a PR': 3, 'not filed by the team': 18, 'old': 71}
+# pymc-devs/pymc: 0 candidates; skipped {'has a PR': 5, 'not filed by the team': 44, 'old': 51}
+# statsmodels/statsmodels: 0 candidates; skipped {'has a PR': 1, 'not filed by the team': 15, 'old': 84}
+# sunpy/sunpy: 7 candidates; skipped {'assigned': 1, 'busy thread': 1, 'claimed': 1, 'has a PR': 7, 'not filed by the team': 20, 'old': 63}
+https://github.com/sunpy/sunpy/issues/8967	2026-12-02	Cadair	0	map,Discussion	Do we deprecate `GenericMap.superpixel` in favour of `GenericMap.rebin`?
+https://github.com/sunpy/sunpy/issues/8944	2026-11-25	hayesla	1	Feature Request,map-ndcube-migration	which map methods keep the uncertainty and mask
+https://github.com/sunpy/sunpy/issues/8943	2026-11-25	hayesla	3	Feature Request,map,map-ndcube-migration	pixel vs array shape issues for rebin and superpixel
+https://github.com/sunpy/sunpy/issues/8942	2026-11-25	alasdairwilson	3	Feature Request,map,map-ndcube-migration	What MapClass to return from GenericMap methods
+https://github.com/sunpy/sunpy/issues/8941	2026-11-25	alasdairwilson	0	Feature Request,Discussion,map-ndcube-migration	Set a wcs with different units than map meta
+https://github.com/sunpy/sunpy/issues/8915	2026-11-11	alasdairwilson	0	Discussion,Documentation	ACCESSIBILITY.md statement?
+https://github.com/sunpy/sunpy/issues/8910	2026-11-10	alasdairwilson	1	map-ndcube-migration	Reproject map onto NDCube
+# astropy/astropy: 1 candidates; skipped {'assigned': 11, 'busy thread': 4, 'claimed': 1, 'has a PR': 20, 'not filed by the team': 34, 'old': 29}
+https://github.com/astropy/astropy/issues/20867	2026-11-16	astrofrog	0	Upstream Action Required,io.fits,Bug,multi-threading	Fix HCOMPRESS with multi-threading
+# sktime/sktime: 0 candidates; skipped {'has a PR': 7, 'not filed by the team': 93}
+# aeon-toolkit/aeon: 0 candidates; skipped {'assigned': 13, 'has a PR': 5, 'not filed by the team': 35, 'old': 47}
+# kornia/kornia: 1 candidates; skipped {'assigned': 1, 'has a PR': 17, 'not filed by the team': 6, 'not open to outside contributors': 25, 'old': 9}
+https://github.com/kornia/kornia/issues/6922	2026-11-24	ducha-aiki	0	size:S	MPS: GEMM shapes and dtypes kornia depends on (regression set for the Metal GEMM
+# deepchem/deepchem: 1 candidates; skipped {'not filed by the team': 51, 'old': 48}
+https://github.com/deepchem/deepchem/issues/5286	2026-11-13	rbharath	0		Enforcing AI Limits
+# dipy/dipy: 0 candidates; skipped {'assigned': 1, 'has a PR': 2, 'not filed by the team': 11, 'old': 86}
+# qutip/qutip: 1 candidates; skipped {'not filed by the team': 13, 'old': 66}
+https://github.com/qutip/qutip/issues/3006	2026-09-17	Ericgig	0		Check test_espira_II on windows arm
+# pybamm-team/PyBaMM: 1 candidates; skipped {'assigned': 1, 'has a PR': 10, 'not filed by the team': 31, 'old': 57}
+https://github.com/pybamm-team/PyBaMM/issues/5751	2026-09-12	brosaplanella	1	feature	Ragone plots
+# mne-tools/mne-python: 2 candidates; skipped {'busy thread': 3, 'has a PR': 6, 'not filed by the team': 21, 'old': 68}
+https://github.com/mne-tools/mne-python/issues/14624	2026-12-01	larsoner	1		SourceData class
+https://github.com/mne-tools/mne-python/issues/14622	2026-12-01	larsoner	0		Improve SourceEstimate information / provenance
+# scikit-image/scikit-image: 0 candidates; skipped {'claimed': 2, 'has a PR': 1, 'not filed by the team': 20, 'old': 77}
+# wagtail/wagtail: 2 candidates; skipped {'assigned': 4, 'busy thread': 1, 'has a PR': 1, 'not filed by the team': 32, 'old': 60}
+https://github.com/wagtail/wagtail/issues/14822	2026-11-17	thibaudcolas	1	type:Enhancement,status:Needs Review,component:Page,SEO	Page metadata preview refinements
+https://github.com/wagtail/wagtail/issues/14705	2026-10-07	thibaudcolas	0	good first issue,GSOC	No GSoC on Wagtail core in 2027
+# kivy/kivy: 3 candidates; skipped {'has a PR': 1, 'not filed by the team': 6, 'old': 90}
+https://github.com/kivy/kivy/issues/9509	2026-11-11	AndreMiras	1	Component: tests/CI	Align 2.4.0 linting with master
+https://github.com/kivy/kivy/issues/9508	2026-11-11	AndreMiras	0	Component: distribution	Track PEP 621 packaging migration for 2.4.0 (#9325)
+https://github.com/kivy/kivy/issues/9507	2026-11-11	AndreMiras	0	Component: documentation	Track documentation tooling upgrade for 2.4.0 (#9326 + #9337)
+# tardis-sn/tardis: 1 candidates; skipped {'not filed by the team': 14, 'old': 85}
+https://github.com/tardis-sn/tardis/issues/3747	2026-09-23	wkerzendorf	0	documentation,internal dev	Vogl et al. 2019 states the bound-free k-packet probability inverted; code is co
+# napari/napari: 5 candidates; skipped {'busy thread': 2, 'claimed': 1, 'has a PR': 10, 'not filed by the team': 40, 'old': 42}
+https://github.com/napari/napari/issues/9990	2026-12-03	TimMonko	0	task	Fix workflows that use `pull_request_target`
+https://github.com/napari/napari/issues/9967	2026-11-25	TimMonko	0	priority:high	New layer buttons inheritance is too invisible (especially labels layer shape/ex
+https://github.com/napari/napari/issues/9966	2026-11-25	TimMonko	0	task	Look into changes to app-model keybind parsing
+https://github.com/napari/napari/issues/9876	2026-11-09	TimMonko	0		Consider GUI name for points/shape text scaling checkbox
+https://github.com/napari/napari/issues/9816	2026-10-28	Czaki	0	task,triage:needs decision	Improve storing reference to `NapariQtNotification`
+# zulip/zulip: 1 candidates; skipped {'assigned': 8, 'busy thread': 2, 'claimed': 1, 'has a PR': 6, 'not filed by the team': 45, 'old': 37}
+https://github.com/zulip/zulip/issues/40100	2026-09-07	PieterCK	2	area: integrations (bots)	Support Slack's Events API in outgoing webhook bots
+# learningequality/kolibri: 0 candidates; skipped {'assigned': 4, 'busy thread': 1, 'not filed by the team': 78, 'not open to outside contributors': 17}
+# internetarchive/openlibrary: 11 candidates; skipped {'assigned': 30, 'busy thread': 1, 'claimed': 5, 'has a PR': 30, 'not filed by the team': 22, 'not open to outside contributors': 1}
+https://github.com/internetarchive/openlibrary/issues/14989	2026-12-08	seabelis	1	Affects: Admin/Maintenance,Needs: Triage,Affects: Data,Needs: Lead,Needs: Staff / Internal	"Block and revert all edits" brings back records that were already deleted
+https://github.com/internetarchive/openlibrary/issues/14972	2026-12-07	seabelis	1	Theme: Internationalization (i18n),Needs: Triage,Affects: Server,Module: Infogami,Lead: @RayBB	/about/lib is blank in German: deleted `/about/lib.de` child blocks English fall
+https://github.com/internetarchive/openlibrary/issues/14936	2026-12-05	lokesh	1	Priority: 3,Theme: MARC records,Module: Import,Affects: Data,Lead: @hornc,Theme: Book Tags,Needs: Staff Decision	Source fiction/nonfiction and form Tags from the codes catalogers already record
+https://github.com/internetarchive/openlibrary/issues/14898	2026-12-03	RayBB	1	Module: Authors,Affects: Data,Affects: Server,Priority: 4,Lead: @RayBB,Needs: Staff Decision	Pages to consider deleting
+https://github.com/internetarchive/openlibrary/issues/14890	2026-12-03	openlibrary-bot	0	Lead: @mekarpeles	Ingest Internet Archive content advisories as Open Library Tags
+https://github.com/internetarchive/openlibrary/issues/14879	2026-12-03	seabelis	1	Needs: Breakdown,Needs: Triage,Affects: Server,Needs: Investigation,Lead: @mekarpeles,Needs: Staff / Internal,Module: Modsecurity	Modsecurity: 403 Forbidden saving /librarians-in-training.en through the web edi
+https://github.com/internetarchive/openlibrary/issues/14862	2026-12-02	seabelis	2	Module: Cover Service,Priority: 3,Needs: Breakdown,Affects: Data,Lead: @cdrini,Needs: Response,Needs: Staff / Internal	Cover won't load from IA item drrobertgreenesp0000gree (OL10353118M)
+https://github.com/internetarchive/openlibrary/issues/14664	2026-11-23	RayBB	2	Module: Data dumps,Priority: 2,Affects: Operations,Lead: @RayBB,Theme: SEO,Needs: Response,Needs: Staff / Internal	Production sitemaps haven't refreshed since March 2026
+https://github.com/internetarchive/openlibrary/issues/14490	2026-11-15	openlibrary-bot	2	Priority: 3,Lead: @mekarpeles,Needs: Response	Guard the code-review status job's reviewThreads GraphQL loop (symmetry follow-u
+https://github.com/internetarchive/openlibrary/issues/14472	2026-11-13	openlibrary-bot	0	Priority: 3,Type: Epic,Lead: @mekarpeles,Theme: Project Management,agentic-workflows	Epic: Issues — Checks & Automations
+https://github.com/internetarchive/openlibrary/issues/14389	2026-11-11	RayBB	1	Priority: 3,State: Blocked,Module: Infogami,Lead: @RayBB,Module: FastAPI	Serve wiki pages (/type/page, /type/i18n_page) from FastAPI
+# openfoodfacts/robotoff: 3 candidates; skipped {'not filed by the team': 4, 'old': 31}
+https://github.com/openfoodfacts/robotoff/issues/1986	2026-10-31	teolemon	1		Idea: Compute nutriscore on nutrisight to check quality
+https://github.com/openfoodfacts/robotoff/issues/1982	2026-10-30	teolemon	3		Publish the inference on categories made with gemini
+https://github.com/openfoodfacts/robotoff/issues/1958	2026-09-30	teolemon	0		Auto-select the list of ingredients when there are none
+# pvlib/pvlib-python: 0 candidates; skipped {'assigned': 1, 'busy thread': 2, 'has a PR': 6, 'not filed by the team': 11, 'old': 80}
+# astropy/astroquery: 2 candidates; skipped {'busy thread': 1, 'has a PR': 3, 'not filed by the team': 3, 'old': 91}
+https://github.com/astropy/astroquery/issues/3694	2026-10-28	bsipocz	2	Documentation	DOC: creating a NASA specific documentation page
+https://github.com/astropy/astroquery/issues/3683	2026-10-16	bsipocz	0	mast	TST: mast remote failures
+# sunpy/ndcube: 1 candidates; skipped {'has a PR': 3, 'old': 70}
+https://github.com/sunpy/ndcube/issues/1014	2026-11-09	alasdairwilson	0		upstream copy= kwarg from sunpy to control whether view or copy of cube
+# openfisca/openfisca-core: 1 candidates; skipped {'claimed': 1, 'has a PR': 1, 'not filed by the team': 1, 'old': 91}
+https://github.com/openfisca/openfisca-core/issues/1390	2026-09-14	guillett	3		[RFC] Revert group encapsulation
+# kubeflow/pipelines: 2 candidates; skipped {'assigned': 5, 'claimed': 3, 'has a PR': 11, 'not filed by the team': 79}
+https://github.com/kubeflow/pipelines/issues/15521	2026-11-12	jeffspahr	0	area/frontend,area/backend,status/triaged,kind/misc	chore(frontend): qualify API-only UI deployment and remove infrastructure access
+https://github.com/kubeflow/pipelines/issues/15518	2026-11-12	jeffspahr	1	area/frontend,area/api,area/backend,kind/feature,status/triaged	feat(api): move viewer lifecycle, proxy sessions and signing bootstrap out of th

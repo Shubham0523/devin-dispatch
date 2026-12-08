@@ -1,0 +1,28 @@
+# Greenfield FDE demo for LiveKit (FDE roles: UK/Ireland remote). Local repo only; nothing is published.
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" "livekit-agents[openai,silero,deepgram,elevenlabs,turn-detector]" pytest pytest-asyncio python-dotenv
+rules:
+- Do not push, publish, or create any remote. Commit locally; a human reviews it.
+- 'There are no API keys in this environment. Everything you run must work offline. Do not fake success; if something needs keys, say so in the README and in your report.'
+- Use the installed livekit-agents version's real API. Read its source in the venv (site-packages/livekit/agents) instead of guessing; if it ships testing helpers or fake LLM/STT/TTS classes, use them in tests.
+- Keep it small and readable, like a customer onboarding example an FDE would hand over. No frameworks beyond livekit-agents.
+- 'Before finishing, review your own work adversarially: what would a LiveKit engineer object to? Fix it or list it under blockers.'
+tasks:
+- id: livekit-clinic-agent
+  repo: Shubham0523/livekit-clinic-agent
+  type: feature
+  title: Bilingual clinic appointment voice agent on LiveKit Agents, with offline tests
+  description: |
+    Build a LiveKit Agents (Python) voice agent for a Dubai outpatient clinic's appointment line.
+    - Greets in English and Arabic and replies in the caller's language (configure STT/TTS that support Arabic, e.g. multilingual Deepgram/ElevenLabs; choose sensible defaults from the installed plugins).
+    - Function tools: list_available_slots(department, date), book_appointment(slot_id, patient_name, phone), cancel_appointment(booking_id), transfer_to_human(reason). Back them with an in-memory clinic schedule module that is easy to swap for a real API.
+    - Guardrails: never give medical advice (redirect to a doctor or emergency number 998 for emergencies); confirm details back before booking; mask phone numbers in logs.
+    - agent.py runnable with the standard livekit-agents CLI (dev/console), configured by .env (provide .env.example only).
+    - tests/: offline pytest covering the schedule logic and the tool functions, plus at least one test of the agent's behaviour using livekit-agents' own testing utilities if the installed version has them.
+    - README: what it does, how to run it with keys, architecture in a few lines, what was and wasn't verified, and a short "what I'd ask the customer before production" list (FDE angle: data residency in the UAE, PDPL, EHR integration, call recording consent).
+  acceptance:
+  - pytest passes offline
+  - python -c "import agent" works without keys
+  - README states exactly what was verified
+  max_budget_usd: 3

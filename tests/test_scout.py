@@ -40,6 +40,18 @@ def test_linked_pr_from_cross_reference_or_connection():
 
 def test_claim_comments():
     for body in ["I'd like to work on this", "Can I take this?", "I have a working fix where...", "please assign me",
-                 "@lagru is this issue open for implementation? I'd like to contribute"]:
-        assert r(issue(comments={"totalCount": 1, "nodes": [{"body": body}]})) == "claimed in a comment", body
+                 "@lagru is this issue open for implementation? I'd like to contribute",
+                 "Happy to send a PR once you indicate which way you would like this to go."]:
+        assert r(issue(comments={"totalCount": 1, "nodes": [{"body": body}]})) == "claimed", body
     assert r(issue(comments={"totalCount": 1, "nodes": [{"body": "Thanks for reporting, confirmed."}]})) is None
+
+
+def test_issue_closed_to_contributors():
+    body = "❌ **This issue is not open for contribution.** Visit the guidelines."
+    assert r(issue(body=body)) == "not open to outside contributors"
+    assert r(issue(body="**This issue is reserved for a maintainer implementation.**")) == "not open to outside contributors"
+    assert r(issue(body="A normal bug report")) is None
+
+
+def test_author_offering_a_pr_in_the_body_counts_as_a_claim():
+    assert r(issue(body="Repro...\n\nHappy to send a PR once you pick an option.")) == "claimed"
