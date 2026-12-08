@@ -1,0 +1,120 @@
+# Pilot backlog for airbytehq/airbyte-python-cdk (Airbyte, YC W20).
+#
+# Selection (2026-12-08). A second pass over YC repos. Checked: supabase-py, posthog-python, langfuse-python, Onyx,
+# OpenPipe ART, Hatchet, LiteLLM.
+# - supabase-py and langfuse-python have no free issues.
+# - posthog-python #146 already has two volunteers.
+# - OpenPipe ART #961 has a maintainer draft (#973), and the rest of ART needs GPUs.
+# - LiteLLM #50761 has a contributor root-causing it.
+# - Kept #1256: filed by an Airbyte CDK team member with a detailed design and acceptance criteria, 0 comments, no PR.
+#
+# No published AI policy. Local agents never push; a human opens the PR after review, with AI use disclosed.
+
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e ".[dev]" pytest-mock requests-mock freezegun pytest-httpserver pytest-cov
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- Add tests that fail without your change, covering every case the issue's Acceptance section lists that can be tested inside
+  this repository.
+- Run only the relevant test modules (for example under unit_tests/sources/declarative/); the full suite is slow.
+- The issue lists open questions. Pick the simplest answer that meets the acceptance criteria, and state each choice and its
+  trade-off in your summary.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- Keep the change minimal and match the surrounding code style. No comments that restate the code.
+tasks:
+- id: airbyte-cdk-1256
+  repo: airbytehq/airbyte-python-cdk
+  type: bugfix
+  title: StateDelegatingStream switches to incremental_stream after a partial full-refresh checkpoint
+  issue_url: https://github.com/airbytehq/airbyte-python-cdk/issues/1256
+  description: 'Implement the fix proposed in the issue below. The last acceptance item (source-stripe acceptance test in
+    the airbyte monorepo) is out of scope here; mention it as a follow-up.
+
+
+    Full issue text:
+
+
+    ## Problem
+
+
+    `StateDelegatingStream` chooses its stream from whether any state exists: no state selects `full_refresh_stream`, and
+    any non-empty state selects `incremental_stream` (`model_to_component_factory.py`, `create_state_delegating_stream`).
+    It cannot tell a state saved after the full refresh finished from one saved partway through it.
+
+
+    When `full_refresh_stream` checkpoints before it finishes and the attempt then fails, the retry receives that partial
+    state, switches to `incremental_stream`, and never reads the rest of the full refresh. The retry ends green, so the gap
+    is silent. `api_retention_period` doesn''t catch it, because the partial checkpoint holds a recent cursor.
+
+
+    A partial checkpoint is saved in at least these cases:
+
+
+    - `ConcurrentPerPartitionCursor` in per-partition mode (`global_substream_cursor: false`): the first `close_partition`
+    emits a state, because the 600-second throttle passes on the first call.
+
+    - `ConcurrentPerPartitionCursor` in global mode with a parent state (`incremental_dependency: true`): throttled states
+    carry `parent_state` during the sync.
+
+    - `ConcurrentCursor` on a non-partitioned `full_refresh_stream` with `incremental_sync`: a state is emitted as each slice
+    closes.
+
+
+    #1254 only covers the case where the full refresh saved no progress at all, for global-cursor streams. Before it, `ensure_at_least_one_state_emitted`
+    emitted `{"use_global_cursor": true, "lookback_window": 0}` for a failed stream, which had the same effect. airbytehq/airbyte#89581
+    (source-stripe `bank_accounts`) is where this was found.
+
+
+    ## Proposal
+
+
+    Mark states written while `full_refresh_stream` is still running, and resume the full refresh when the marker is present:
+
+
+    1. While `full_refresh_stream` runs, every state it emits carries a key such as `"__ab_full_refresh_in_progress": true`.
+    The state emitted once the stream completes doesn''t.
+
+    2. In `create_state_delegating_stream`, a state carrying the marker selects `full_refresh_stream` and passes it the state
+    without the marker, so the full refresh resumes from its checkpoint instead of switching.
+
+    3. States without the marker keep today''s behavior. Existing connections are unaffected, and no state migration is needed.
+
+
+    Marking in-progress states rather than completed ones keeps old states valid: a state saved before the change has no marker
+    and is treated as completed, as it is today.
+
+
+    ## Open questions
+
+
+    - Where to add and clear the marker. The stream is resolved at factory time, so there''s no `StateDelegatingStream` object
+    at read time. One option is a cursor wrapper around `full_refresh_stream`''s cursor that adds the marker on every emitted
+    state and drops it from the final state. The wrapper needs to know that the stream completed, not just that `ensure_at_least_one_state_emitted`
+    ran: that method also runs for failed streams. `ConcurrentPerPartitionCursor` now tracks this (`_finished_generating_slices`
+    plus every partition closed); `ConcurrentCursor` would need the same.
+
+    - Whether every `full_refresh_stream` cursor can resume from its own partial state. For partitioned streams, the per-partition
+    `states` should resume correctly. For a global cursor with `parent_state`, resuming relies on the parent state.
+
+    - Whether `api_retention_period` should still force a restart when the in-progress checkpoint is older than the retention
+    period.
+
+
+    ## Acceptance
+
+
+    - A `StateDelegatingStream` whose `full_refresh_stream` fails after checkpointing resumes the full refresh on the next
+    attempt and switches to `incremental_stream` only after it completes. This should be tested for per-partition, global
+    with `parent_state`, and non-partitioned cursors.
+
+    - States written before the change keep selecting `incremental_stream`.
+
+    - Remove `validate_state_messages: false` from the `basic_read` entry of source-stripe''s `acceptance-test-config.yml`
+    (airbytehq/airbyte#91061), and confirm `test_basic_read` passes against the release with this fix.'
+  acceptance:
+  - A StateDelegatingStream whose full_refresh_stream fails after checkpointing resumes the full refresh on the next attempt,
+    tested for per-partition, global-with-parent_state and non-partitioned cursors
+  - States written before the change (no marker) still select incremental_stream
+  - Relevant existing declarative tests pass
+  max_budget_usd: 4

@@ -1,0 +1,508 @@
+diff --git a/airbyte_cdk/sources/concurrent_source/concurrent_read_processor.py b/airbyte_cdk/sources/concurrent_source/concurrent_read_processor.py
+index e045b4ef..b71acae1 100644
+--- a/airbyte_cdk/sources/concurrent_source/concurrent_read_processor.py
++++ b/airbyte_cdk/sources/concurrent_source/concurrent_read_processor.py
+@@ -469,6 +469,12 @@ class ConcurrentReadProcessor:
+         )
+         self._logger.info(f"Marking stream {stream_name} as STOPPED")
+         stream = self._stream_name_to_instance[stream_name]
++        if (
++            isinstance(stream, DefaultStream)
++            and stream.successful_read_callback
++            and not self._exceptions_per_stream_name.get(stream_name)
++        ):
++            stream.successful_read_callback()
+         stream.cursor.ensure_at_least_one_state_emitted()
+         yield from self._message_repository.consume_queue()
+         self._logger.info(f"Finished syncing {stream.name}")
+diff --git a/airbyte_cdk/sources/connector_state_manager.py b/airbyte_cdk/sources/connector_state_manager.py
+index 914374a5..c83bfc4e 100644
+--- a/airbyte_cdk/sources/connector_state_manager.py
++++ b/airbyte_cdk/sources/connector_state_manager.py
+@@ -17,6 +17,9 @@ from airbyte_cdk.models import (
+ from airbyte_cdk.models import Type as MessageType
+ from airbyte_cdk.models.airbyte_protocol import AirbyteGlobalState, AirbyteStateBlob
+ 
++FULL_REFRESH_IN_PROGRESS_KEY = "__ab_full_refresh_in_progress"
++"""Marks a state saved before the `full_refresh_stream` of a `StateDelegatingStream` completed."""
++
+ 
+ @dataclass(frozen=True)
+ class HashableStreamDescriptor:
+@@ -49,6 +52,7 @@ class ConnectorStateManager:
+                 "state messages with shared_state will not be processed correctly. "
+             )
+         self.per_stream_states = per_stream_states
++        self._full_refreshes_in_progress: set[HashableStreamDescriptor] = set()
+ 
+     def get_stream_state(
+         self, stream_name: str, namespace: Optional[str]
+@@ -78,6 +82,26 @@ class ConnectorStateManager:
+         stream_descriptor = HashableStreamDescriptor(name=stream_name, namespace=namespace)
+         self.per_stream_states[stream_descriptor] = AirbyteStateBlob(value)
+ 
++    def start_full_refresh(self, stream_name: str, namespace: Optional[str]) -> None:
++        """
++        Until `complete_full_refresh` is called, the state messages of the stream carry
++        FULL_REFRESH_IN_PROGRESS_KEY. The key is removed from the stored state so that cursors and
++        state migrations do not see it.
++        """
++        stream_state = self.get_stream_state(stream_name, namespace)
++        if stream_state.pop(FULL_REFRESH_IN_PROGRESS_KEY, None):
++            self.update_state_for_stream(stream_name, namespace, stream_state)
++        self._full_refreshes_in_progress.add(HashableStreamDescriptor(stream_name, namespace))
++
++    def complete_full_refresh(self, stream_name: str, namespace: Optional[str]) -> None:
++        self._full_refreshes_in_progress.discard(HashableStreamDescriptor(stream_name, namespace))
++
++    def is_full_refresh_in_progress(self, stream_name: str, namespace: Optional[str]) -> bool:
++        return (
++            HashableStreamDescriptor(stream_name, namespace) in self._full_refreshes_in_progress
++            or FULL_REFRESH_IN_PROGRESS_KEY in self.get_stream_state(stream_name, namespace)
++        )
++
+     def create_state_message(self, stream_name: str, namespace: Optional[str]) -> AirbyteMessage:
+         """
+         Generates an AirbyteMessage using the current per-stream state of a specified stream
+@@ -87,6 +111,10 @@ class ConnectorStateManager:
+         """
+         hashable_descriptor = HashableStreamDescriptor(name=stream_name, namespace=namespace)
+         stream_state = self.per_stream_states.get(hashable_descriptor) or AirbyteStateBlob()
++        if hashable_descriptor in self._full_refreshes_in_progress:
++            stream_state = AirbyteStateBlob(
++                {**stream_state.__dict__, FULL_REFRESH_IN_PROGRESS_KEY: True}
++            )
+ 
+         return AirbyteMessage(
+             type=MessageType.STATE,
+diff --git a/airbyte_cdk/sources/declarative/parsers/model_to_component_factory.py b/airbyte_cdk/sources/declarative/parsers/model_to_component_factory.py
+index 92b090b2..526fd826 100644
+--- a/airbyte_cdk/sources/declarative/parsers/model_to_component_factory.py
++++ b/airbyte_cdk/sources/declarative/parsers/model_to_component_factory.py
+@@ -2643,7 +2643,9 @@ class ModelToComponentFactory:
+                 raise ValueError(
+                     f"Incremental sync of type {type(model.incremental_sync)} is not supported"
+                 )
+-        return FinalStateCursor(stream_name, None, self._message_repository)
++        return FinalStateCursor(
++            stream_name, None, self._message_repository, self._connector_state_manager
++        )
+ 
+     def create_sync_token_cursor(
+         self,
+@@ -4877,10 +4879,10 @@ class ModelToComponentFactory:
+ 
+         stream_state = self._connector_state_manager.get_stream_state(model.name, None)
+ 
+-        if not stream_state:
+-            return self._create_component_from_model(  # type: ignore[no-any-return]
+-                model.full_refresh_stream, config=config, **kwargs
+-            )
++        if not stream_state or self._connector_state_manager.is_full_refresh_in_progress(
++            model.name, None
++        ):
++            return self._create_full_refresh_stream(model, config, **kwargs)
+ 
+         incremental_stream: DefaultStream = self._create_component_from_model(
+             model.incremental_stream, config=config, **kwargs
+@@ -4911,12 +4913,22 @@ class ModelToComponentFactory:
+                 self._connector_state_manager.update_state_for_stream(model.name, None, {})
+                 state_message = self._connector_state_manager.create_state_message(model.name, None)
+                 self._message_repository.emit_message(state_message)
+-                return self._create_component_from_model(  # type: ignore[no-any-return]
+-                    model.full_refresh_stream, config=config, **kwargs
+-                )
++                return self._create_full_refresh_stream(model, config, **kwargs)
+ 
+         return incremental_stream
+ 
++    def _create_full_refresh_stream(
++        self, model: StateDelegatingStreamModel, config: Config, **kwargs: Any
++    ) -> DefaultStream:
++        self._connector_state_manager.start_full_refresh(model.name, None)
++        stream: DefaultStream = self._create_component_from_model(
++            model.full_refresh_stream, config=config, **kwargs
++        )
++        stream.successful_read_callback = partial(
++            self._connector_state_manager.complete_full_refresh, model.name, None
++        )
++        return stream
++
+     @staticmethod
+     def _is_cursor_older_than_retention_period(
+         stream_state: Mapping[str, Any],
+diff --git a/airbyte_cdk/sources/streams/concurrent/cursor.py b/airbyte_cdk/sources/streams/concurrent/cursor.py
+index 3cf3a723..4d711ce0 100644
+--- a/airbyte_cdk/sources/streams/concurrent/cursor.py
++++ b/airbyte_cdk/sources/streams/concurrent/cursor.py
+@@ -122,6 +122,7 @@ class FinalStateCursor(Cursor):
+         stream_name: str,
+         stream_namespace: Optional[str],
+         message_repository: MessageRepository,
++        connector_state_manager: Optional[ConnectorStateManager] = None,
+     ) -> None:
+         self._stream_name = stream_name
+         self._stream_namespace = stream_namespace
+@@ -129,7 +130,7 @@ class FinalStateCursor(Cursor):
+         # Normally the connector state manager operates at the source-level. However, we only need it to write the sentinel
+         # state message rather than manage overall source state. This is also only temporary as we move to the resumable
+         # full refresh world where every stream uses a FileBasedConcurrentCursor with incremental state.
+-        self._connector_state_manager = ConnectorStateManager()
++        self._connector_state_manager = connector_state_manager or ConnectorStateManager()
+         self._has_closed_at_least_one_slice = False
+ 
+     @property
+diff --git a/airbyte_cdk/sources/streams/concurrent/default_stream.py b/airbyte_cdk/sources/streams/concurrent/default_stream.py
+index e29823c2..785fbb76 100644
+--- a/airbyte_cdk/sources/streams/concurrent/default_stream.py
++++ b/airbyte_cdk/sources/streams/concurrent/default_stream.py
+@@ -23,6 +23,9 @@ from airbyte_cdk.utils.traced_exception import AirbyteTracedException
+ 
+ 
+ class DefaultStream(AbstractStream):
++    successful_read_callback: Optional[Callable[[], None]] = None
++    """Called when the stream was read without errors, before its final state is emitted."""
++
+     def __init__(
+         self,
+         partition_generator: PartitionGenerator,
+diff --git a/airbyte_cdk/test/standard_tests/_cursor_state_checks.py b/airbyte_cdk/test/standard_tests/_cursor_state_checks.py
+index 8ffa7ed2..df34e094 100644
+--- a/airbyte_cdk/test/standard_tests/_cursor_state_checks.py
++++ b/airbyte_cdk/test/standard_tests/_cursor_state_checks.py
+@@ -211,7 +211,8 @@ def _client_side_incremental_streams(source: ConcurrentDeclarativeSource) -> set
+     """Names of the static streams whose resumed sync drops records by cursor value."""
+     names: set[str] = set()
+     for stream_config in _static_stream_configs(source):
+-        # A resumed `StateDelegatingStream` reads with its `incremental_stream`.
++        # After its full refresh, a resumed `StateDelegatingStream` reads with its
++        # `incremental_stream`.
+         definition = stream_config.get("incremental_stream") or stream_config
+         incremental_sync = (
+             definition.get("incremental_sync") if isinstance(definition, Mapping) else None
+diff --git a/unit_tests/sources/declarative/test_state_delegating_stream.py b/unit_tests/sources/declarative/test_state_delegating_stream.py
+index 90bd0d76..7084beb5 100644
+--- a/unit_tests/sources/declarative/test_state_delegating_stream.py
++++ b/unit_tests/sources/declarative/test_state_delegating_stream.py
+@@ -25,6 +25,7 @@ from airbyte_cdk.sources.declarative.concurrent_declarative_source import (
+     ConcurrentDeclarativeSource,
+ )
+ from airbyte_cdk.test.mock_http import HttpMocker, HttpRequest, HttpResponse
++from airbyte_cdk.utils.traced_exception import AirbyteTracedException
+ 
+ _CONFIG = {"start_date": "2024-07-01T00:00:00.000Z"}
+ _MANIFEST = {
+@@ -1060,3 +1061,234 @@ def test_retention_with_plain_string_unchanged():
+             {"id": 2, "name": "item_2", "updated_at": "2024-07-14"},
+         ]
+         assert expected == records
++
++
++_IN_PROGRESS_KEY = "__ab_full_refresh_in_progress"
++_FAILURE = HttpResponse(body="{}", status_code=400)
++
++
++def _items_request(path: str, start: str = None, end: str = None) -> HttpRequest:
++    query_params = {"start": start, "end": end} if start else None
++    return HttpRequest(url=f"https://api.test.com/{path}", query_params=query_params)
++
++
++def _response(*records: dict) -> HttpResponse:
++    return HttpResponse(body=json.dumps(list(records)))
++
++
++def _sliced_stream(name: str, path: str, step: str = "P5D") -> dict:
++    stream = copy.deepcopy(_MANIFEST["definitions"]["TestStream"]["incremental_stream"])
++    stream["name"] = name
++    stream["retriever"]["requester"]["path"] = path
++    stream["incremental_sync"]["step"] = step
++    return stream
++
++
++def _manifest_with_full_refresh_stream(full_refresh_stream: dict) -> dict:
++    manifest = copy.deepcopy(_MANIFEST)
++    manifest["definitions"]["TestStream"]["full_refresh_stream"] = full_refresh_stream
++    return manifest
++
++
++def _read(manifest: dict, state: list = None, expect_failure: bool = False) -> tuple:
++    """Return the record ids and the last state of a sync."""
++    source = ConcurrentDeclarativeSource(
++        source_config=manifest, config=_CONFIG, catalog=None, state=state
++    )
++    catalog = create_configured_catalog(source, _CONFIG)
++    messages = []
++    failed = False
++    try:
++        for message in source.read(
++            logger=MagicMock(), config=_CONFIG, catalog=catalog, state=state
++        ):
++            messages.append(message)
++    except AirbyteTracedException:
++        failed = True
++    assert failed == expect_failure
++    records = sorted(m.record.data["id"] for m in messages if m.type == Type.RECORD)
++    states = [m.state for m in messages if m.type == Type.STATE]
++    return records, states[-1]
++
++
++def _blob(state_message: AirbyteStateMessage) -> dict:
++    return state_message.stream.stream_state.__dict__
++
++
++@freezegun.freeze_time("2024-07-15")
++def test_failed_non_partitioned_full_refresh_resumes_before_switching_to_incremental():
++    manifest = _manifest_with_full_refresh_stream(_sliced_stream("TestStream", "/items"))
++
++    with HttpMocker() as http_mocker:
++        http_mocker.get(
++            _items_request("items", "2024-07-01", "2024-07-05"),
++            _response({"id": 1, "updated_at": "2024-07-03"}),
++        )
++        http_mocker.get(_items_request("items", "2024-07-06", "2024-07-10"), _FAILURE)
++        http_mocker.get(_items_request("items", "2024-07-11", "2024-07-15"), _response())
++        _, state = _read(manifest, expect_failure=True)
++
++    assert _blob(state) == {"updated_at": "2024-07-03", _IN_PROGRESS_KEY: True}
++
++    with HttpMocker() as http_mocker:
++        http_mocker.get(_items_request("items", "2024-07-03", "2024-07-07"), _response())
++        http_mocker.get(
++            _items_request("items", "2024-07-08", "2024-07-12"),
++            _response({"id": 2, "updated_at": "2024-07-09"}),
++        )
++        http_mocker.get(_items_request("items", "2024-07-13", "2024-07-15"), _response())
++        records, state = _read(manifest, [state])
++
++    assert records == [2]
++    assert _IN_PROGRESS_KEY not in _blob(state)
++
++    with HttpMocker() as http_mocker:
++        http_mocker.get(
++            _items_request("items_with_filtration", "2024-07-09", "2024-07-15"),
++            _response({"id": 3, "updated_at": "2024-07-14"}),
++        )
++        records, _ = _read(manifest, [state])
++
++    assert records == [3]
++
++
++@freezegun.freeze_time("2024-07-15")
++def test_failed_per_partition_full_refresh_resumes_before_switching_to_incremental():
++    full_refresh_stream = _sliced_stream(
++        "TestStream", "/items/{{ stream_partition.key }}", step="P1M"
++    )
++    full_refresh_stream["retriever"]["partition_router"] = {
++        "type": "ListPartitionRouter",
++        "cursor_field": "key",
++        "values": ["a", "b"],
++    }
++    manifest = _manifest_with_full_refresh_stream(full_refresh_stream)
++
++    with HttpMocker() as http_mocker:
++        http_mocker.get(
++            _items_request("items/a", "2024-07-01", "2024-07-15"),
++            _response({"id": 1, "updated_at": "2024-07-13"}),
++        )
++        http_mocker.get(_items_request("items/b", "2024-07-01", "2024-07-15"), _FAILURE)
++        _, state = _read(manifest, expect_failure=True)
++
++    assert _blob(state)[_IN_PROGRESS_KEY] is True
++    assert _blob(state)["use_global_cursor"] is False
++
++    with HttpMocker() as http_mocker:
++        http_mocker.get(_items_request("items/a", "2024-07-13", "2024-07-15"), _response())
++        http_mocker.get(
++            _items_request("items/b", "2024-07-01", "2024-07-15"),
++            _response({"id": 2, "updated_at": "2024-07-02"}),
++        )
++        records, state = _read(manifest, [state])
++
++    assert records == [2]
++    assert _IN_PROGRESS_KEY not in _blob(state)
++
++
++@freezegun.freeze_time("2024-07-15")
++def test_failed_global_cursor_full_refresh_with_parent_state_resumes_the_full_refresh():
++    full_refresh_stream = _sliced_stream(
++        "TestStream", "/items/{{ stream_partition.parent_id }}", step="P1M"
++    )
++    full_refresh_stream["incremental_sync"]["global_substream_cursor"] = True
++    full_refresh_stream["retriever"]["partition_router"] = {
++        "type": "SubstreamPartitionRouter",
++        "parent_stream_configs": [
++            {
++                "type": "ParentStreamConfig",
++                "stream": _sliced_stream("parents", "/parents"),
++                "parent_key": "id",
++                "partition_field": "parent_id",
++                "incremental_dependency": True,
++            }
++        ],
++    }
++    manifest = _manifest_with_full_refresh_stream(full_refresh_stream)
++
++    def child_request(parent_id: str) -> HttpRequest:
++        return _items_request(f"items/{parent_id}", "2024-07-01", "2024-07-15")
++
++    with HttpMocker() as http_mocker:
++        for start, end, parent_id, updated_at in [
++            ("2024-07-01", "2024-07-05", "p1", "2024-07-02"),
++            ("2024-07-06", "2024-07-10", "p2", "2024-07-07"),
++            ("2024-07-11", "2024-07-15", "p3", "2024-07-12"),
++        ]:
++            http_mocker.get(
++                _items_request("parents", start, end),
++                _response({"id": parent_id, "updated_at": updated_at}),
++            )
++        http_mocker.get(child_request("p1"), _response({"id": 1, "updated_at": "2024-07-13"}))
++        http_mocker.get(child_request("p2"), _FAILURE)
++        http_mocker.get(child_request("p3"), _response())
++        _, state = _read(manifest, expect_failure=True)
++
++    assert _blob(state)[_IN_PROGRESS_KEY] is True
++    assert _blob(state)["use_global_cursor"] is True
++    assert _blob(state)["parent_state"] == {"parents": {"updated_at": "2024-07-02"}}
++
++    with HttpMocker() as http_mocker:
++        for start, end, parent_id, updated_at in [
++            ("2024-07-02", "2024-07-06", "p1", "2024-07-02"),
++            ("2024-07-07", "2024-07-11", "p2", "2024-07-07"),
++            ("2024-07-12", "2024-07-15", "p3", "2024-07-12"),
++        ]:
++            http_mocker.get(
++                _items_request("parents", start, end),
++                _response({"id": parent_id, "updated_at": updated_at}),
++            )
++        http_mocker.get(child_request("p1"), _response())
++        http_mocker.get(child_request("p2"), _response({"id": 2, "updated_at": "2024-07-08"}))
++        http_mocker.get(child_request("p3"), _response())
++        records, state = _read(manifest, [state])
++
++    assert records == [2]
++    assert _IN_PROGRESS_KEY not in _blob(state)
++
++
++@freezegun.freeze_time("2024-07-15")
++def test_failed_full_refresh_without_cursor_is_run_again():
++    full_refresh_stream = copy.deepcopy(
++        _MANIFEST["definitions"]["TestStream"]["full_refresh_stream"]
++    )
++    del full_refresh_stream["incremental_sync"]
++    manifest = _manifest_with_full_refresh_stream(full_refresh_stream)
++
++    with HttpMocker() as http_mocker:
++        http_mocker.get(_items_request("items"), _FAILURE)
++        _, state = _read(manifest, expect_failure=True)
++
++    assert _blob(state) == {"__ab_no_cursor_state_message": True, _IN_PROGRESS_KEY: True}
++
++    with HttpMocker() as http_mocker:
++        http_mocker.get(_items_request("items"), _response({"id": 1}))
++        records, state = _read(manifest, [state])
++
++    assert records == [1]
++    assert _blob(state) == {"__ab_no_cursor_state_message": True}
++
++
++@freezegun.freeze_time("2024-07-15")
++def test_in_progress_full_refresh_is_resumed_past_the_retention_period():
++    manifest = _manifest_with_full_refresh_stream(_sliced_stream("TestStream", "/items"))
++    manifest["definitions"]["TestStream"]["api_retention_period"] = "P1D"
++    state = [
++        AirbyteStateMessage(
++            type=AirbyteStateType.STREAM,
++            stream=AirbyteStreamState(
++                stream_descriptor=StreamDescriptor(name="TestStream", namespace=None),
++                stream_state=AirbyteStateBlob({"updated_at": "2024-07-10", _IN_PROGRESS_KEY: True}),
++            ),
++        )
++    ]
++
++    with HttpMocker() as http_mocker:
++        http_mocker.get(
++            _items_request("items", "2024-07-10", "2024-07-15"),
++            _response({"id": 1, "updated_at": "2024-07-11"}),
++        )
++        records, _ = _read(manifest, state)
++
++    assert records == [1]
+diff --git a/unit_tests/test/test_cursor_state_checks.py b/unit_tests/test/test_cursor_state_checks.py
+index 60b02291..36d127df 100644
+--- a/unit_tests/test/test_cursor_state_checks.py
++++ b/unit_tests/test/test_cursor_state_checks.py
+@@ -666,18 +666,39 @@ def test_checkpoint_check_compares_whole_records_without_a_primary_key() -> None
+     assert overlapping.problems() == {}
+ 
+ 
++def _unmarked(messages: list[AirbyteMessage]) -> list[AirbyteMessage]:
++    """The messages with states that do not say a `full_refresh_stream` is still in progress."""
++    messages = copy.deepcopy(messages)
++    for message in messages:
++        if message.type == Type.STATE:
++            blob = message.state.stream.stream_state.__dict__
++            blob.pop("__ab_full_refresh_in_progress", None)
++    return messages
++
++
++def test_checkpoint_bound_of_an_in_progress_full_refresh_comes_from_the_full_refresh_stream() -> (
++    None
++):
++    stream = _delegating(_stream("events", "/events", _cursor(step="P1D")), None)
++    stream["incremental_stream"] = _stream("events", "/events", _cursor(step="P1D", lookback="P7D"))
++    assert list(_Read(_manifest(stream), _Api(late_days=5)).problems()) == [CHECKPOINTS]
++
++
+ def test_checkpoint_bound_of_a_state_delegating_stream_comes_from_its_incremental_stream() -> None:
+-    # A resumed sync has state, so it builds the incremental stream, whose lookback window
+-    # reads the late records again. The full-refresh stream that ran the read has none.
++    # A resume from a state without the in-progress marker builds the incremental stream, whose
++    # lookback window reads the late records again. The full-refresh stream that ran the read has
++    # none.
+     stream = {
+         "type": "StateDelegatingStream",
+         "name": "events",
+         "full_refresh_stream": _stream("events", "/events", _cursor(step="P1D")),
+         "incremental_stream": _stream("events", "/events", _cursor(step="P1D", lookback="P7D")),
+     }
+-    assert _Read(_manifest(stream), _Api(late_days=5)).problems() == {}
++    result = _Read(_manifest(stream), _Api(late_days=5))
++    assert result.problems(_unmarked(result.messages)) == {}
+     stream["incremental_stream"] = _stream("events", "/events", _cursor(step="P1D"))
+-    assert list(_Read(_manifest(stream), _Api(late_days=5)).problems()) == [CHECKPOINTS]
++    result = _Read(_manifest(stream), _Api(late_days=5))
++    assert list(result.problems(_unmarked(result.messages))) == [CHECKPOINTS]
+ 
+ 
+ def _delegating(definition: dict[str, Any], retention: str | None) -> dict[str, Any]:
+@@ -717,7 +738,7 @@ def test_checkpoint_bound_of_a_state_delegating_stream_follows_its_retention_per
+     expected: list[CursorStateCheck],
+ ) -> None:
+     result = _Read(_manifest(_delegating(definition, retention)), _Api(late_days=5), names=names)
+-    assert list(result.problems()) == expected
++    assert list(result.problems(_unmarked(result.messages))) == expected
+ 
+ 
+ def test_states_within_the_retention_period_resume_incrementally() -> None:
+@@ -726,10 +747,12 @@ def test_states_within_the_retention_period_resume_incrementally() -> None:
+ 
+ 
+ def test_per_partition_state_delegating_bound_comes_from_its_incremental_stream() -> None:
+-    # A resumed sync builds `incremental_stream`, whose lookback window reads the late records again.
++    # A resume from an unmarked state builds `incremental_stream`, whose lookback window reads the
++    # late records again.
+     stream = _delegating(_children(_cursor(step="P3D")), None)
+     stream["incremental_stream"] = _children(_cursor(step="P3D", lookback="P7D"))
+-    assert _Read(_manifest(stream), _Api(late_days=5), names=["children"]).problems() == {}
++    result = _Read(_manifest(stream), _Api(late_days=5), names=["children"])
++    assert result.problems(_unmarked(result.messages)) == {}
+ 
+ 
+ def test_rebuilding_a_state_delegating_stream_emits_nothing_on_the_read_queue() -> None:
+@@ -739,7 +762,7 @@ def test_rebuilding_a_state_delegating_stream_emits_nothing_on_the_read_queue()
+     result = _Read(_manifest(stream), _Api(late_days=5))
+     queue = result.recorder.source._constructor._message_repository._queue  # type: ignore[attr-defined]  # noqa: SLF001
+     queued = queue.qsize()
+-    assert result.problems() == {}
++    assert result.problems(_unmarked(result.messages)) == {}
+     assert queue.qsize() == queued
