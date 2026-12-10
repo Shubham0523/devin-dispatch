@@ -9,7 +9,7 @@ from pathlib import Path
 import typer
 import yaml
 
-from .backends import ClaudeCodeBackend, DevinBackend
+from .backends import ClaudeCodeBackend, DevinBackend, GeminiBackend
 from .client import DEFAULT_BASE_URL, DevinClient
 from .report import load_results, summarise, to_markdown
 from .runner import run_all
@@ -21,17 +21,17 @@ app = typer.Typer(no_args_is_help=True, add_completion=False)
 @app.command()
 def run(
     tasks_file: Path = typer.Argument(..., help="YAML file with a `tasks:` list"),
-    agent: str = typer.Option("devin", help="devin | claude-code"),
+    agent: str = typer.Option("devin", help="devin | claude-code | gemini"),
     log: Path = typer.Option(Path("results/results.jsonl"), help="JSONL results log (re-runs skip finished tasks)"),
     only: list[str] = typer.Option([], help="Run only these task ids"),
-    concurrency: int = typer.Option(None, help="Default: 3 for devin, 1 for claude-code"),
+    concurrency: int = typer.Option(None, help="Default: 3 for devin, 1 for local agents"),
     poll_seconds: float = typer.Option(30.0, help="devin only"),
-    timeout_minutes: float = typer.Option(None, help="Default: 180 for devin, 45 for claude-code"),
+    timeout_minutes: float = typer.Option(None, help="Default: 180 for devin, 45 for local agents"),
     base_url: str = typer.Option(os.environ.get("DEVIN_BASE_URL", DEFAULT_BASE_URL), help="devin only"),
-    workdir: Path = typer.Option(None, help="claude-code only: where repos and worktrees live"),
+    workdir: Path = typer.Option(None, help="local agents: where repos and worktrees live"),
     budget_usd: float = typer.Option(2.0, help="claude-code only: spend cap per task"),
     model: str = typer.Option(None, help="claude-code only"),
-    sandbox: bool = typer.Option(False, help="claude-code only: run Bash in Claude Code's OS sandbox, no network"),
+    sandbox: bool = typer.Option(False, help="claude-code: Bash in an OS sandbox, no network. gemini: Gemini's own --sandbox (network not cut)"),
     allow_domain: list[str] = typer.Option([], help="claude-code only, with --sandbox: a domain the agent may reach"),
     dry_run: bool = typer.Option(False, help="Print the prompts and exit without running anything"),
 ) -> None:
@@ -54,11 +54,14 @@ def run(
         concurrency = concurrency or 3
     else:
         if not workdir:
-            raise typer.BadParameter("--workdir is required for claude-code")
+            raise typer.BadParameter(f"--workdir is required for {agent}")
         setup = (yaml.safe_load(tasks_file.read_text()) or {}).get("setup", [])
-        backend = ClaudeCodeBackend(workdir, log.parent / "diffs", budget_usd=budget_usd,
-                                    timeout_seconds=(timeout_minutes or 45) * 60, setup=setup, model=model,
-                                    sandbox_domains=list(allow_domain) if sandbox else None)
+        common = dict(budget_usd=budget_usd, timeout_seconds=(timeout_minutes or 45) * 60, setup=setup, model=model)
+        if agent == "gemini":
+            backend = GeminiBackend(workdir, log.parent / "diffs", sandbox=sandbox, **common)
+        else:
+            backend = ClaudeCodeBackend(workdir, log.parent / "diffs", **common,
+                                        sandbox_domains=list(allow_domain) if sandbox else None)
         concurrency = concurrency or 1
 
     def show(r: dict) -> None:

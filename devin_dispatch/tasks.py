@@ -7,12 +7,13 @@ from typing import Any
 
 import yaml
 
-AGENT_NAMES = {"devin": "Devin", "claude-code": "Claude Code"}
+AGENT_NAMES = {"devin": "Devin", "claude-code": "Claude Code", "gemini": "Gemini CLI"}
 
 # How the agent hands work back: Devin opens a PR itself; local agents only commit, and a human pushes after review.
 DELIVERY_RULES = {
     "devin": "- Open one pull request against the default branch with a clear description.",
     "claude-code": "- Commit your work on the current branch with clear messages. Do not push and do not open a pull request.",
+    "gemini": "- Commit your work on the current branch with clear messages. Do not push and do not open a pull request.",
 }
 
 TASK_TYPES = {"migration", "tests", "security", "bugfix", "feature", "refactor", "docs", "lint"}
@@ -75,6 +76,9 @@ class Task:
             "- If you are blocked or the task is ambiguous, stop and explain instead of guessing.",
         ]
         lines += [f"- {rule.replace('{agent_name}', agent_name)}" for rule in self.extra_rules]
+        if agent == "gemini":
+            from .backends import GEMINI_REPORT_RULE  # no structured-output flag; ask for the report in text
+            lines.append(GEMINI_REPORT_RULE)
         return "\n".join(lines)
 
 

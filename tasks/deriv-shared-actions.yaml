@@ -1,0 +1,54 @@
+setup:
+- 'true'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no network. Run bash tests/forge-pr-text.sh and bash tests/forge-contract.sh; both must still pass.
+- Add a regression check to the existing tests that fails without your fix. Keep the change minimal and match the surrounding
+  style.
+- Keep the forge job's and pr-text job's SLACK_REVISE_JQ byte-for-byte identical.
+- Only use jq features that jq 1.7 (the version on GitHub ubuntu runners) supports; verify with the local jq.
+- Before finishing, review your own diff adversarially (what would a maintainer object to?). Fix it or list it under blockers.
+- 'Commit message: Conventional Commit (fix:).'
+tasks:
+- id: deriv-shared-actions-223
+  repo: deriv-com/shared-actions
+  type: bugfix
+  title: Forge revise drops a non-Latin Slack request that also contains an English go-ahead
+  issue_url: https://github.com/deriv-com/shared-actions/issues/223
+  description: 'Issue text:
+
+
+    Forge revise: a Slack request in a non-Latin script plus an English go-ahead is dropped as a bare go-ahead
+
+    `forge.yml`''s `SLACK_REVISE_JQ` drops a Slack change request made only of command words (`bare`). It normalises the text
+    with `ascii_downcase | gsub("[^a-z0-9]+"; " ")`, so every non-ASCII letter becomes a space.
+
+
+    A request in another script that also carries an English go-ahead is then read as bare and dropped:
+
+
+    - `go ahead 请重命名标题` normalises to `go ahead`, which is all command words, so the revise never sees the request.
+
+    - The same holds for Cyrillic, Arabic and other scripts (`ok исправь заголовок`).
+
+
+    Forge''s Slack backend counts words in any script as a request (deriv-com/forge-agent#279), so it posts these requests,
+    and forge.yml then drops them.
+
+
+    Expected: `bare` treats any letter or digit outside the command-word list as a request, for example by splitting on non-letter
+    characters with a Unicode-aware pattern (`gsub("[^\\p{L}\\p{N}]+"; " ")`, if the runner''s jq supports it) or by checking
+    for any non-ASCII letter before the ASCII normalisation. The pr-text job''s byte-for-byte copy (checked by `tests/forge-pr-text.sh`)
+    needs the same change.
+
+
+    Found by the pr-reviewer on deriv-com/forge-agent#279.
+
+
+    '
+  acceptance:
+  - '`go ahead 请重命名标题` and `ok исправь заголовок` are treated as requests, not bare go-aheads; pure command words (e.g. `go
+    ahead`) are still bare'
+  - Same change in both copies of SLACK_REVISE_JQ; tests/forge-pr-text.sh and tests/forge-contract.sh pass
+  - Regression check in tests/ that fails on the old jq
+  max_budget_usd: 3

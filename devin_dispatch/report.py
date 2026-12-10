@@ -8,8 +8,8 @@ from typing import Any
 
 # What counts as a usable result for each agent: Devin opens PRs itself; local agents leave a reviewed-ready branch.
 # In scored replay logs, `resolved` (the project's own tests pass) replaces the agent's self-assessment.
-SUCCESS = {"devin": {"pr_opened", "resolved"}, "claude-code": {"changes_ready", "resolved"}}
-UNITS = {"devin": "ACU", "claude-code": "USD"}
+SUCCESS = {"devin": {"pr_opened", "resolved"}, "claude-code": {"changes_ready", "resolved"}, "gemini": {"changes_ready", "resolved"}}
+UNITS = {"devin": "ACU", "claude-code": "USD", "gemini": "USD"}
 
 
 def load_results(log_path: str | Path) -> list[dict[str, Any]]:

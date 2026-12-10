@@ -10,6 +10,7 @@ Two backends, one backlog and one report:
 |---|---|---|
 | `devin` | Devin cloud sessions through the v3 API | ACU |
 | `claude-code` | Claude Code headless (`claude -p`) in an isolated local git worktree | USD |
+| `gemini` | Gemini CLI headless (`gemini -p`), same worktree flow | tokens (no per-run USD) |
 
 ## Docs
 
@@ -34,7 +35,8 @@ tasks/*.yaml ─> check (issue still free?) ─> prompt builder ─> backend ─
 - **Structured self-report.** Every session ends with the same JSON: summary, confidence, tests passed, blockers.
 - **Outcome labels.** `changes_ready`, `changes_untested`, `needs_human`, `no_changes`, `budget_exceeded`, `timeout`, `setup_failed` (Claude Code); `pr_opened`, `needs_human`, `finished_no_pr`, `billing_limit`, `stalled` (Devin); `error` and `dispatch_failed` (both).
 - **Safe to re-run.** Results go to an append-only JSONL log, and finished tasks are skipped. Reports never add ACUs and dollars together.
-- **Tests.** 52 tests, with no network: a fake Devin API, a fake `claude` binary, and local git repos.
+- **Gemini guardrails.** Gemini CLI approves tools all-or-nothing, so the `gemini` backend adds its own: a `gh` that always fails, `GH_TOKEN` removed, and a dead push URL on the clone. It has no dollar cap, so the timeout is the cap. Its `--sandbox` limits file writes, not network.
+- **Tests.** 61 tests, with no network: a fake Devin API, a fake `claude` binary, a fake `gemini` binary, and local git repos.
 
 ## Usage
 
@@ -53,6 +55,10 @@ uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code --dry-
 # Claude Code, local (needs `claude` logged in); --sandbox cuts the agent's network off
 uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code --sandbox \
   --workdir ../pilot-work --log pilot/dask-claude-code/results.jsonl --budget-usd 2
+
+# Gemini CLI, local (needs `gemini` signed in once interactively)
+uv run devin-dispatch run tasks/dask-distributed.yaml --agent gemini \
+  --workdir ../pilot-work --log pilot/dask-gemini/results.jsonl
 
 # Devin, cloud (needs a Devin service user key)
 export DEVIN_API_KEY=cog_...  DEVIN_ORG_ID=org-...

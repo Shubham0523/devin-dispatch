@@ -2,6 +2,7 @@
 
 - DevinBackend: Devin cloud sessions via the v3 API.
 - ClaudeCodeBackend: Claude Code in headless mode (`claude -p`) in a local git worktree.
+- GeminiBackend: Gemini CLI in headless mode (`gemini -p`), same worktree flow.
 
 The agent never pushes or talks to GitHub. Its work stays on a local branch until a human reviews it.
 """
@@ -188,6 +189,8 @@ class ClaudeCodeBackend:
             else:
                 default = _git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=base)
                 _git(["worktree", "add", "--quiet", "-b", f"agent/{task.id}", str(worktree), default], cwd=base)
+            # Belt and braces next to the tool rules: a `git push` from the worktree goes nowhere.
+            _git(["config", "remote.origin.pushurl", "no-push://devin-dispatch"], cwd=base)
         venv = repo_dir / "venvs" / task.id  # outside the worktree so it never lands in the diff
         return worktree, venv, _git(["rev-parse", "HEAD"], cwd=worktree)
 
@@ -296,13 +299,13 @@ class ClaudeCodeBackend:
                 return {**result, "outcome": "setup_failed", "error": f"{cmd}: {r.stderr[-1500:]}", "finished_at": _now()}
         setup_dirt = self._ignore_setup_artifacts(worktree)
 
-        out, timed_out, err, usage = self._run_claude(task.to_prompt(agent="claude-code"), worktree, env,
+        out, timed_out, err, usage = self._run_claude(task.to_prompt(agent=self.name), worktree, env,
                                                task.max_budget_usd or self.budget_usd)
 
         if _git(["status", "--porcelain"], cwd=worktree):
             _git(["add", "-A"], cwd=worktree)
             if _git(["diff", "--cached", "--name-only"], cwd=worktree):
-                _git(["commit", "--quiet", "-m", f"agent({task.id}): uncommitted changes left by claude-code"],
+                _git(["commit", "--quiet", "-m", f"agent({task.id}): uncommitted changes left by {self.name}"],
                      cwd=worktree)
         diff = _git(["diff", base_sha, "HEAD"], cwd=worktree)
         diff_path = None
@@ -330,3 +333,103 @@ class ClaudeCodeBackend:
             "wall_seconds": round(time.monotonic() - started, 1),
             "finished_at": _now(),
         }
+
+
+# ---------------------------------------------------------------- Gemini CLI
+
+# Gemini CLI has no --json-schema, so the prompt asks for the report as the last line, and we parse it back.
+GEMINI_REPORT_RULE = (
+    "- When you are done, end your final message with one line holding only a JSON object with keys "
+    '"summary" (string), "confidence" ("high"|"medium"|"low"), "tests_passed" (boolean) and "blockers" (list of strings).'
+)
+# First on PATH for the agent: `gh` always fails, so the agent cannot open PRs or comment even with yolo approval.
+_GH_SHIM = "#!/bin/sh\necho 'gh is disabled by devin-dispatch' >&2\nexit 1\n"
+
+
+def _last_report(text: str) -> dict[str, Any] | None:
+    """The last line of `text` that parses as a JSON object with a tests_passed key."""
+    for line in reversed(text.strip().splitlines()):
+        line = line.strip().strip("`")
+        if line.startswith("{"):
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(obj, dict) and "tests_passed" in obj:
+                return obj
+    return None
+
+
+def parse_gemini(stdout: str) -> tuple[dict | None, dict[str, int]]:
+    """`gemini --output-format json` output, normalised to the shape classify_claude reads, plus token totals."""
+    start = stdout.find("{")
+    if start < 0:
+        return None, {}
+    try:
+        data = json.loads(stdout[start:])
+    except json.JSONDecodeError:
+        return None, {}
+    response = data.get("response") or ""
+    usage: dict[str, int] = {}
+    for model in ((data.get("stats") or {}).get("models") or {}).values():
+        for k, v in (model.get("tokens") or {}).items():
+            if isinstance(v, int):
+                usage[k] = usage.get(k, 0) + v
+    out = {
+        "result": response or json.dumps(data.get("error")),
+        "is_error": bool(data.get("error")),
+        "structured_output": _last_report(response),
+        "session_id": data.get("session_id"),
+        "total_cost_usd": None,  # subscription/quota billing: no per-run dollar figure
+    }
+    return out, usage
+
+
+class GeminiBackend(ClaudeCodeBackend):
+    """Gemini CLI in headless mode. Same worktree, setup and diff capture as Claude Code.
+
+    Differences: no per-run dollar cap (the timeout is the cap), tool approval is all-or-nothing (yolo) so the
+    guardrails are a `gh` shim, a dead push URL and the prompt's rules. `sandbox=True` turns on Gemini's own sandbox
+    (`--sandbox`); on macOS its default seatbelt profile limits writes, not network.
+    """
+
+    name = "gemini"
+
+    def __init__(self, workdir, diffs_dir, *, gemini_bin: str = "gemini", sandbox: bool = False, **kw):
+        kw.pop("sandbox_domains", None)
+        super().__init__(workdir, diffs_dir, claude_bin=gemini_bin, **kw)
+        self.sandbox = sandbox
+
+    def _argv(self) -> list[str]:
+        argv = [self.claude_bin, "--output-format", "json", "--approval-mode", "yolo",
+                "-p", "Do the task described above."]
+        if self.model:
+            argv += ["--model", self.model]
+        if self.sandbox:
+            argv.append("--sandbox")
+        return argv
+
+    def _env(self, venv: Path) -> dict[str, str]:
+        env = super()._env(venv)
+        shim = venv.parent / "_shims"
+        shim.mkdir(parents=True, exist_ok=True)
+        gh = shim / "gh"
+        gh.write_text(_GH_SHIM)
+        gh.chmod(0o755)
+        env["PATH"] = f"{shim}{os.pathsep}{env['PATH']}"
+        env.pop("GH_TOKEN", None), env.pop("GITHUB_TOKEN", None)
+        return env
+
+    def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float):
+        proc = subprocess.Popen(self._argv(), cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, start_new_session=True)
+        timed_out = False
+        try:
+            stdout, stderr = proc.communicate(prompt, timeout=self.timeout_seconds)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            stdout, stderr = proc.communicate()
+            timed_out = True
+        out, usage = parse_gemini(stdout or "")
+        err = "timed out" if timed_out else (stderr or ("" if out else stdout) or "")[-2000:]
+        return out, timed_out, err, usage
