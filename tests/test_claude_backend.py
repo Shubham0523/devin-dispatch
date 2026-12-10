@@ -267,3 +267,16 @@ def test_a_new_failure_is_caught_against_the_baseline(env):
 def test_failing_tests_parses_common_runners(out, expected):
     from devin_dispatch.backends import failing_tests
     assert failing_tests(out) == expected
+
+
+def test_proof_finds_the_test_that_fails_on_the_original_code(env):
+    cmd = 'test -f agent_change.txt || { echo "FAILED tests/t.py::new"; exit 1; }'
+    r = env["make"]("success").run(task(verify=[cmd]))
+    assert r["outcome"] == "verified"
+    assert r["verification"]["proof"] == {"proven": True, "tests": ["tests/t.py::new"]}
+    assert (env["tmp"] / "work" / "acme__widgets" / "t1" / "agent_change.txt").exists()  # restored
+
+
+def test_green_suite_without_a_failing_test_is_unproven(env):
+    r = env["make"]("success").run(task(verify=["true"]))
+    assert r["outcome"] == "verified" and r["verification"]["proof"]["proven"] is False

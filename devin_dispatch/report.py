@@ -43,7 +43,10 @@ def _stats(rows: list[dict[str, Any]], agent: str) -> dict[str, Any]:
     cost = sum(_cost(r) for r in rows)
     unknown = sum(1 for r in rows if r.get("cost", 0) is None)
     claims = Counter(c for c in map(claim_of, rows) if c)
+    proofs = [((r.get("verification") or {}).get("proof") or {}) for r in rows]
     return {
+        "proven": sum(1 for p in proofs if p.get("proven")),
+        "proof_checked": sum(1 for p in proofs if p),
         "checked": sum(claims.values()),
         "claims": dict(claims),
         "cost_unknown": unknown,
@@ -95,6 +98,9 @@ def to_markdown(summary: dict[str, Any]) -> str:
             per = st["cost_per_success"] if st["cost_per_success"] is not None else "-"
             lines.append(f"| {t} | {st['tasks']} | {st['success']} | {st['success_rate']:.0%} | {st['merged']} | {st['cost']} | {per} |")
         lines += ["", "Outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(s["outcomes"].items())), ""]
+        if o["proof_checked"]:
+            lines += [f"**Fail-then-pass proof:** {o['proven']} of {o['proof_checked']} verified changes have a new test "
+                      "that fails on the original code and passes with the change.", ""]
         if o["checked"]:
             c = o["claims"]
             lines += [f"**Self-report accuracy:** in {o['checked']} runs checked against real tests, the agent's "

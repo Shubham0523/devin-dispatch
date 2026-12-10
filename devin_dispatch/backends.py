@@ -142,6 +142,46 @@ def _run_cmds(commands: list[str], cwd: Path, env: dict[str, str], timeout: floa
     return ran, out
 
 
+# Paths that hold tests (kept when proving); everything else the agent changed is "source" (put back to base).
+_TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|_test\.[a-z]+$|\.(test|spec)\.[a-z]+$")
+
+
+def _with_files_at_base(cwd: Path, base_sha: str, keep_tests: bool):
+    """Context manager: the agent's changed files put back to base_sha (all, or only source files), then restored."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def cm():
+        rows = [line.split("\t", 1) for line in
+                _git(["diff", "--name-status", "--no-renames", base_sha, "HEAD"], cwd=cwd).splitlines()]
+        rows = [(st, f) for st, f in rows if not (keep_tests and _TEST_PATH.search(f))]
+        try:
+            for st, f in rows:
+                if st.startswith("A"):
+                    (cwd / f).unlink(missing_ok=True)
+                else:
+                    _git(["checkout", base_sha, "--", f], cwd=cwd)
+            yield bool(rows)
+        finally:
+            _git(["checkout", "HEAD", "--", "."], cwd=cwd)
+    return cm()
+
+
+def prove(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, after_out: str,
+          timeout: float = 1800) -> dict[str, Any]:
+    """Fail-then-pass proof: run the verify commands with the agent's tests but the ORIGINAL source code.
+
+    Tests that fail there and pass with the fix are the proof the change does something. No such test means the
+    "fix" is unproven, however green the suite.
+    """
+    with _with_files_at_base(cwd, base_sha, keep_tests=True) as reverted:
+        if not reverted:
+            return {"proven": False, "tests": [], "note": "no source files changed"}
+        _, old_out = _run_cmds(commands, cwd, env, timeout)
+    tests = sorted(failing_tests(old_out) - failing_tests(after_out))
+    return {"proven": bool(tests), "tests": tests[:20]}
+
+
 def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: float = 1800,
                base_sha: str | None = None) -> dict[str, Any]:
     """Run the task's verify commands: the harness's ground truth, not the agent's report.
@@ -152,25 +192,22 @@ def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: flo
     """
     ran, out = _run_cmds(commands, cwd, env, timeout)
     result = {"passed": all(c["rc"] == 0 for c in ran), "commands": ran, "tail": out[-1500:]}
-    if result["passed"] or not base_sha:
+    if not base_sha:
+        return result
+    if result["passed"]:
+        result["proof"] = prove(commands, cwd, env, base_sha, out, timeout)
         return result
     after = failing_tests(out)
     if not after:  # red but no parseable failures (crash, timeout, missing tool): nothing to compare
         return result
-    changed = _git(["diff", "--name-status", "--no-renames", base_sha, "HEAD"], cwd=cwd).splitlines()
-    added = [line.split("\t", 1)[1] for line in changed if line.startswith("A")]
-    try:
-        if changed:
-            _git(["checkout", base_sha, "--", "."], cwd=cwd)
-            for f in added:
-                (cwd / f).unlink(missing_ok=True)
+    with _with_files_at_base(cwd, base_sha, keep_tests=False):
         _, base_out = _run_cmds(commands, cwd, env, timeout)
-    finally:
-        _git(["checkout", "HEAD", "--", "."], cwd=cwd)
     before = failing_tests(base_out)
     new = sorted(after - before)
     result.update(baseline_failures=len(before), new_failures=new, passed=not new and bool(before),
                   mode="no_new_failures")
+    if result["passed"]:
+        result["proof"] = prove(commands, cwd, env, base_sha, out, timeout)
     return result
 
 
