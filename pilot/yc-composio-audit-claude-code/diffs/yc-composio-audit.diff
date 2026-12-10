@@ -1,0 +1,136 @@
+diff --git a/.changeset/python-auth-config-update-fields.md b/.changeset/python-auth-config-update-fields.md
+new file mode 100644
+index 000000000..02798d890
+--- /dev/null
++++ b/.changeset/python-auth-config-update-fields.md
+@@ -0,0 +1,5 @@
++---
++'@composio/python-sdk': patch
++---
++
++`auth_configs.update()` now sends `name`, `proxy_config`, `restrict_to_following_tools`, `scopes`, `shared_credentials` and `user_scopes`. Before, it dropped them from the request and still returned success, for both the sync and async clients.
+diff --git a/python/composio/core/models/_async_resources/auth_configs.py b/python/composio/core/models/_async_resources/auth_configs.py
+index e5f3f6f82..8b5f350a2 100644
+--- a/python/composio/core/models/_async_resources/auth_configs.py
++++ b/python/composio/core/models/_async_resources/auth_configs.py
+@@ -88,6 +88,14 @@ class AsyncAuthConfigs(AsyncResource):
+             ),
+             is_enabled_for_tool_router=options.get("is_enabled_for_tool_router", omit),
+             tool_access_config=options.get("tool_access_config", omit),
++            name=options.get("name", omit),
++            proxy_config=options.get("proxy_config", omit),
++            restrict_to_following_tools=options.get(
++                "restrict_to_following_tools", omit
++            ),
++            scopes=options.get("scopes", omit),
++            shared_credentials=options.get("shared_credentials", omit),
++            user_scopes=options.get("user_scopes", omit),
+         )
+ 
+     async def delete(
+diff --git a/python/composio/core/models/auth_configs.py b/python/composio/core/models/auth_configs.py
+index 6a4b0032e..a3a369942 100644
+--- a/python/composio/core/models/auth_configs.py
++++ b/python/composio/core/models/auth_configs.py
+@@ -129,6 +129,16 @@ class AuthConfigs(Resource):
+             tool_access_config=options.get(
+                 "tool_access_config", self._client.not_given
+             ),  # ty: ignore[invalid-argument-type]
++            name=options.get("name", self._client.not_given),  # ty: ignore[invalid-argument-type]
++            proxy_config=options.get("proxy_config", self._client.not_given),  # ty: ignore[invalid-argument-type]
++            restrict_to_following_tools=options.get(
++                "restrict_to_following_tools", self._client.not_given
++            ),  # ty: ignore[invalid-argument-type]
++            scopes=options.get("scopes", self._client.not_given),  # ty: ignore[invalid-argument-type]
++            shared_credentials=options.get(
++                "shared_credentials", self._client.not_given
++            ),  # ty: ignore[invalid-argument-type]
++            user_scopes=options.get("user_scopes", self._client.not_given),  # ty: ignore[invalid-argument-type]
+         )
+ 
+     def delete(
+diff --git a/python/tests/test_auth_configs.py b/python/tests/test_auth_configs.py
+index e2e1a5e02..aa8f669db 100644
+--- a/python/tests/test_auth_configs.py
++++ b/python/tests/test_auth_configs.py
+@@ -1,5 +1,6 @@
+ """Tests for auth configs management."""
+ 
++import asyncio
+ import json
+ from unittest.mock import Mock
+ 
+@@ -7,6 +8,7 @@ import httpx
+ import pytest
+ from composio_client import ProjectAuth
+ from composio.client import HttpClient
++from composio.client._async import AsyncHttpClient
+ from composio.client.types import (
+     auth_config_create_response,
+     auth_config_delete_response,
+@@ -15,6 +17,7 @@ from composio.client.types import (
+     auth_config_update_response,
+     auth_config_update_status_response,
+ )
++from composio.core.models._async_resources.auth_configs import AsyncAuthConfigs
+ from composio.core.models.auth_configs import AuthConfigs
+ from pydantic import BaseModel
+ 
+@@ -506,3 +509,57 @@ def test_create_on_named_managed_app_through_generated_client():
+     }
+     assert result.id == "ac_test"
+     assert result.managed_app_id == "ma_second00001"
++
++
++@pytest.mark.parametrize("mode", ["sync", "async"])
++@pytest.mark.parametrize(
++    "options",
++    [
++        {
++            "type": "custom",
++            "name": "renamed",
++            "proxy_config": {"proxy_url": "https://proxy.example.com"},
++            "restrict_to_following_tools": ["GMAIL_SEND_EMAIL"],
++            "shared_credentials": {"client_secret": "rotated"},
++        },
++        {"type": "custom", "proxy_config": None},
++        {
++            "type": "default",
++            "name": "renamed",
++            "scopes": "",
++            "user_scopes": ["search:read"],
++            "restrict_to_following_tools": [],
++            "shared_credentials": {"client_secret": "rotated"},
++        },
++    ],
++    ids=["custom", "custom-clear-proxy", "default"],
++)
++def test_update_sends_every_option(mode, options):
++    """Fields accepted by update() reach the API, and omitted ones stay unsent."""
++    requests = []
++
++    def handler(request: httpx.Request) -> httpx.Response:
++        requests.append(request)
++        return httpx.Response(200, json={"success": True, "message": "ok"})
++
++    transport = httpx.MockTransport(handler)
++
++    async def update_async() -> None:
++        async with AsyncHttpClient(
++            provider="test",
++            auth=ProjectAuth("test"),
++            http_client=httpx.AsyncClient(transport=transport),
++        ) as client:
++            await AsyncAuthConfigs(client).update("ac_test", options=options)
++
++    if mode == "async":
++        asyncio.run(update_async())
++    else:
++        with HttpClient(
++            provider="test",
++            auth=ProjectAuth("test"),
++            http_client=httpx.Client(transport=transport),
++        ) as client:
++            AuthConfigs(client).update("ac_test", options=options)  # ty: ignore[invalid-argument-type]
++
++    assert [json.loads(request.content) for request in requests] == [options]

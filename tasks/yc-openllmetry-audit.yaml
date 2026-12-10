@@ -1,0 +1,29 @@
+setup:
+- cd packages/traceloop-sdk && UV_PROJECT_ENVIRONMENT="$VENV" uv sync --quiet --all-groups
+verify:
+- cd packages/traceloop-sdk && "$VENV/bin/python" -m pytest tests -q -p no:cacheprovider
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Work in packages/traceloop-sdk only. Follow AGENTS.md / CLAUDE.md. Use recorded cassettes; never call a live LLM provider.
+tasks:
+- id: yc-openllmetry-audit
+  repo: traceloop/openllmetry
+  type: audit
+  title: 'Bug hunt: traceloop/openllmetry'
+  description: 'Traceloop''s OpenLLMetry SDK (OpenTelemetry for LLM apps, YC W23). Hunt for one real, provable bug in the
+    traceloop-sdk: span attributes, decorators (workflow/task), context propagation, prompt/association properties, exporters
+    config or sampling.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing offline test suite still passes
+  max_budget_usd: 3
