@@ -1,0 +1,28 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync --quiet --python 3.12 --all-groups --all-extras
+verify:
+- '"$VENV/bin/python" -m pytest tests -q -p no:cacheprovider'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow AGENTS.md / CLAUDE.md. Use recorded cassettes; never call a live LLM provider.
+tasks:
+- id: yc-laminar-audit
+  repo: lmnr-ai/lmnr-python
+  type: audit
+  title: 'Bug hunt: lmnr-ai/lmnr-python'
+  description: Laminar's Python SDK (LLM agent tracing and evals, YC S24). Hunt for one real, provable bug in span/context
+    propagation, the batch processor, evaluations, dataset handling, or error reporting.
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing offline test suite still passes
+  max_budget_usd: 3
