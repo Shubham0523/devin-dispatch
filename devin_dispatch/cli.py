@@ -31,7 +31,7 @@ def run(
     workdir: Path = typer.Option(None, help="local agents: where repos and worktrees live"),
     budget_usd: float = typer.Option(2.0, help="claude-code only: spend cap per task"),
     model: str = typer.Option(None, help="claude-code only"),
-    sandbox: bool = typer.Option(False, help="claude-code: Bash in an OS sandbox, no network. gemini: Gemini's own --sandbox (network not cut)"),
+    sandbox: bool = typer.Option(False, help="claude-code: Bash in an OS sandbox, no network. gemini: agy --sandbox (terminal limits, network not cut)"),
     allow_domain: list[str] = typer.Option([], help="claude-code only, with --sandbox: a domain the agent may reach"),
     dry_run: bool = typer.Option(False, help="Print the prompts and exit without running anything"),
 ) -> None:

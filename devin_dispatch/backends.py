@@ -2,7 +2,7 @@
 
 - DevinBackend: Devin cloud sessions via the v3 API.
 - ClaudeCodeBackend: Claude Code in headless mode (`claude -p`) in a local git worktree.
-- GeminiBackend: Gemini CLI in headless mode (`gemini -p`), same worktree flow.
+- GeminiBackend: Gemini via the Antigravity CLI (`agy -p`), same worktree flow.
 
 The agent never pushes or talks to GitHub. Its work stays on a local branch until a human reviews it.
 """
@@ -335,33 +335,14 @@ class ClaudeCodeBackend:
         }
 
 
-# ---------------------------------------------------------------- Gemini CLI
+# ---------------------------------------------------------------- Gemini (Antigravity CLI)
 
-# Gemini CLI has no --json-schema, so the prompt asks for the report as the last line, and we parse it back.
-GEMINI_REPORT_RULE = (
-    "- When you are done, end your final message with one line holding only a JSON object with keys "
-    '"summary" (string), "confidence" ("high"|"medium"|"low"), "tests_passed" (boolean) and "blockers" (list of strings).'
-)
-# First on PATH for the agent: `gh` always fails, so the agent cannot open PRs or comment even with yolo approval.
+# First on PATH for the agent: `gh` always fails, so the agent cannot open PRs or comment.
 _GH_SHIM = "#!/bin/sh\necho 'gh is disabled by devin-dispatch' >&2\nexit 1\n"
 
 
-def _last_report(text: str) -> dict[str, Any] | None:
-    """The last line of `text` that parses as a JSON object with a tests_passed key."""
-    for line in reversed(text.strip().splitlines()):
-        line = line.strip().strip("`")
-        if line.startswith("{"):
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(obj, dict) and "tests_passed" in obj:
-                return obj
-    return None
-
-
-def parse_gemini(stdout: str) -> tuple[dict | None, dict[str, int]]:
-    """`gemini --output-format json` output, normalised to the shape classify_claude reads, plus token totals."""
+def parse_agy(stdout: str) -> tuple[dict | None, dict[str, int]]:
+    """`agy --output-format json` output, normalised to the shape classify_claude reads, plus token totals."""
     start = stdout.find("{")
     if start < 0:
         return None, {}
@@ -369,45 +350,42 @@ def parse_gemini(stdout: str) -> tuple[dict | None, dict[str, int]]:
         data = json.loads(stdout[start:])
     except json.JSONDecodeError:
         return None, {}
-    response = data.get("response") or ""
-    usage: dict[str, int] = {}
-    for model in ((data.get("stats") or {}).get("models") or {}).values():
-        for k, v in (model.get("tokens") or {}).items():
-            if isinstance(v, int):
-                usage[k] = usage.get(k, 0) + v
+    usage = {k: v for k, v in (data.get("usage") or {}).items() if isinstance(v, int)}
     out = {
-        "result": response or json.dumps(data.get("error")),
-        "is_error": bool(data.get("error")),
-        "structured_output": _last_report(response),
-        "session_id": data.get("session_id"),
-        "total_cost_usd": None,  # subscription/quota billing: no per-run dollar figure
+        "result": data.get("response") or json.dumps(data.get("error") or data.get("status")),
+        "is_error": data.get("status") != "SUCCESS",
+        "structured_output": data.get("structured_output"),
+        "session_id": data.get("conversation_id"),
+        "num_turns": data.get("num_turns"),
+        "total_cost_usd": None,  # subscription quota: no per-run dollar figure
     }
     return out, usage
 
 
 class GeminiBackend(ClaudeCodeBackend):
-    """Gemini CLI in headless mode. Same worktree, setup and diff capture as Claude Code.
+    """Gemini via Google's Antigravity CLI (`agy -p`), signed in with a Google account.
 
-    Differences: no per-run dollar cap (the timeout is the cap), tool approval is all-or-nothing (yolo) so the
-    guardrails are a `gh` shim, a dead push URL and the prompt's rules. `sandbox=True` turns on Gemini's own sandbox
-    (`--sandbox`); on macOS its default seatbelt profile limits writes, not network.
+    Same worktree, setup and diff capture as Claude Code. Differences: the prompt goes in `-p=` (agy ignores
+    stdin), there is no per-run dollar cap (the timeout is the cap), and tool approval is all-or-nothing, so the
+    guardrails are a `gh` shim, no GitHub token, a dead push URL and the prompt's rules. agy's own `--sandbox`
+    restricts the terminal but does not cut network (a curl probe got through), so treat it as file-level only.
     """
 
     name = "gemini"
 
-    def __init__(self, workdir, diffs_dir, *, gemini_bin: str = "gemini", sandbox: bool = False, **kw):
+    def __init__(self, workdir, diffs_dir, *, agy_bin: str = "agy", sandbox: bool = False, **kw):
         kw.pop("sandbox_domains", None)
-        super().__init__(workdir, diffs_dir, claude_bin=gemini_bin, **kw)
+        super().__init__(workdir, diffs_dir, claude_bin=agy_bin, **kw)
         self.sandbox = sandbox
 
-    def _argv(self) -> list[str]:
-        argv = [self.claude_bin, "--output-format", "json", "--approval-mode", "yolo",
-                "-p", "Do the task described above."]
+    def _argv(self, prompt: str = "") -> list[str]:
+        argv = [self.claude_bin, "--output-format", "json", "--json-schema", json.dumps(REPORT_SCHEMA),
+                "--dangerously-skip-permissions", "--print-timeout", f"{int(self.timeout_seconds)}s"]
         if self.model:
             argv += ["--model", self.model]
         if self.sandbox:
             argv.append("--sandbox")
-        return argv
+        return argv + [f"-p={prompt}"]
 
     def _env(self, venv: Path) -> dict[str, str]:
         env = super()._env(venv)
@@ -421,15 +399,15 @@ class GeminiBackend(ClaudeCodeBackend):
         return env
 
     def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float):
-        proc = subprocess.Popen(self._argv(), cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, start_new_session=True)
+        proc = subprocess.Popen(self._argv(prompt), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         timed_out = False
         try:
-            stdout, stderr = proc.communicate(prompt, timeout=self.timeout_seconds)
+            stdout, stderr = proc.communicate(timeout=self.timeout_seconds + 60)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             stdout, stderr = proc.communicate()
             timed_out = True
-        out, usage = parse_gemini(stdout or "")
+        out, usage = parse_agy(stdout or "")
         err = "timed out" if timed_out else (stderr or ("" if out else stdout) or "")[-2000:]
         return out, timed_out, err, usage
