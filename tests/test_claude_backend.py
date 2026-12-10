@@ -281,7 +281,8 @@ def test_proof_finds_the_test_that_fails_on_the_original_code(env):
 
 def test_green_suite_without_a_failing_test_is_unproven(env):
     r = env["make"]("success").run(task(verify=["true"]))
-    assert r["outcome"] == "verified" and r["verification"]["proof"]["proven"] is False
+    proof = r["verification"]["proof"]
+    assert r["outcome"] == "verified" and proof["proven"] is False and "check by hand" in proof["note"]
 
 
 def test_a_failure_that_does_not_repeat_is_flaky_not_new(env, tmp_path):

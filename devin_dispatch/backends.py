@@ -175,15 +175,16 @@ def prove(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, af
     "fix" is unproven, however green the suite.
     """
     changed = _git(["diff", "--name-only", base_sha, "HEAD"], cwd=cwd).split()
-    if changed and not any(_TEST_PATH.search(f) for f in changed):
-        return {"proven": False, "tests": [], "note": "tests share files with the source (e.g. Rust inline tests): "
-                "cannot separate them automatically; check by hand"}
     with _with_files_at_base(cwd, base_sha, keep_tests=True) as reverted:
         if not reverted:
             return {"proven": False, "tests": [], "note": "no source files changed"}
         _, old_out = _run_cmds(commands, cwd, env, timeout)
     tests = sorted(failing_tests(old_out) - failing_tests(after_out))
-    return {"proven": bool(tests), "tests": tests[:20]}
+    result = {"proven": bool(tests), "tests": tests[:20]}
+    if not tests and not any(_TEST_PATH.search(f) for f in changed):
+        result["note"] = ("no separate test file changed: tests may share a file with the source "
+                          "(e.g. Rust inline tests), so check by hand")
+    return result
 
 
 def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: float = 1800,

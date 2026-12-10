@@ -40,7 +40,7 @@ tasks/*.yaml ─> check (issue still free?) ─> prompt builder ─> backend ─
 - **Outcome labels.** `changes_ready`, `changes_untested`, `needs_human`, `no_changes`, `budget_exceeded`, `timeout`, `setup_failed` (Claude Code); `pr_opened`, `needs_human`, `finished_no_pr`, `billing_limit`, `stalled` (Devin); `error` and `dispatch_failed` (both).
 - **Safe to re-run.** Results go to an append-only JSONL log, and finished tasks are skipped. Reports never add ACUs and dollars together.
 - **Gemini guardrails.** The `gemini` backend runs Antigravity (`agy`), the Gemini CLI's replacement for personal Google accounts. Its tool approval is all-or-nothing, so the backend adds its own: a `gh` that always fails, `GH_TOKEN` removed, and a dead push URL on the clone. It has no dollar cap, so the timeout is the cap. `agy --sandbox` does not cut network: a `curl` probe got through.
-- **Tests.** 84 tests, with no network: a fake Devin API, a fake `claude` binary, a fake `agy` binary, and local git repos.
+- **Tests.** 86 tests, with no network: a fake Devin API, a fake `claude` binary, a fake `agy` binary, and local git repos.
 
 ## Usage
 
