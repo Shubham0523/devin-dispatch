@@ -1,0 +1,113 @@
+diff --git a/.sampo/changesets/numpy-number-properties.md b/.sampo/changesets/numpy-number-properties.md
+new file mode 100644
+index 00000000..8201b8e3
+--- /dev/null
++++ b/.sampo/changesets/numpy-number-properties.md
+@@ -0,0 +1,5 @@
++---
++pypi/posthog: patch
++---
++
++Stop dropping whole events when a property is a number that `json` cannot write, such as `numpy.int64`, `numpy.float32` or `fractions.Fraction`. These are now sent as plain integers and floats.
+diff --git a/posthog/test/test_utils.py b/posthog/test/test_utils.py
+index d77dbd5c..cf27bb5e 100644
+--- a/posthog/test/test_utils.py
++++ b/posthog/test/test_utils.py
+@@ -1,4 +1,5 @@
+ import json
++import numbers
+ import os
+ import sys
+ import time
+@@ -9,6 +10,7 @@ from unittest import mock
+ from dataclasses import dataclass
+ from datetime import date, datetime, timedelta, timezone, tzinfo
+ from decimal import Decimal
++from fractions import Fraction
+ from typing import Iterator, Optional
+ from uuid import UUID
+ 
+@@ -17,12 +19,39 @@ from pydantic import BaseModel
+ from pydantic.v1 import BaseModel as BaseModelV1
+ 
+ from posthog import utils
++from posthog.client import Client
++from posthog.test.capture_helpers import record_sync_capture_sends
+ from posthog.types import FeatureFlagResult
+ 
+ TEST_API_KEY = "kOOlRy2QlMY9jHZQv0bKz0FZyazBUoY8Arj0lFVNjs4"
+ FAKE_TEST_API_KEY = "random_key"
+ 
+ 
++class _NumpyLikeScalar:
++    """Like ``numpy.int64``: a registered number that subclasses neither int nor float."""
++
++    def __init__(self, value):
++        self.value = value
++
++    def __int__(self):
++        return int(self.value)
++
++    def __float__(self):
++        return float(self.value)
++
++
++class _NumpyLikeInt(_NumpyLikeScalar):
++    pass
++
++
++class _NumpyLikeFloat(_NumpyLikeScalar):
++    pass
++
++
++numbers.Integral.register(_NumpyLikeInt)
++numbers.Real.register(_NumpyLikeFloat)
++
++
+ @contextmanager
+ def local_timezone(tz: str) -> Iterator[None]:
+     original_tz = os.environ.get("TZ")
+@@ -259,6 +288,28 @@ class TestUtils(unittest.TestCase):
+             == "12345678-1234-5678-1234-567812345678"
+         )
+ 
++    @parameterized.expand(
++        [
++            ("registered_integral", _NumpyLikeInt(3), 3, int),
++            ("registered_real", _NumpyLikeFloat(1.5), 1.5, float),
++            ("fraction", Fraction(1, 4), 0.25, float),
++        ]
++    )
++    def test_capture_keeps_event_with_non_builtin_number(
++        self, _name, value, expected, expected_type
++    ):
++        sent = record_sync_capture_sends(self)
++        client = Client(FAKE_TEST_API_KEY, sync_mode=True)
++
++        event_uuid = client.capture(
++            "event", distinct_id="user", properties={"nested": [value]}
++        )
++
++        self.assertIsNotNone(event_uuid)
++        [sent_value] = sent[0]["properties"]["nested"]
++        self.assertEqual(sent_value, expected)
++        self.assertIs(type(sent_value), expected_type)
++
+     def test_clean_with_dates(self):
+         dict_with_dates = {
+             "birthdate": date(1980, 1, 1),
+diff --git a/posthog/utils.py b/posthog/utils.py
+index 1eb287e2..32f83390 100644
+--- a/posthog/utils.py
++++ b/posthog/utils.py
+@@ -111,6 +111,10 @@ def clean(item):
+         return float(item)
+     if isinstance(item, UUID):
+         return str(item)
++    # json writes only int and float, so other real numbers (numpy.int64,
++    # numpy.float32, Fraction) are converted rather than costing the whole event.
++    if isinstance(item, numbers.Real) and not isinstance(item, (int, float)):
++        return int(item) if isinstance(item, numbers.Integral) else float(item)
+     if isinstance(item, (str, bool, numbers.Number, datetime, date, type(None))):
+         return item
+     if isinstance(item, (set, frozenset, list, tuple, deque)):

@@ -1,0 +1,87 @@
+diff --git a/langfuse/_task_manager/score_consumer.py b/langfuse/_task_manager/score_consumer.py
+index 28e5e62c..4f8d5cbb 100644
+--- a/langfuse/_task_manager/score_consumer.py
++++ b/langfuse/_task_manager/score_consumer.py
+@@ -5,7 +5,6 @@ import time
+ from queue import Empty, Full, Queue
+ from typing import Any, Dict, List, Optional, cast
+ 
+-import backoff
+ import httpx
+ 
+ from langfuse._client.environment_variables import (
+@@ -13,6 +12,7 @@ from langfuse._client.environment_variables import (
+     LANGFUSE_FLUSH_INTERVAL,
+ )
+ from langfuse._utils.parse_error import handle_fern_exception
++from langfuse._utils.retry import call_with_retries
+ from langfuse._utils.serializer import EventSerializer
+ from langfuse.api import LangfuseAPI
+ from langfuse.api.core import ApiError
+@@ -230,14 +230,7 @@ class ScoreConsumer(threading.Thread):
+     def _upload_batch(self, batch: List[Dict[str, Any]]) -> None:
+         logger.debug("API: Sending batch of %s scores to Langfuse API", len(batch))
+ 
+-        @backoff.on_exception(
+-            backoff.expo,
+-            Exception,
+-            max_tries=self._max_retries,
+-            giveup=lambda e: not _is_retryable(e),
+-            logger=None,
+-        )
+-        def send_with_backoff() -> Any:
++        def send() -> Any:
+             # The items are JSON-ready dicts with API field names. Unlike the
+             # generated request model, the API accepts any JSON value as score
+             # metadata, so the dicts are sent as they are.
+@@ -247,7 +240,12 @@ class ScoreConsumer(threading.Thread):
+                 request_options={"max_retries": 0},
+             )
+ 
+-        response = send_with_backoff()
++        # self._max_retries counts attempts, including the first one.
++        response = call_with_retries(
++            send,
++            max_retries=self._max_retries - 1,
++            should_retry=_is_retryable,
++        )
+ 
+         if isinstance(response, CreateScoreBatchResults):
+             logger.error(
+diff --git a/tests/unit/test_score_consumer.py b/tests/unit/test_score_consumer.py
+index 78741348..14328652 100644
+--- a/tests/unit/test_score_consumer.py
++++ b/tests/unit/test_score_consumer.py
+@@ -78,7 +78,7 @@ def _score(name: str, **fields: Any) -> Dict[str, Any]:
+ 
+ @pytest.fixture(autouse=True)
+ def no_backoff_sleep(monkeypatch):
+-    monkeypatch.setattr("backoff._sync.time.sleep", lambda _: None)
++    monkeypatch.setattr("langfuse._utils.retry.time.sleep", lambda _: None)
+ 
+ 
+ def _consumer(recorder: Recorder, queue: Queue, **kwargs: Any) -> ScoreConsumer:
+@@ -219,6 +219,23 @@ def test_retries_transient_failures(failure, caplog):
+     assert caplog.records == []
+ 
+ 
++def test_waits_for_retry_after_when_rate_limited(monkeypatch):
++    sleeps: List[float] = []
++    monkeypatch.setattr("time.sleep", sleeps.append)
++    responses = [
++        httpx.Response(429, headers={"Retry-After": "30"}, json={}),
++        httpx.Response(202, json=ACCEPTED[1]),
++    ]
++    recorder = Recorder(lambda _: responses.pop(0))
++    queue: Queue = Queue()
++    queue.put(_score("a"))
++
++    _drain(_consumer(recorder, queue), queue)
++
++    assert len(recorder.requests) == 2
++    assert sleeps == [30.0]
++
++
+ def test_gives_up_after_max_retries(caplog):
+     recorder = Recorder(_responder((503, {"message": "unavailable"})))
+     queue: Queue = Queue()

@@ -1,0 +1,113 @@
+diff --git a/.changeset/python-request-timeout-zero.md b/.changeset/python-request-timeout-zero.md
+new file mode 100644
+index 000000000..9464fb874
+--- /dev/null
++++ b/.changeset/python-request-timeout-zero.md
+@@ -0,0 +1,5 @@
++---
++'@e2b/python-sdk': patch
++---
++
++Keep `request_timeout=0` (no timeout) disabled on sandbox instance methods such as `kill`, `pause`, `connect` and `set_timeout`, which previously fell back to the 60 second default.
+diff --git a/packages/python-sdk/e2b/connection_config.py b/packages/python-sdk/e2b/connection_config.py
+index e54b656ce..ecc67347b 100644
+--- a/packages/python-sdk/e2b/connection_config.py
++++ b/packages/python-sdk/e2b/connection_config.py
+@@ -408,6 +408,7 @@ class ConnectionConfig:
+         sandbox_url = opts.get("sandbox_url")
+         http_version = opts.get("http_version")
+         retries = opts.get("retries")
++        resolved_request_timeout = self.get_request_timeout(request_timeout)
+ 
+         req_headers = self.headers.copy()
+         if headers is not None:
+@@ -438,7 +439,11 @@ class ConnectionConfig:
+                 api_url=api_url if api_url is not None else self.api_url,
+                 domain=domain if domain is not None else self.domain,
+                 debug=debug if debug is not None else self.debug,
+-                request_timeout=self.get_request_timeout(request_timeout),
++                # A disabled timeout is passed on as 0: the ConnectionConfig
++                # rebuilt from these params reads None as "use the default".
++                request_timeout=(
++                    0 if resolved_request_timeout is None else resolved_request_timeout
++                ),
+                 headers=req_headers,
+                 proxy=proxy if proxy is not None else self.proxy,
+                 sandbox_url=(
+diff --git a/packages/python-sdk/tests/test_sandbox_request_timeout.py b/packages/python-sdk/tests/test_sandbox_request_timeout.py
+new file mode 100644
+index 000000000..911c574c0
+--- /dev/null
++++ b/packages/python-sdk/tests/test_sandbox_request_timeout.py
+@@ -0,0 +1,71 @@
++"""`request_timeout=0` disables the timeout, and must stay disabled on the
++sandbox instance's control-plane calls."""
++
++import httpx
++import pytest
++
++from e2b.api import client_async, client_sync
++from e2b.connection_config import ConnectionConfig
++from e2b.sandbox_async.main import AsyncSandbox
++from e2b.sandbox_sync.main import Sandbox
++
++NO_TIMEOUT = httpx.Timeout(None).as_dict()
++
++DISABLED_ON_SANDBOX_OR_CALL = pytest.mark.parametrize(
++    ("sandbox_opts", "call_opts"),
++    [({"request_timeout": 0}, {}), ({}, {"request_timeout": 0})],
++    ids=["set_on_sandbox", "set_on_call"],
++)
++
++
++def _sandbox(sandbox_class, api_key, **opts):
++    return sandbox_class(
++        sandbox_id="sandbox-id",
++        sandbox_domain=None,
++        envd_version="0.4.0",
++        envd_access_token=None,
++        traffic_access_token=None,
++        connection_config=ConnectionConfig(api_key=api_key, debug=False, **opts),
++    )
++
++
++@DISABLED_ON_SANDBOX_OR_CALL
++def test_sync_instance_call_keeps_request_timeout_disabled(
++    monkeypatch, test_api_key, sandbox_opts, call_opts
++):
++    timeouts = []
++
++    def handler(request):
++        timeouts.append(request.extensions["timeout"])
++        return httpx.Response(204)
++
++    monkeypatch.setattr(
++        client_sync,
++        "get_transport",
++        lambda config, **kwargs: httpx.MockTransport(handler),
++    )
++
++    _sandbox(Sandbox, test_api_key, **sandbox_opts).kill(**call_opts)
++
++    assert timeouts == [NO_TIMEOUT]
++
++
++@DISABLED_ON_SANDBOX_OR_CALL
++async def test_async_instance_call_keeps_request_timeout_disabled(
++    monkeypatch, test_api_key, sandbox_opts, call_opts
++):
++    timeouts = []
++
++    def handler(request):
++        timeouts.append(request.extensions["timeout"])
++        return httpx.Response(204)
++
++    monkeypatch.setattr(
++        client_async,
++        "get_transport",
++        lambda config, **kwargs: httpx.MockTransport(handler),
++    )
++
++    await _sandbox(AsyncSandbox, test_api_key, **sandbox_opts).kill(**call_opts)
++
++    assert timeouts == [NO_TIMEOUT]

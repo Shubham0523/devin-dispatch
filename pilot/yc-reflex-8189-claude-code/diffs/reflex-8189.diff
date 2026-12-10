@@ -1,0 +1,392 @@
+diff --git a/docs/hosting/self-hosting.md b/docs/hosting/self-hosting.md
+index 1595a97c3..107cd3ba7 100644
+--- a/docs/hosting/self-hosting.md
++++ b/docs/hosting/self-hosting.md
+@@ -95,6 +95,25 @@ as `/_reflex/cookies/sync`, `/_reflex/auth/token`, `/_reflex/mcp` and
+ `/_reflex/event/...`, and a proxy that forwards the prefix needs no change for
+ the backend routes that later releases add under it.
+ 
++You can also start the backend with an ASGI server and its own workers. This is
++a backend-only run: it does not compile the frontend or install frontend
++packages, so build the frontend first with `reflex export --frontend-only` and
++serve the files from the `frontend.zip` it creates. Give all workers the same
++`REFLEX_SECRET_KEY`, and configure Redis so that they share state:
++
++```bash
++REFLEX_API_URL=http://localhost:8000 reflex export --frontend-only
++export REFLEX_ENV_MODE=prod
++export REFLEX_DEPLOY_URL=http://localhost:3000
++export REFLEX_REDIS_URL=redis://localhost:6379
++export REFLEX_SECRET_KEY="your-random-secret-of-at-least-32-bytes"
++uvicorn --factory --workers 3 --port 8000 my_app.my_app:app
++```
++
++Replace `my_app.my_app:app` with your app's module and `rx.App` variable. Run the
++server from the app directory. The export records which pages create states at
++runtime, so the workers do not have to evaluate every page when they start.
++
+ Instances of Reflex 0.9 and 0.10 cannot share a state store, whether Redis or
+ the disk state manager's directory. A 0.10 instance loads state saved by 0.9,
+ but a 0.9 instance discards state saved by 0.10, so a rolling deploy that runs
+diff --git a/news/+asgi-workers-compile.bugfix.md b/news/+asgi-workers-compile.bugfix.md
+new file mode 100644
+index 000000000..d69fdda53
+--- /dev/null
++++ b/news/+asgi-workers-compile.bugfix.md
+@@ -0,0 +1 @@
++Starting the app directly with an ASGI server, such as `uvicorn --factory --workers 3`, no longer compiles the frontend or installs frontend packages in each worker. It is now a backend-only run, so build the frontend beforehand with `reflex export --frontend-only` or `reflex compile`.
+diff --git a/packages/reflex-base/news/+asgi-workers-compile.misc.md b/packages/reflex-base/news/+asgi-workers-compile.misc.md
+new file mode 100644
+index 000000000..ebd4610f1
+--- /dev/null
++++ b/packages/reflex-base/news/+asgi-workers-compile.misc.md
+@@ -0,0 +1 @@
++Support Reflex running a directly started ASGI app as a backend-only run.
+diff --git a/packages/reflex-base/src/reflex_base/environment.py b/packages/reflex-base/src/reflex_base/environment.py
+index 67442cbd6..6845bb71b 100644
+--- a/packages/reflex-base/src/reflex_base/environment.py
++++ b/packages/reflex-base/src/reflex_base/environment.py
+@@ -832,6 +832,10 @@ class EnvironmentVariables:
+     # If this env var is set to "yes", App.compile will be a no-op
+     REFLEX_SKIP_COMPILE: EnvVar[bool] = env_var(False, internal=True)
+ 
++    # Set by the framework to make calling the app compile the frontend; any
++    # other ASGI start is a backend-only run.
++    REFLEX_COMPILE_ON_START: EnvVar[bool] = env_var(False, internal=True)
++
+     # Inherited by uvicorn/granian reload workers so the backend can distinguish
+     # dev reload-capable worker boots from other backend starts. Never set in prod.
+     REFLEX_DEV_BACKEND_RELOAD_ACTIVE: EnvVar[bool] = env_var(False, internal=True)
+diff --git a/pyproject.toml b/pyproject.toml
+index cde047ae8..58e40101e 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -32,7 +32,7 @@ dependencies = [
+   "rich >=13,<16",
+   "starlette >=1.3.1",
+   "typing_extensions >=4.13.0",
+-  "reflex-base >= 0.11.1.dev0",
++  "reflex-base >= 0.12.1.dev0",
+   "reflex-components-code >= 0.11.1",
+   "reflex-components-core >= 0.12.0",
+   "reflex-components-dataeditor >= 0.10.2",
+diff --git a/reflex/app.py b/reflex/app.py
+index 3c4e161f6..bcab7e49a 100644
+--- a/reflex/app.py
++++ b/reflex/app.py
+@@ -1277,6 +1277,7 @@ class App(MiddlewareMixin, LifespanMixin):
+         self._compile(
+             prerender_routes=should_prerender_routes(),
+             trigger=trigger,
++            compile_frontend=environment.REFLEX_COMPILE_ON_START.get(),
+         )
+ 
+         # In preview mode the frontend is served as a mounted static bundle rather
+@@ -2214,6 +2215,7 @@ class App(MiddlewareMixin, LifespanMixin):
+         use_rich: bool = True,
+         trigger: CompileTrigger | None = None,
+         compile_initial_state: bool = True,
++        compile_frontend: bool = True,
+     ):
+         """Compile the app and output it to the pages folder.
+ 
+@@ -2225,6 +2227,8 @@ class App(MiddlewareMixin, LifespanMixin):
+                 on the ``compile`` telemetry event.
+             compile_initial_state: Whether a skipped compile still serializes
+                 the initial state.
++            compile_frontend: Whether to compile the frontend. When False, the
++                call takes the backend-only path.
+ 
+         Raises:
+             ReflexRuntimeError: When any page uses state, but no rx.State subclass is defined.
+@@ -2248,6 +2252,7 @@ class App(MiddlewareMixin, LifespanMixin):
+                         dry_run=dry_run,
+                         use_rich=use_rich,
+                         compile_initial_state=compile_initial_state,
++                        compile_frontend=compile_frontend,
+                     )
+                     return
+ 
+@@ -2260,6 +2265,7 @@ class App(MiddlewareMixin, LifespanMixin):
+                             dry_run=dry_run,
+                             use_rich=use_rich,
+                             compile_initial_state=compile_initial_state,
++                            compile_frontend=compile_frontend,
+                         )
+                     except Exception as exc:
+                         ctx.set_exception(exc)
+diff --git a/reflex/compiler/compiler.py b/reflex/compiler/compiler.py
+index eb7aa59c1..721329157 100644
+--- a/reflex/compiler/compiler.py
++++ b/reflex/compiler/compiler.py
+@@ -1323,6 +1323,7 @@ def compile_app(
+     dry_run: bool = False,
+     use_rich: bool = True,
+     compile_initial_state: bool = True,
++    compile_frontend: bool = True,
+ ) -> bool:
+     """Compile an app using the compiler plugin pipeline.
+ 
+@@ -1333,6 +1334,8 @@ def compile_app(
+         use_rich: Whether to use rich progress bars.
+         compile_initial_state: Whether a skipped compile still serializes the
+             initial state. The ``reflex db`` commands only need the pages evaluated.
++        compile_frontend: Whether to compile the frontend. When False, the call
++            takes the backend-only path.
+ 
+     Returns:
+         ``True`` when a real frontend compile ran, ``False`` when the call
+@@ -1346,7 +1349,7 @@ def compile_app(
+     _register_plugin_routes(app, config.plugins)
+     app._pages = {}
+ 
+-    should_compile = app._should_compile()
++    should_compile = compile_frontend and app._should_compile()
+     # Without the registry a compile saves, the libraries the frontend bundles
+     # are derived from the compiler plugins' page hooks, which need every page.
+     derive_libraries = (
+diff --git a/reflex/testing.py b/reflex/testing.py
+index d1c535f97..070da0108 100644
+--- a/reflex/testing.py
++++ b/reflex/testing.py
+@@ -316,7 +316,11 @@ class AppHarness:
+                     reload=should_reload_app
+                 )
+             )
+-            self.app_asgi = self.app_instance()
++            environment.REFLEX_COMPILE_ON_START.set(True)
++            try:
++                self.app_asgi = self.app_instance()
++            finally:
++                environment.REFLEX_COMPILE_ON_START.set(None)
+ 
+     def _reload_state_module(self):
+         """Forget the states of every module of the app's package, so they never reach the next app."""
+diff --git a/reflex/utils/exec.py b/reflex/utils/exec.py
+index 6a5603b23..bb96e7a1a 100644
+--- a/reflex/utils/exec.py
++++ b/reflex/utils/exec.py
+@@ -757,6 +757,7 @@ def run_uvicorn_backend(host: str, port: int, loglevel: LogLevel):
+ 
+     reset_dev_backend_reload_marker()
+     environment.REFLEX_DEV_BACKEND_RELOAD_ACTIVE.set(True)
++    environment.REFLEX_COMPILE_ON_START.set(True)
+ 
+     uvicorn.run(
+         app=f"{get_app_instance()}",
+@@ -962,6 +963,7 @@ def run_granian_backend(host: str, port: int, loglevel: LogLevel):
+ 
+     reset_dev_backend_reload_marker()
+     environment.REFLEX_DEV_BACKEND_RELOAD_ACTIVE.set(True)
++    environment.REFLEX_COMPILE_ON_START.set(True)
+ 
+     granian_app = ParentBoundGranian(
+         target=get_app_instance_from_file(),
+diff --git a/reflex/utils/js_runtimes.py b/reflex/utils/js_runtimes.py
+index 0eaeaff2a..c5ff2f943 100644
+--- a/reflex/utils/js_runtimes.py
++++ b/reflex/utils/js_runtimes.py
+@@ -14,7 +14,6 @@ from reflex_base.config import Config, get_config
+ from reflex_base.environment import environment
+ from reflex_base.utils.decorator import cached_procedure, once
+ from reflex_base.utils.exceptions import SystemPackageMissingError
+-from rich.markup import escape
+ 
+ from reflex.utils import console, frontend_skeleton, net, path_ops, processes
+ from reflex.utils.prerequisites import get_web_dir, windows_check_onedrive_in_path
+@@ -556,9 +555,8 @@ def _run_initial_install(
+         root_dir = Path.cwd() / constants.Bun.ROOT_LOCKFILE_DIR
+         logger.error(
+             "The persisted lockfile is out of sync with the recovered "
+-            f"package.json. Delete the [bold]{escape(str(root_dir))}[/bold] directory "
+-            "and rerun so Reflex regenerates it from scratch.",
+-            extra={"rich": True},
++            f"package.json. Delete the {root_dir} directory "
++            "and rerun so Reflex regenerates it from scratch."
+         )
+         raise SystemExit(1)
+ 
+diff --git a/tests/units/test_app.py b/tests/units/test_app.py
+index 527a47958..db4154a4e 100644
+--- a/tests/units/test_app.py
++++ b/tests/units/test_app.py
+@@ -5641,6 +5641,46 @@ def test_call_marks_later_dev_backend_worker_as_hot_reload(
+     assert compile_mock.call_args.kwargs["trigger"] == "hot_reload"
+ 
+ 
++@pytest.mark.parametrize("compile_on_start", [False, True])
++def test_call_compiles_frontend_only_when_asked(
++    compilable_app: tuple[App, Path],
++    monkeypatch: pytest.MonkeyPatch,
++    compile_on_start: bool,
++):
++    """A plain ASGI start neither installs frontend packages nor writes pages.
++
++    Args:
++        compilable_app: The app and its ".web" directory.
++        monkeypatch: Fixture for setting the compile request.
++        compile_on_start: Whether the framework asks for a frontend compile.
++    """
++    app, web_dir = compilable_app
++    monkeypatch.delenv(environment.REFLEX_SKIP_COMPILE.name, raising=False)
++    monkeypatch.setenv(environment.REFLEX_COMPILE_ON_START.name, str(compile_on_start))
++    app.add_page(lambda: rx.el.div("hello"), route="/")
++    # Left behind by earlier tests that declare uploads.
++    monkeypatch.setattr("reflex_components_core.core.upload.Upload.is_used", False)
++    seeded = set(web_dir.rglob("*"))
++
++    app()
++
++    written = {
++        path.relative_to(web_dir).as_posix()
++        for path in set(web_dir.rglob("*")) - seeded
++        if path.is_file()
++    }
++    backend_files = {
++        f"{constants.Dirs.BACKEND}/{constants.Dirs.STATEFUL_PAGES}",
++        Path(constants.Dirs.BUNDLED_LIBRARIES).as_posix(),
++    }
++    install = cast(unittest.mock.Mock, app._get_frontend_packages)
++    assert install.called is compile_on_start
++    if compile_on_start:
++        assert written > backend_files
++    else:
++        assert written == backend_files
++
++
+ def test_decode_asgi_headers():
+     """_decode_asgi_headers decodes raw ASGI header pairs into a str dict."""
+     assert _decode_asgi_headers([]) == {}
+diff --git a/tests/units/test_environment.py b/tests/units/test_environment.py
+index c48d27d85..63b98ad0a 100644
+--- a/tests/units/test_environment.py
++++ b/tests/units/test_environment.py
+@@ -610,6 +610,7 @@ class TestEnvironmentVariables:
+         """Test internal environment variables have correct names."""
+         assert environment.REFLEX_COMPILE_CONTEXT.name == "__REFLEX_COMPILE_CONTEXT"
+         assert environment.REFLEX_SKIP_COMPILE.name == "__REFLEX_SKIP_COMPILE"
++        assert environment.REFLEX_COMPILE_ON_START.name == "__REFLEX_COMPILE_ON_START"
+         assert (
+             environment.REFLEX_DEV_BACKEND_RELOAD_ACTIVE.name
+             == "__REFLEX_DEV_BACKEND_RELOAD_ACTIVE"
+diff --git a/tests/units/test_prerequisites.py b/tests/units/test_prerequisites.py
+index a93473ae5..2fcee7c49 100644
+--- a/tests/units/test_prerequisites.py
++++ b/tests/units/test_prerequisites.py
+@@ -2470,7 +2470,7 @@ def test_install_drops_nothing_for_a_custom_named_bun_binary(
+ 
+ @pytest.mark.usefixtures("install_packages_env")
+ def test_run_initial_install_frozen_lockfile_error_helpful_message(monkeypatch, caplog):
+-    """A frozen-lockfile mismatch surfaces a 'delete reflex.lock/package.json' hint."""
++    """A frozen-lockfile mismatch surfaces a hint to delete reflex.lock, markup-free."""
+ 
+     class _FakeProcess:
+         returncode = 1
+@@ -2491,8 +2491,14 @@ def test_run_initial_install_frozen_lockfile_error_helpful_message(monkeypatch,
+     with pytest.raises(SystemExit):
+         js_runtimes._run_initial_install("bun", env={}, frozen_lockfile=True)
+ 
+-    assert "out of sync" in caplog.text
+-    assert constants.Bun.ROOT_LOCKFILE_DIR in caplog.text
++    root_dir = Path.cwd() / constants.Bun.ROOT_LOCKFILE_DIR
++    assert caplog.messages == [
++        (
++            "The persisted lockfile is out of sync with the recovered package.json. "
++            f"Delete the {root_dir} directory and rerun so Reflex regenerates it from "
++            "scratch."
++        )
++    ]
+ 
+ 
+ @pytest.mark.usefixtures("install_packages_env")
+diff --git a/tests/units/test_testing.py b/tests/units/test_testing.py
+index 2c59e5552..573b79209 100644
+--- a/tests/units/test_testing.py
++++ b/tests/units/test_testing.py
+@@ -220,6 +220,32 @@ def test_app_harness_initialize_reloads_existing_imported_app(
+     harness_mocks.get_and_validate_app.assert_called_once_with(reload=True)
+ 
+ 
++def test_app_harness_initialize_compiles_only_while_calling_the_app(
++    tmp_path, harness_mocks, monkeypatch
++):
++    """The harness asks its app for a frontend compile without leaking the request.
++
++    Args:
++        tmp_path: pytest tmp_path fixture
++        harness_mocks: shared AppHarness mock setup
++        monkeypatch: pytest monkeypatch fixture
++    """
++    monkeypatch.setattr(
++        reflex.utils.prerequisites,
++        "initialize_frontend_dependencies",
++        lambda: None,
++    )
++    monkeypatch.delenv(environment.REFLEX_COMPILE_ON_START.name, raising=False)
++    seen: list[bool] = []
++    app = harness_mocks.get_and_validate_app.return_value[0]
++    app.side_effect = lambda: seen.append(environment.REFLEX_COMPILE_ON_START.get())
++
++    AppHarness.create(root=tmp_path / "plain_app")._initialize_app()
++
++    assert seen == [True]
++    assert environment.REFLEX_COMPILE_ON_START.getenv() is None
++
++
+ def test_app_harness_frontend_env_has_development_condition(
+     tmp_path, monkeypatch: pytest.MonkeyPatch, harness_mocks
+ ) -> None:
+diff --git a/tests/units/utils/test_exec.py b/tests/units/utils/test_exec.py
+index 767f6dcaf..f836fae6c 100644
+--- a/tests/units/utils/test_exec.py
++++ b/tests/units/utils/test_exec.py
+@@ -213,6 +213,7 @@ def test_run_uvicorn_backend_sets_reload_env_var_and_clears_marker(
+     marker = tmp_path / exec_utils.DEV_BACKEND_RELOAD_MARKER
+     marker.touch()
+     monkeypatch.delenv(DEV_BACKEND_RELOAD_ENV_NAME, raising=False)
++    monkeypatch.delenv(environment.REFLEX_COMPILE_ON_START.name, raising=False)
+     mocker.patch.object(
+         exec_utils, "get_dev_backend_reload_marker", return_value=marker
+     )
+@@ -223,6 +224,7 @@ def test_run_uvicorn_backend_sets_reload_env_var_and_clears_marker(
+ 
+     def fake_run(*_args, **_kwargs):
+         seen["value"] = os.environ.get(DEV_BACKEND_RELOAD_ENV_NAME)
++        seen["compile"] = os.environ.get(environment.REFLEX_COMPILE_ON_START.name)
+         assert not marker.exists()
+ 
+     uvicorn = pytest.importorskip("uvicorn")
+@@ -232,7 +234,7 @@ def test_run_uvicorn_backend_sets_reload_env_var_and_clears_marker(
+         host="0.0.0.0", port=8000, loglevel=exec_utils.LogLevel.INFO
+     )
+ 
+-    assert seen["value"] == "True"
++    assert seen == {"value": "True", "compile": "True"}
+ 
+ 
+ def test_run_granian_backend_sets_reload_env_var_and_clears_marker(
+@@ -242,6 +244,7 @@ def test_run_granian_backend_sets_reload_env_var_and_clears_marker(
+     marker = tmp_path / exec_utils.DEV_BACKEND_RELOAD_MARKER
+     marker.touch()
+     monkeypatch.delenv(DEV_BACKEND_RELOAD_ENV_NAME, raising=False)
++    monkeypatch.delenv(environment.REFLEX_COMPILE_ON_START.name, raising=False)
+     mocker.patch.object(
+         exec_utils, "get_dev_backend_reload_marker", return_value=marker
+     )
+@@ -257,6 +260,7 @@ def test_run_granian_backend_sets_reload_env_var_and_clears_marker(
+     class FakeGranian:
+         def __init__(self, *_args, **_kwargs):
+             seen["value"] = os.environ.get(DEV_BACKEND_RELOAD_ENV_NAME)
++            seen["compile"] = os.environ.get(environment.REFLEX_COMPILE_ON_START.name)
+             assert not marker.exists()
+ 
+         def on_reload(self, _callback):
+@@ -271,7 +275,7 @@ def test_run_granian_backend_sets_reload_env_var_and_clears_marker(
+         host="0.0.0.0", port=8000, loglevel=exec_utils.LogLevel.INFO
+     )
+ 
+-    assert seen["value"] == "True"
++    assert seen == {"value": "True", "compile": "True"}
+ 
+ 
+ @pytest.mark.parametrize(

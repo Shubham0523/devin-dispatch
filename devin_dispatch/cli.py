@@ -80,7 +80,7 @@ def verify(tasks_file: Path = typer.Argument(...),
     rows = []
     for r in load_results(log):
         t = tasks.get(r["task_id"])
-        wt = workdir / r["repo"].replace("/", "__") / r["task_id"]
+        wt = (workdir / r["repo"].replace("/", "__") / r["task_id"]).resolve()
         if t and t.verify and r.get("diff_path") and wt.exists():
             base = r.get("base_sha") or subprocess.run(["git", "merge-base", "HEAD", "origin/HEAD"], cwd=wt,
                                                        capture_output=True, text=True).stdout.strip() or None
