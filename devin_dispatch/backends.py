@@ -121,8 +121,8 @@ def sandbox_settings(domains: list[str], allow_local: bool = False) -> dict[str,
     }}
 
 
-# Failing-test lines in common runners' output: pytest, vitest/jest, node --test, and plain "FAIL: name" scripts.
-_FAIL_LINE = re.compile(r"^(?:(?:FAILED|ERROR) (\S+)| FAIL  (.+?)\s*$|✖ (.+?)(?: \([\d.]+m?s\))?\s*$|FAIL: (.+?)\s*$)", re.M)
+# Failing-test lines in common runners' output: pytest, vitest/jest, node --test, cargo test, go test, and "FAIL: name" scripts.
+_FAIL_LINE = re.compile(r"^(?:(?:FAILED|ERROR) (\S+)| FAIL  (.+?)\s*$|✖ (.+?)(?: \([\d.]+m?s\))?\s*$|FAIL: (.+?)\s*$|test (\S+) \.\.\. FAILED|--- FAIL: (\S+))", re.M)
 
 
 def failing_tests(output: str) -> set[str]:
@@ -174,6 +174,10 @@ def prove(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, af
     Tests that fail there and pass with the fix are the proof the change does something. No such test means the
     "fix" is unproven, however green the suite.
     """
+    changed = _git(["diff", "--name-only", base_sha, "HEAD"], cwd=cwd).split()
+    if changed and not any(_TEST_PATH.search(f) for f in changed):
+        return {"proven": False, "tests": [], "note": "tests share files with the source (e.g. Rust inline tests): "
+                "cannot separate them automatically; check by hand"}
     with _with_files_at_base(cwd, base_sha, keep_tests=True) as reverted:
         if not reverted:
             return {"proven": False, "tests": [], "note": "no source files changed"}

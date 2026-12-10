@@ -263,6 +263,8 @@ def test_a_new_failure_is_caught_against_the_baseline(env):
     (" FAIL  tests/x.test.ts > suite > case\n", {"tests/x.test.ts > suite > case"}),
     ("✖ parseEnv drops a comment (3.1ms)\n", {"parseEnv drops a comment"}),
     ("FAIL: a check\nPASS: other\n", {"a check"}),
+    ("test ops::tests::min_u64 ... FAILED\ntest ops::tests::ok ... ok\n", {"ops::tests::min_u64"}),
+    ("--- FAIL: TestParse (0.00s)\n", {"TestParse"}),
 ])
 def test_failing_tests_parses_common_runners(out, expected):
     from devin_dispatch.backends import failing_tests

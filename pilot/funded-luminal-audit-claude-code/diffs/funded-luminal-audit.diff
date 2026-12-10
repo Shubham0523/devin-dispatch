@@ -1,0 +1,87 @@
+diff --git a/src/frontend/reduction.rs b/src/frontend/reduction.rs
+index ba2e2c9a..96307abe 100644
+--- a/src/frontend/reduction.rs
++++ b/src/frontend/reduction.rs
+@@ -108,9 +108,21 @@ impl GraphTensor {
+ 
+     /// Reduce a dimension of the tensor by taking the minimum of all elements along that axis.
+     pub fn min(self, axes: impl ToAxes) -> GraphTensor {
++        // min(x) = r(max(r(x))) for an order-reversing r. Integers use
++        // bitwise NOT: negation is not order-reversing in two's complement
++        // (unsigned zero and the signed minimum negate to themselves).
++        if super::shifts::integer(self.dtype) {
++            return self.bitwise_not().max(axes).bitwise_not();
++        }
+         -(-self).max(axes)
+     }
+ 
++    pub(crate) fn bitwise_not(self) -> GraphTensor {
++        let bits = self.bits_to_bools();
++        let axis = bits.rank() - 1;
++        bits.logical_not().bools_to_bits(self.dtype).squeeze(axis)
++    }
++
+     /// Reduce a dimension of the tensor by taking the mean of all elements along that axis.
+     ///
+     /// An F32/F64 mean divides by the element count converted with one
+@@ -349,4 +361,33 @@ mod tests {
+         assert!(out[0].is_nan(), "row with a NaN: got {}", out[0]);
+         assert_eq!(out[1], 3.0);
+     }
++
++    /// `min` on integers is the smallest value of the slice. It must not go
++    /// through negation: unsigned zero and the signed minimum are their own
++    /// two's-complement negations.
++    #[test]
++    fn min_over_integers_handles_values_without_a_negation() {
++        let mut cx = Graph::new();
++        let u = cx.tensor(vec![2, 3], DType::U64);
++        let s = cx.tensor(vec![2, 3], DType::I8);
++        let w = cx.tensor(vec![2, 3], DType::Int);
++        let w_min = w.min(vec![0, 1]);
++        let u2 = cx.tensor(vec![2, 3], DType::U64);
++        let u_argmin = u2.argmin(1);
++        let u_min = u.min(vec![1]);
++        let s_min = s.min(vec![1]);
++        let rt = luminal_reference::harness::run_reference(
++            &cx,
++            &[
++                (u.id, vec![0u64, 5, 7, 9, u64::MAX, 3].into()),
++                (s.id, vec![i8::MIN, 5, 7, 9, i8::MAX, -3].into()),
++                (u2.id, vec![5u64, 0, 7, 9, u64::MAX, 3].into()),
++                (w.id, vec![4, i32::MAX, 7, 9, i32::MIN, -3].into()),
++            ],
++        );
++        assert_eq!(rt.get_i32(u_argmin.id).unwrap(), &[1, 2]);
++        assert_eq!(rt.get_i32(w_min.id).unwrap(), &[i32::MIN]);
++        assert_exact(rt.get_u64(u_min.id).unwrap(), &[0, 3]);
++        assert_exact(rt.get_i8(s_min.id).unwrap(), &[i8::MIN, -3]);
++    }
+ }
+diff --git a/src/frontend/shifts.rs b/src/frontend/shifts.rs
+index c4ae352d..09a87c96 100644
+--- a/src/frontend/shifts.rs
++++ b/src/frontend/shifts.rs
+@@ -1,7 +1,7 @@
+ //! Integer shifts decompose into Boolean encoding views or coordinate gathers.
+ use crate::{graph::MapEntry, prelude::*};
+ 
+-fn integer(dtype: DType) -> bool {
++pub(crate) fn integer(dtype: DType) -> bool {
+     matches!(
+         dtype,
+         DType::I4
+diff --git a/src/frontend/unary.rs b/src/frontend/unary.rs
+index faf948ae..1fcfc90f 100644
+--- a/src/frontend/unary.rs
++++ b/src/frontend/unary.rs
+@@ -321,6 +321,10 @@ impl GraphTensor {
+ 
+     /// Get the indices of the min elements along an axis
+     pub fn argmin(self, axis: usize) -> GraphTensor {
++        // Same order reversal as `min`: negation does not order integers.
++        if super::shifts::integer(self.dtype) {
++            return self.bitwise_not().argmax(axis);
++        }
+         (-self).argmax(axis)
+     }

@@ -1,0 +1,75 @@
+diff --git a/mcp/dependencies.test.ts b/mcp/dependencies.test.ts
+new file mode 100644
+index 0000000..d55da5d
+--- /dev/null
++++ b/mcp/dependencies.test.ts
+@@ -0,0 +1,54 @@
++import { execFileSync } from "node:child_process";
++import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import { AwaitDependencyInstallationTool } from "./dependencies.ts";
++import type { ToolContext } from "./server.ts";
++
++describe("await_dependency_installation", () => {
++  const originalCwd = process.cwd();
++  let dir: string;
++
++  beforeEach(() => {
++    dir = mkdtempSync(join(tmpdir(), "pullfrog-deps-"));
++    process.chdir(dir);
++    execFileSync("git", ["init", "-q"]);
++    execFileSync("git", [
++      "-c",
++      "user.name=t",
++      "-c",
++      "user.email=t@t",
++      "commit",
++      "--no-gpg-sign",
++      "-qm",
++      "init",
++      "--allow-empty",
++    ]);
++    // a CI runner with no PID namespace skips the install before the lockfile check
++    vi.stubEnv("CI", "");
++  });
++
++  afterEach(() => {
++    process.chdir(originalCwd);
++    vi.unstubAllEnvs();
++    rmSync(dir, { recursive: true, force: true });
++  });
++
++  it("does not report a failure when the install is skipped for lack of a lockfile", async () => {
++    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "no-lockfile" }));
++    const ctx = {
++      tmpdir: dir,
++      payload: { shell: "restricted" },
++      toolState: {},
++    } as unknown as ToolContext;
++
++    const result = await AwaitDependencyInstallationTool(ctx).execute({}, {} as never);
++    const text = JSON.stringify(result);
++
++    expect(ctx.toolState.dependencyInstallation?.status).toBe("completed");
++    expect(text).toContain("no lockfile");
++    expect(text).not.toContain("failed");
++    expect(text).not.toContain("unknown error");
++  });
++});
+diff --git a/mcp/dependencies.ts b/mcp/dependencies.ts
+index 1994fd2..548ed0b 100644
+--- a/mcp/dependencies.ts
++++ b/mcp/dependencies.ts
+@@ -33,6 +33,11 @@ Inspect the repository structure to determine how dependencies should be install
+           `${langDisplay} dependencies installed successfully via ${result.packageManager} (from ${result.configFile}).`
+         );
+       }
++    } else if (result.language === "node" && result.issues.length === 0) {
++      // the one skip that is not a failure: eager prep only runs frozen installs
++      lines.push(
++        `${langDisplay} dependency installation skipped: no lockfile found. Install dependencies manually if you need them.`
++      );
+     } else {
+       const errorMsg = result.issues.length > 0 ? result.issues.join("\n") : "unknown error";
