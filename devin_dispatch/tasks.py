@@ -16,7 +16,7 @@ DELIVERY_RULES = {
     "gemini": "- Commit your work on the current branch with clear messages. Do not push and do not open a pull request.",
 }
 
-TASK_TYPES = {"migration", "tests", "security", "bugfix", "feature", "refactor", "docs", "lint"}
+TASK_TYPES = {"migration", "tests", "security", "bugfix", "feature", "refactor", "docs", "lint", "audit"}
 
 # Devin fills this in at the end of each session, so every run gets the same self-report.
 REPORT_SCHEMA: dict[str, Any] = {

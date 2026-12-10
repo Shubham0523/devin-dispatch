@@ -28,6 +28,9 @@ FAKE_AGY = textwrap.dedent('''\
             subprocess.run(["git", "commit", "-qm", "agent change"], check=True)
         print(json.dumps({"conversation_id": "c1", "status": "SUCCESS", "response": "Done.", "num_turns": 4,
                           "structured_output": report, "usage": usage}))
+    elif mode == "quota":
+        print(json.dumps({"conversation_id": "c1", "status": "ERROR",
+                          "response": "Individual quota reached. Resets in 165h.", "usage": {}}))
     elif mode == "error":
         print(json.dumps({"conversation_id": "c1", "status": "ERROR", "response": "", "usage": usage}))
 ''')
@@ -77,7 +80,8 @@ def test_success_reads_report_and_tokens(env):
     assert "agent_change.txt" in Path(r["diff_path"]).read_text()
 
 
-@pytest.mark.parametrize("mode,expected", [("untested", "changes_untested"), ("error", "error")])
+@pytest.mark.parametrize("mode,expected", [("untested", "changes_untested"), ("error", "error"),
+                                           ("quota", "billing_limit")])
 def test_outcomes(env, mode, expected):
     assert env["make"](mode).run(task())["outcome"] == expected
 

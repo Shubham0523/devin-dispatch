@@ -433,6 +433,13 @@ class GeminiBackend(ClaudeCodeBackend):
         env.pop("GH_TOKEN", None), env.pop("GITHUB_TOKEN", None)
         return env
 
+    def run(self, task: Task) -> dict[str, Any]:
+        result = super().run(task)
+        # Subscription quota is a billing stop, not an agent failure: label it like Devin's billing_limit.
+        if result["outcome"] == "error" and "quota" in str(result.get("error", "")).lower():
+            result["outcome"] = "billing_limit"
+        return result
+
     def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float):
         proc = subprocess.Popen(self._argv(prompt), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
