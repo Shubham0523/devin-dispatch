@@ -84,7 +84,7 @@ def to_markdown(summary: dict[str, Any]) -> str:
             "",
             f"**{o['tasks']} tasks, {o['success']} successful ({o['success_rate']:.0%}), {o['merged']} merged, "
             f"{o['cost']} {unit} total" + (f", {o['cost_per_success']} {unit} per success**" if o["cost_per_success"] else "**")
-            + (f" ({o['cost_unknown']} runs killed at the time limit have unknown cost, not counted)" if o["cost_unknown"] else ""),
+            + (f" ({o['cost_unknown']} runs have no USD cost: killed at the time limit, or billed by quota)" if o["cost_unknown"] else ""),
             "",
             f"Success means `{success_def}`.",
             "",
