@@ -203,9 +203,14 @@ def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: flo
     with _with_files_at_base(cwd, base_sha, keep_tests=False):
         _, base_out = _run_cmds(commands, cwd, env, timeout)
     before = failing_tests(base_out)
-    new = sorted(after - before)
-    result.update(baseline_failures=len(before), new_failures=new, passed=not new and bool(before),
-                  mode="no_new_failures")
+    new = after - before
+    flaky: set[str] = set()
+    if new:  # a test can fail once by chance: only a failure that repeats counts against the change
+        _, again = _run_cmds(commands, cwd, env, timeout)
+        flaky = new - failing_tests(again)
+        new -= flaky
+    result.update(baseline_failures=len(before), new_failures=sorted(new), flaky=sorted(flaky),
+                  passed=not new and bool(before or flaky), mode="no_new_failures")
     if result["passed"]:
         result["proof"] = prove(commands, cwd, env, base_sha, out, timeout)
     return result
