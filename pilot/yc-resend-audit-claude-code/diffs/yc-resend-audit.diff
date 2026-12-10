@@ -1,0 +1,51 @@
+diff --git a/resend/webhooks/_webhooks.py b/resend/webhooks/_webhooks.py
+index d2d2779..f199b5a 100644
+--- a/resend/webhooks/_webhooks.py
++++ b/resend/webhooks/_webhooks.py
+@@ -587,6 +587,11 @@ class Webhooks:
+         except Exception as e:
+             raise ValueError(f"failed to decode webhook secret: {e}")
+ 
++        # b64decode discards non-base64 characters, so a placeholder or masked
++        # secret can yield an empty key that anyone can sign with
++        if not decoded_secret:
++            raise ValueError("failed to decode webhook secret: no key material")
++
+         # Step 4: Calculate expected signature using HMAC-SHA256
+         expected_signature = cls._generate_signature(
+             decoded_secret, signed_content.encode("utf-8")
+diff --git a/tests/webhooks_test.py b/tests/webhooks_test.py
+index 919ab6e..a094b7d 100644
+--- a/tests/webhooks_test.py
++++ b/tests/webhooks_test.py
+@@ -405,6 +405,30 @@ class TestWebhookVerification:
+         with pytest.raises(ValueError, match="webhook_secret cannot be empty"):
+             resend.Webhooks.verify(options)  # type: ignore
+ 
++    def test_verify_rejects_secret_that_decodes_to_empty_key(self) -> None:
++        """A secret with no key material must not verify empty-key signatures"""
++        msg_id = "msg_123"
++        timestamp = str(int(time.time()))
++        payload = '{"type":"email.sent","data":{"email_id":"123"}}'
++
++        # b64decode discards non-base64 characters, so these all decode to b""
++        for secret in ("whsec_", "whsec_...", "whsec_********"):
++            options: resend.VerifyWebhookOptions = {
++                "payload": payload,
++                "headers": {
++                    "id": msg_id,
++                    "timestamp": timestamp,
++                    # Computable by anyone: HMAC with an empty key
++                    "signature": self._generate_test_signature(
++                        "", msg_id, timestamp, payload
++                    ),
++                },
++                "webhook_secret": secret,
++            }
++
++            with pytest.raises(ValueError, match="failed to decode webhook secret"):
++                resend.Webhooks.verify(options)
++
+     def test_verify_missing_headers(self) -> None:
+         """Test webhook verification with missing headers"""
+         secret = "whsec_test123"

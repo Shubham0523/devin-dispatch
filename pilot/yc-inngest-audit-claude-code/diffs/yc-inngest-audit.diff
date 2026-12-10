@@ -1,0 +1,103 @@
+diff --git a/pkg/inngest/inngest/_internal/comm_lib/handler.py b/pkg/inngest/inngest/_internal/comm_lib/handler.py
+index 639a748..dbdc434 100644
+--- a/pkg/inngest/inngest/_internal/comm_lib/handler.py
++++ b/pkg/inngest/inngest/_internal/comm_lib/handler.py
+@@ -784,6 +784,7 @@ class Syncer:
+                 errors.RegistrationFailedError(msg.strip()),
+             )
+             comm_res.status_code = res.status_code
++            return comm_res
+ 
+         return CommResponse(
+             body=server_res_body,
+diff --git a/pkg/inngest/inngest/_internal/comm_lib/handler_test.py b/pkg/inngest/inngest/_internal/comm_lib/handler_test.py
+index f7ebbd1..a6417ed 100644
+--- a/pkg/inngest/inngest/_internal/comm_lib/handler_test.py
++++ b/pkg/inngest/inngest/_internal/comm_lib/handler_test.py
+@@ -1,8 +1,10 @@
+ from __future__ import annotations
+ 
+ import datetime
++import http.server
+ import json
+ import logging
++import threading
+ import unittest
+ 
+ import inngest
+@@ -223,3 +225,75 @@ class TestCommHandlerRequestIDs(unittest.TestCase):
+ 
+         assert res.status_code == 200
+         assert seen == {"job_id": None, "request_id": None}
++
++
++class _RejectingRegisterHandler(http.server.BaseHTTPRequestHandler):
++    def do_POST(self) -> None:
++        self.rfile.read(int(self.headers["content-length"]))
++        body = json.dumps({"error": "invalid function config"}).encode()
++        self.send_response(400)
++        self.send_header("content-type", "application/json")
++        self.send_header("content-length", str(len(body)))
++        self.end_headers()
++        self.wfile.write(body)
++
++    def log_message(self, format: str, *args: object) -> None:
++        pass
++
++
++class Test_out_of_band_sync(unittest.IsolatedAsyncioTestCase):
++    def setUp(self) -> None:
++        super().setUp()
++        server = http.server.ThreadingHTTPServer(
++            ("127.0.0.1", 0), _RejectingRegisterHandler
++        )
++        threading.Thread(target=server.serve_forever, daemon=True).start()
++        self.addCleanup(server.server_close)
++        self.addCleanup(server.shutdown)
++
++        client = inngest.Inngest(
++            api_base_url=f"http://127.0.0.1:{server.server_port}",
++            app_id="app",
++            is_production=False,
++        )
++
++        @client.create_function(
++            fn_id="fn",
++            trigger=inngest.TriggerEvent(event="event"),
++        )
++        def fn(ctx: inngest.ContextSync) -> None:
++            pass
++
++        self.handler = comm_lib.CommHandler(
++            client=client,
++            enable_unauthed_sync=None,
++            framework=server_lib.Framework.FLASK,
++            functions=[fn],
++            streaming=None,
++        )
++
++    def _request(self) -> comm_lib.CommRequest:
++        return comm_lib.CommRequest(
++            body=b"",
++            headers={},
++            public_path=None,
++            query_params={},
++            raw_request=None,
++            request_url="http://localhost/api/inngest",
++            serve_origin=None,
++            serve_path=None,
++        )
++
++    def _assert_rejected(self, res: comm_lib.CommResponse) -> None:
++        assert res.status_code == 400
++        assert res.body == {
++            "code": server_lib.ErrorCode.REGISTRATION_FAILED.value,
++            "message": "invalid function config",
++            "name": "RegistrationFailedError",
++        }
++
++    async def test_rejected_registration(self) -> None:
++        self._assert_rejected(await self.handler.put(self._request()))
++
++    def test_rejected_registration_sync(self) -> None:
++        self._assert_rejected(self.handler.put_sync(self._request()))
