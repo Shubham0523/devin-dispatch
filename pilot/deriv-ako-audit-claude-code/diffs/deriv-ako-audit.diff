@@ -1,0 +1,43 @@
+diff --git a/src/config/env.js b/src/config/env.js
+index af0da09..0575837 100644
+--- a/src/config/env.js
++++ b/src/config/env.js
+@@ -18,8 +18,11 @@ export function parseEnv(text) {
+   return values;
+ }
+ 
++// A quoted value followed by an inline comment: KEY="a b" # note
++const QUOTED_THEN_COMMENT = /^("(?:[^"\\]|\\.)*"|'[^']*')\s+#.*$/;
++
+ function unquote(value) {
+-  const trimmed = value.trim();
++  const trimmed = value.trim().replace(QUOTED_THEN_COMMENT, "$1");
+   if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
+     return trimmed.slice(1, -1).replace(/\\(.)/g, (_, char) => (char === "n" ? "\n" : char));
+   }
+diff --git a/tests/config/env.test.js b/tests/config/env.test.js
+index 762ddd4..4d19677 100644
+--- a/tests/config/env.test.js
++++ b/tests/config/env.test.js
+@@ -28,6 +28,21 @@ test("parseEnv reads plain, quoted, exported and commented lines", () => {
+   });
+ });
+ 
++test("parseEnv drops a comment after a quoted value", () => {
++  const values = parseEnv(
++    [
++      'OPENAI_API_KEY="sk-test" # the team key',
++      "GITHUB_APP_PRIVATE_KEY_PATH='./secrets/app.pem' # moved here",
++      'HASH_INSIDE="a # b"',
++    ].join("\n"),
++  );
++  assert.deepEqual(values, {
++    OPENAI_API_KEY: "sk-test",
++    GITHUB_APP_PRIVATE_KEY_PATH: "./secrets/app.pem",
++    HASH_INSIDE: "a # b",
++  });
++});
++
+ test("updateEnvText replaces keys in place and keeps other lines", () => {
+   const before = "# mine\nKEEP=1\nGITHUB_APP_ID=1\n";
+   const after = updateEnvText(before, { GITHUB_APP_ID: "42", NEW_KEY: "two words" }, { section: "Added" });

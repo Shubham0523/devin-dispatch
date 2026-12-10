@@ -1,0 +1,41 @@
+diff --git a/src/account-config.ts b/src/account-config.ts
+index fe4e140..7bcc12f 100644
+--- a/src/account-config.ts
++++ b/src/account-config.ts
+@@ -227,7 +227,7 @@ function readConfig(auth: AuthContext): ConfigFile | undefined | Unreadable {
+   return file.default_account === undefined || typeof file.default_account === "string" ? file : new Unreadable("shape");
+ }
+ 
+-/** The parsed file when it is a JSON object, numbers keeping their digits; undefined when there is no file, or why it can't be used. */
++/** The parsed file when it is a JSON object, numbers keeping their digits and any UTF-8 byte-order mark dropped; undefined when there is no file, or why it can't be used. */
+ function readJsonObject(auth: AuthContext): ConfigFile | undefined | Unreadable {
+   let text: string;
+   try {
+@@ -237,7 +237,8 @@ function readJsonObject(auth: AuthContext): ConfigFile | undefined | Unreadable
+   }
+   let file: unknown;
+   try {
+-    file = parseReply(text);
++    // An editor may save the file in UTF-8 with a byte-order mark, such as PowerShell 5 or older Notepad.
++    file = parseReply(text.startsWith("\uFEFF") ? text.slice(1) : text);
+   } catch {
+     return new Unreadable("json");
+   }
+diff --git a/tests/account-config.test.ts b/tests/account-config.test.ts
+index 6e778ff..8038290 100644
+--- a/tests/account-config.test.ts
++++ b/tests/account-config.test.ts
+@@ -269,6 +269,13 @@ describe("the trade settings", () => {
+     }
+   });
+ 
++  test("[TSAF-004] a config file saved in UTF-8 with a byte-order mark, as PowerShell 5 and older Notepad save it, is read", () => {
++    const { auth, settings } = settingsFrom(`\uFEFF${JSON.stringify({ default_account: "ROT90000002", real_trading: true, max_stake: "50.00" })}`);
++    expect(settings).toMatchObject({ realTrading: true, maxStake: "50.00" });
++    expect(readSavedAccount(auth)).toEqual({ id: "ROT90000002" });
++    expect(() => checkConfigSavable(auth)).not.toThrow();
++  });
++
+   test("[TSAF-003] the stake limit in effect is the amount, the default when unset, no limit or invalid", () => {
+     expect(stakeLimitInEffect("50.00")).toBe("50.00");
+     expect(stakeLimitInEffect(undefined)).toBe(DEFAULT_MAX_STAKE);

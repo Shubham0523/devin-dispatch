@@ -1,0 +1,90 @@
+diff --git a/features/reports/changes/changes-report.test.ts b/features/reports/changes/changes-report.test.ts
+index e8f2983..e15c9dc 100644
+--- a/features/reports/changes/changes-report.test.ts
++++ b/features/reports/changes/changes-report.test.ts
+@@ -320,6 +320,54 @@ describe("header rename suppression", () => {
+     );
+     expect(pairs).toHaveLength(0);
+   });
++
++  it("produces zero CSV rows when only a nested team header renames", () => {
++    const before = [
++      seat("root", "", [member("publisher", "Chief")]),
++      header("eng", "root", "Engineering"),
++      header("platform", "eng", "Platform"),
++      seat("a", "platform", [member("a", "Alice")]),
++    ];
++    const after = [
++      seat("root", "", [member("publisher", "Chief")]),
++      header("eng", "root", "Engineering"),
++      header("platform", "eng", "Core Platform"),
++      seat("a", "platform", [member("a", "Alice")]),
++    ];
++    indexFromRows(before);
++    indexFromRows(after);
++    const renamedIds = new Set(findHeaderRenames(before, after).map((r) => r.nodeId));
++    const extras = new Map([["a", emp("a", "3")]]);
++    const pairs = diffSeatSnapshots(
++      snap(before, extras),
++      snap(after, extras),
++      renamedIds,
++    );
++    expect(pairs).toHaveLength(0);
++  });
++
++  it("still reports a title change on a seat under a renamed header", () => {
++    const before = [
++      seat("root", "", [member("publisher", "Chief")]),
++      header("eng", "root", "Engineering"),
++      { ...seat("a", "eng", [member("a", "Alice")]), jobTitle: "Engineer" },
++    ];
++    const after = [
++      seat("root", "", [member("publisher", "Chief")]),
++      header("eng", "root", "Eng Renamed"),
++      { ...seat("a", "eng", [member("a", "Alice")]), jobTitle: "Senior Engineer" },
++    ];
++    indexFromRows(before);
++    indexFromRows(after);
++    const renamedIds = new Set(findHeaderRenames(before, after).map((r) => r.nodeId));
++    const extras = new Map([["a", emp("a", "3")]]);
++    const pairs = diffSeatSnapshots(
++      snap(before, extras),
++      snap(after, extras),
++      renamedIds,
++    );
++    expect(pairs.map((pair) => pair.nodeId)).toEqual(["a"]);
++  });
+ });
+ 
+ describe("net-zero squash via diff", () => {
+diff --git a/features/reports/changes/diff.ts b/features/reports/changes/diff.ts
+index 57cfa37..d8abf4b 100644
+--- a/features/reports/changes/diff.ts
++++ b/features/reports/changes/diff.ts
+@@ -29,6 +29,7 @@ export function diffSeatSnapshots(
+       b &&
+       a &&
+       b.parentSeatId === a.parentSeatId &&
++      b.jobTitle === a.jobTitle &&
+       b.memberAuthIds.join(",") === a.memberAuthIds.join(",") &&
+       isHeaderRenameOnlyPathChange(b.headerPathIds, a.headerPathIds, renamedHeaderIds)
+     ) {
+diff --git a/features/reports/changes/header-renames.ts b/features/reports/changes/header-renames.ts
+index 5910d79..6a69df0 100644
+--- a/features/reports/changes/header-renames.ts
++++ b/features/reports/changes/header-renames.ts
+@@ -34,11 +34,12 @@ export function isHeaderRenameOnlyPathChange(
+   renamedIds: Set<string>,
+ ): boolean {
+   if (beforePathIds.length !== afterPathIds.length) return false;
++  let renamedInPath = false;
+   for (let i = 0; i < beforePathIds.length; i++) {
+     const b = beforePathIds[i]!;
+     const a = afterPathIds[i]!;
+     if (b !== a) return false;
+-    if (!renamedIds.has(b)) return false;
++    if (renamedIds.has(b)) renamedInPath = true;
+   }
+-  return renamedIds.size > 0;
++  return renamedInPath;
+ }

@@ -1,0 +1,39 @@
+diff --git a/.github/workflows/forge.yml b/.github/workflows/forge.yml
+index f393271..d678451 100644
+--- a/.github/workflows/forge.yml
++++ b/.github/workflows/forge.yml
+@@ -2008,7 +2008,7 @@ jobs:
+             printf '%s' "$json" | jq '
+               def forge_reply: (.body // "") | test("<!-- forge-revise-reply -->");
+               def bare_ack:
+-                (.body // "") | ascii_downcase | gsub("[^a-z0-9]+"; " ") | gsub("^ +| +$"; "")
++                (.body // "") | ascii_downcase | gsub("[^\\p{L}\\p{N}]+"; " ") | gsub("^ +| +$"; "")
+                 | IN("", "thanks", "thank you", "thanks a lot", "thx", "ty", "ok", "okay", "lgtm", "done", "great", "nice", "perfect", "looks good", "sounds good");
+               [.data.repository.pullRequest.reviewThreads.nodes[]?
+                | select(.isResolved | not)
+diff --git a/tests/forge-contract.sh b/tests/forge-contract.sh
+index bc7505e..9c7275e 100755
+--- a/tests/forge-contract.sh
++++ b/tests/forge-contract.sh
+@@ -1644,7 +1644,9 @@ ack_threads_json() {
+       {isResolved: false, path: "d.ts", line: 4, comments: {nodes: [
+         c(41; "ako"; "Thanks")]}},
+       {isResolved: false, path: "e.ts", line: 5, comments: {nodes: [
+-        c(51; "ako"; "Split this."), c(52; "gh-app-write"; ($m + "\nFixed in abc1234: split.")), c(53; "ako"; "👍")]}}
++        c(51; "ako"; "Split this."), c(52; "gh-app-write"; ($m + "\nFixed in abc1234: split.")), c(53; "ako"; "👍")]}},
++      {isResolved: false, path: "f.ts", line: 6, comments: {nodes: [
++        c(61; "ako"; "Fix the color."), c(62; "gh-app-write"; ($m + "\nFixed in abc1234: done.")), c(63; "ako"; "请把按钮改成蓝色")]}}
+     ]}}}}}'
+ }
+ ACK_OUT=$(T="$(ack_threads_json)" GITHUB_REPOSITORY=o/r bash -c "
+@@ -1652,8 +1654,8 @@ ACK_OUT=$(T="$(ack_threads_json)" GITHUB_REPOSITORY=o/r bash -c "
+   $HELPERS
+   fetch_review_threads https://github.com/o/r/pull/7 | jq -c '[.[].comment_id]'
+ " 2>&1)
+-check '[ "$ACK_OUT" = "[21,41]" ]' \
+-  "a bare thanks or 👍 after Forge's reply does not reopen a thread; a real follow-up does (got $ACK_OUT)"
++check '[ "$ACK_OUT" = "[21,41,61]" ]' \
++  "a bare thanks or 👍 after Forge's reply does not reopen a thread; a real follow-up does, even one written only in a non-Latin script (got $ACK_OUT)"
+ 
+ # A big repo's base-head check runs are larger than one command-line argument
+ # may be (128 KB on Linux, 1 MB in total on macOS). They must still reach jq.
