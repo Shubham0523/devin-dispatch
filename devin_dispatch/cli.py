@@ -9,9 +9,9 @@ from pathlib import Path
 import typer
 import yaml
 
-from .backends import ClaudeCodeBackend, DevinBackend, GeminiBackend
+from .backends import ClaudeCodeBackend, DevinBackend, GeminiBackend, claim_check, run_verify
 from .client import DEFAULT_BASE_URL, DevinClient
-from .report import load_results, summarise, to_markdown
+from .report import load_results, refresh_prs, summarise, to_markdown, track_logs
 from .runner import run_all
 from .tasks import AGENT_NAMES, load_tasks
 
@@ -33,6 +33,7 @@ def run(
     model: str = typer.Option(None, help="claude-code only"),
     sandbox: bool = typer.Option(False, help="claude-code: Bash in an OS sandbox, no network. gemini: agy --sandbox (terminal limits, network not cut)"),
     allow_domain: list[str] = typer.Option([], help="claude-code only, with --sandbox: a domain the agent may reach"),
+    allow_local: bool = typer.Option(False, help="claude-code only, with --sandbox: allow binding localhost ports (test servers)"),
     dry_run: bool = typer.Option(False, help="Print the prompts and exit without running anything"),
 ) -> None:
     if agent not in AGENT_NAMES:
@@ -60,7 +61,7 @@ def run(
         if agent == "gemini":
             backend = GeminiBackend(workdir, log.parent / "diffs", sandbox=sandbox, **common)
         else:
-            backend = ClaudeCodeBackend(workdir, log.parent / "diffs", **common,
+            backend = ClaudeCodeBackend(workdir, log.parent / "diffs", **common, allow_local=allow_local,
                                         sandbox_domains=list(allow_domain) if sandbox else None)
         concurrency = concurrency or 1
 
@@ -68,6 +69,56 @@ def run(
         typer.echo(f"{r['task_id']}: {r['outcome']} ({r.get('cost', 0)} {r.get('cost_unit', '')})")
 
     run_all(backend, tasks, log, concurrency=concurrency, on_result=show)
+
+
+@app.command()
+def verify(tasks_file: Path = typer.Argument(...),
+           log: Path = typer.Option(..., help="results.jsonl of a finished run"),
+           workdir: Path = typer.Option(..., help="--workdir that run used")) -> None:
+    """Re-check a finished run with the task file's verify commands. Writes verified.jsonl next to the log."""
+    tasks = {t.id: t for t in load_tasks(tasks_file)}
+    rows = []
+    for r in load_results(log):
+        t = tasks.get(r["task_id"])
+        wt = workdir / r["repo"].replace("/", "__") / r["task_id"]
+        if t and t.verify and r.get("diff_path") and wt.exists():
+            v = run_verify(t.verify, wt, dict(os.environ))
+            r = {**r, "agent_outcome": r["outcome"], "verification": v,
+                 "outcome": "verified" if v["passed"] else "verify_failed",
+                 "claim": claim_check(r.get("self_report"), v)}
+        rows.append(r)
+        typer.echo(f"{r['task_id']}: {r['outcome']} (claim: {r.get('claim')})")
+    (log.parent / "verified.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+@app.command()
+def submitted(pilot: Path = typer.Argument(..., help="Pilot folder, e.g. pilot/fde-exa-claude-code"),
+              task_id: str = typer.Argument(...), url: str = typer.Argument(..., help="The PR a human opened")) -> None:
+    """Record the PR a human opened from an agent's branch, so `track` can follow it to merge."""
+    f = pilot / "prs.json"
+    prs = json.loads(f.read_text()) if f.exists() else {}
+    prs[task_id] = {"url": url, "pr_state": "open"}
+    f.write_text(json.dumps(prs, indent=2) + "\n")
+    typer.echo(f"{task_id} -> {url}")
+
+
+@app.command()
+def track(root: Path = typer.Option(Path("pilot"), help="Folder of pilot runs, one sub-folder each"),
+          out: Path | None = typer.Option(None),
+          refresh: bool = typer.Option(False, help="Update PR states in each prs.json from GitHub (needs `gh`)")) -> None:
+    """Track record across every pilot: success, cost, merges and how often each agent's claims held up."""
+    if refresh:
+        def state_of(url: str) -> str | None:
+            r = subprocess.run(["gh", "pr", "view", url, "--json", "state", "--jq", ".state"],
+                               capture_output=True, text=True)
+            return r.stdout.strip().lower() or None if r.returncode == 0 else None
+        typer.echo(f"PR states updated: {refresh_prs(root, state_of)}", err=True)
+    rows = track_logs(root)
+    md = to_markdown(summarise(rows)).replace("# Agent pilot results", f"# Track record: {len(rows)} runs, "
+                                              f"{len({r['pilot'] for r in rows})} pilots, {len({r['repo'] for r in rows})} repos", 1)
+    if out:
+        out.write_text(md + "\n")
+    typer.echo(md)
 
 
 @app.command()

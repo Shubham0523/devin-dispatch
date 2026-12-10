@@ -215,3 +215,28 @@ def test_sandbox_flag_passes_network_allowlist(env):
 def test_no_sandbox_by_default(env):
     env["make"]("success").run(task())
     assert "--settings" not in json.loads(env["argv"].read_text())["argv"]
+
+
+# --- harness verification: the project's commands, not the agent's word, decide the outcome
+
+def test_verify_pass_marks_verified_and_claim_correct(env):
+    r = env["make"]("success").run(task(verify=["test -f agent_change.txt"]))
+    assert r["outcome"] == "verified" and r["verification"]["passed"] is True and r["claim"] == "correct"
+
+
+def test_verify_fail_catches_an_overclaim(env):
+    r = env["make"]("success").run(task(verify=["true", "exit 4", "echo never"]))
+    assert r["outcome"] == "verify_failed" and r["claim"] == "overclaim"
+    assert [c["rc"] for c in r["verification"]["commands"]] == [0, 4]  # stops at the first failure
+
+
+def test_verify_skipped_without_changes(env):
+    r = env["make"]("blocked").run(task(verify=["exit 1"]))
+    assert r["outcome"] == "needs_human" and r["verification"] is None and r["claim"] is None
+
+
+def test_allow_local_binding_in_sandbox(env):
+    env["make"]("success", sandbox_domains=[], allow_local=True).run(task())
+    argv = json.loads(env["argv"].read_text())["argv"]
+    net = json.loads(argv[argv.index("--settings") + 1])["sandbox"]["network"]
+    assert net == {"allowedDomains": [], "allowLocalBinding": True}

@@ -46,6 +46,9 @@ class Task:
     replay: dict[str, Any] | None = None
     # repo-specific rules (e.g. the project's AI contribution policy), set from the file's top-level `rules:`
     extra_rules: list[str] = field(default_factory=list)
+    # commands the harness itself runs in the worktree after the agent finishes; their exit codes, not the agent's
+    # report, decide `verified` / `verify_failed`. Set per task or from the file's top-level `verify:`.
+    verify: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.type not in TASK_TYPES:
@@ -86,7 +89,11 @@ def load_tasks(path: str | Path) -> list[Task]:
     bad = [r for r in rules if not isinstance(r, str)]
     if bad:
         raise ValueError(f"rules must be strings; quote any rule containing ': ' (got {bad[0]!r})")
-    tasks = [Task(**{"extra_rules": rules, **item}) for item in items]
+    verify = data.get("verify", []) if isinstance(data, dict) else []
+    for cmds in [verify, *(i.get("verify", []) for i in items)]:
+        if not isinstance(cmds, list) or not all(isinstance(c, str) for c in cmds):
+            raise ValueError("verify must be a list of shell commands (strings)")
+    tasks = [Task(**{"extra_rules": rules, "verify": verify, **item}) for item in items]
     ids = [t.id for t in tasks]
     dupes = {i for i in ids if ids.count(i) > 1}
     if dupes:

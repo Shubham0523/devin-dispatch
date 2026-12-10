@@ -1,3 +1,6 @@
+verify:
+- bash tests/forge-pr-text.sh
+- bash tests/forge-contract.sh
 setup:
 - 'true'
 rules:

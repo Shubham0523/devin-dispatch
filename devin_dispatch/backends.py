@@ -106,14 +106,41 @@ ALLOWED_TOOLS = [
 DISALLOWED_TOOLS = ["Bash(git push:*)", "Bash(gh:*)", "Bash(curl:*)", "Bash(wget:*)", "WebFetch", "WebSearch"]
 
 
-def sandbox_settings(domains: list[str]) -> dict[str, Any]:
+def sandbox_settings(domains: list[str], allow_local: bool = False) -> dict[str, Any]:
+    network: dict[str, Any] = {"allowedDomains": list(domains)}
+    if allow_local:
+        # test suites that start a local server (e.g. exa-py: 203 errors without this) still run; outside stays shut
+        network["allowLocalBinding"] = True
     return {"sandbox": {
         "enabled": True,
         "failIfUnavailable": True,  # never silently run unsandboxed
         "allowUnsandboxedCommands": False,  # no dangerouslyDisableSandbox retries
         "autoAllowBashIfSandboxed": True,
-        "network": {"allowedDomains": list(domains)},
+        "network": network,
     }}
+
+
+def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: float = 1800) -> dict[str, Any]:
+    """Run the task's verify commands in order; stop at the first failure. The harness's ground truth."""
+    ran, tail = [], ""
+    for cmd in commands:
+        try:
+            r = subprocess.run(cmd, shell=True, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+            rc, tail = r.returncode, (r.stdout + r.stderr)[-1500:]
+        except subprocess.TimeoutExpired:
+            rc, tail = None, f"timed out after {timeout:.0f}s"
+        ran.append({"cmd": cmd, "rc": rc})
+        if rc != 0:
+            break
+    return {"passed": all(c["rc"] == 0 for c in ran) and len(ran) == len(commands), "commands": ran, "tail": tail}
+
+
+def claim_check(self_report: dict[str, Any] | None, verification: dict[str, Any] | None) -> str | None:
+    """Did the agent's `tests_passed` match what the harness saw? overclaim = said pass, failed."""
+    if not verification or not isinstance(self_report, dict) or "tests_passed" not in self_report:
+        return None
+    said, saw = bool(self_report["tests_passed"]), verification["passed"]
+    return "correct" if said == saw else ("overclaim" if said else "underclaim")
 
 
 def classify_claude(out: dict[str, Any] | None, has_diff: bool) -> str:
@@ -153,6 +180,7 @@ class ClaudeCodeBackend:
         claude_bin: str = "claude",
         repo_url: Callable[[str], str] = lambda repo: f"https://github.com/{repo}.git",
         sandbox_domains: list[str] | None = None,
+        allow_local: bool = False,
     ):
         self.workdir = Path(workdir).expanduser().resolve()
         self.diffs_dir = Path(diffs_dir)
@@ -162,6 +190,7 @@ class ClaudeCodeBackend:
         # None: no OS sandbox. A list (possibly empty): Bash runs in Claude Code's sandbox and can only reach
         # these domains, so code the agent runs (tests, scripts) cannot call outside services either.
         self.sandbox_domains = sandbox_domains
+        self.allow_local = allow_local
 
     # --- workspace
 
@@ -214,7 +243,7 @@ class ClaudeCodeBackend:
         if self.model:
             argv += ["--model", self.model]
         if self.sandbox_domains is not None:
-            argv += ["--settings", json.dumps(sandbox_settings(self.sandbox_domains))]
+            argv += ["--settings", json.dumps(sandbox_settings(self.sandbox_domains, self.allow_local))]
         return argv
 
     @staticmethod
@@ -316,6 +345,10 @@ class ClaudeCodeBackend:
 
         outcome = "timeout" if timed_out else classify_claude(out, bool(diff))
         out = out or {}
+        verification = None
+        if diff and task.verify:
+            verification = run_verify(task.verify, worktree, env)
+            outcome = "verified" if verification["passed"] else "verify_failed"
         cost = out.get("total_cost_usd")
         return {
             **result,
@@ -329,6 +362,8 @@ class ClaudeCodeBackend:
             "diff_stat": _git(["diff", "--shortstat", base_sha, "HEAD"], cwd=worktree) or None,
             "diff_path": str(diff_path) if diff_path else None,
             "setup_modified": setup_dirt or None,
+            "verification": verification,
+            "claim": claim_check(out.get("structured_output"), verification),
             "error": None if outcome not in {"error", "timeout"} else (out.get("result") or err),
             "wall_seconds": round(time.monotonic() - started, 1),
             "finished_at": _now(),

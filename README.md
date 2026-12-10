@@ -30,13 +30,16 @@ tasks/*.yaml ─> check (issue still free?) ─> prompt builder ─> backend ─
 - **Scouting.** `devin-dispatch scout owner/repo ...` lists open issues filed by the project's own team that have no PR, no assignee and no claim in the issue or its comments ("I'd like to work on this", "happy to send a PR"), and skips issues marked as not open for contribution. It also prints why every other issue was skipped.
 - **Backlog check.** `devin-dispatch check` confirms each issue is open, unassigned and has no linked PR before anything is dispatched.
 - **Least privilege for local agents.** The agent may read, edit, run tests and commit, and is denied `git push`, `gh`, `curl` and web access. Work stays on a local `agent/<task-id>` branch. The diff is saved for human review, and a human decides whether to open a PR.
-- **Network sandbox (opt-in).** With `--sandbox`, the agent's shell runs in Claude Code's OS sandbox with no network, apart from any `--allow-domain` entries. The sandbox can't fall back to running unsandboxed. Without it, denying `curl` doesn't stop code the agent runs from reaching the internet: a pilot run reached ElevenLabs that way. A live probe with `--sandbox` was blocked (`deny network-outbound example.com:443`).
+- **Network sandbox (opt-in).** With `--sandbox`, the agent's shell runs in Claude Code's OS sandbox with no network, apart from any `--allow-domain` entries. `--allow-local` also lets test suites bind localhost ports (confirmed live: local bind works, example.com stays blocked). The sandbox can't fall back to running unsandboxed. Without it, denying `curl` doesn't stop code the agent runs from reaching the internet: a pilot run reached ElevenLabs that way. A live probe with `--sandbox` was blocked (`deny network-outbound example.com:443`).
 - **Environments outside the diff.** Per-task setup (for example a venv) lives outside the worktree. Files that setup creates or rewrites inside it (egg-info, a lockfile) are kept out of the agent's diff and listed under `setup_modified`.
 - **Structured self-report.** Every session ends with the same JSON: summary, confidence, tests passed, blockers.
+- **Harness verification.** A task file can list `verify:` commands (the project's own tests). The harness runs them itself after the agent finishes, so the outcome is `verified` or `verify_failed` from exit codes, not the agent's report. `devin-dispatch verify` re-checks a finished run. Review test changes in the diff: an agent can weaken a test.
+- **Self-report accuracy.** Each verified or replay-scored run records whether the agent's "tests pass" claim was correct, an overclaim or an underclaim. Across the pilots so far, Claude Code's claim was right 7 of 11 times (1 overclaim, 3 underclaims).
+- **Track record.** `devin-dispatch track` rolls every pilot into one table: success, cost, claim accuracy and real upstream merges. `devin-dispatch submitted` records the PR a human opened, and `track --refresh` follows it to merged or closed.
 - **Outcome labels.** `changes_ready`, `changes_untested`, `needs_human`, `no_changes`, `budget_exceeded`, `timeout`, `setup_failed` (Claude Code); `pr_opened`, `needs_human`, `finished_no_pr`, `billing_limit`, `stalled` (Devin); `error` and `dispatch_failed` (both).
 - **Safe to re-run.** Results go to an append-only JSONL log, and finished tasks are skipped. Reports never add ACUs and dollars together.
 - **Gemini guardrails.** The `gemini` backend runs Antigravity (`agy`), the Gemini CLI's replacement for personal Google accounts. Its tool approval is all-or-nothing, so the backend adds its own: a `gh` that always fails, `GH_TOKEN` removed, and a dead push URL on the clone. It has no dollar cap, so the timeout is the cap. `agy --sandbox` does not cut network: a `curl` probe got through.
-- **Tests.** 61 tests, with no network: a fake Devin API, a fake `claude` binary, a fake `agy` binary, and local git repos.
+- **Tests.** 74 tests, with no network: a fake Devin API, a fake `claude` binary, a fake `agy` binary, and local git repos.
 
 ## Usage
 
@@ -65,6 +68,9 @@ export DEVIN_API_KEY=cog_...  DEVIN_ORG_ID=org-...
 uv run devin-dispatch run tasks/dask-distributed.yaml --agent devin --log pilot/dask-devin/results.jsonl
 
 uv run devin-dispatch report --log pilot/dask-claude-code/results.jsonl
+
+# Track record across every pilot (add --refresh to update PR states from GitHub)
+uv run devin-dispatch track
 
 # Test the Devin path without credits
 uv run devin-dispatch mock-server &

@@ -1,0 +1,74 @@
+"""Track record across pilots: verify config, claim accuracy, PR outcomes."""
+import json
+
+import pytest
+
+from devin_dispatch.report import claim_of, refresh_prs, summarise, to_markdown, track_logs
+from devin_dispatch.tasks import load_tasks
+
+
+def row(task_id, outcome, said=None, agent="claude-code", **kw):
+    r = {"task_id": task_id, "task_type": "bugfix", "repo": "a/b", "agent": agent, "outcome": outcome, "cost": 1.0}
+    if said is not None:
+        r["self_report"] = {"tests_passed": said}
+    return {**r, **kw}
+
+
+def test_top_level_verify_applies_unless_task_overrides(tmp_path):
+    f = tmp_path / "t.yaml"
+    f.write_text("verify: [pytest -q]\ntasks:\n"
+                 "- {id: a, repo: o/r, type: bugfix, title: t, description: d}\n"
+                 "- {id: b, repo: o/r, type: bugfix, title: t, description: d, verify: [make test]}\n")
+    a, b = load_tasks(f)
+    assert a.verify == ["pytest -q"] and b.verify == ["make test"]
+
+
+def test_verify_must_be_strings(tmp_path):
+    f = tmp_path / "t.yaml"
+    f.write_text("verify: [{run: pytest}]\ntasks: []\n")
+    with pytest.raises(ValueError, match="verify"):
+        load_tasks(f)
+
+
+@pytest.mark.parametrize("r,expected", [
+    (row("x", "resolved", said=True), "correct"),
+    (row("x", "unresolved", said=True), "overclaim"),
+    (row("x", "resolved", said=False), "underclaim"),
+    (row("x", "changes_ready", said=True), None),  # nothing checked it
+    (row("x", "verify_failed", said=True, claim="overclaim"), "overclaim"),
+])
+def test_claim_of(r, expected):
+    assert claim_of(r) == expected
+
+
+def test_track_prefers_scored_log_and_counts_merges(tmp_path):
+    (tmp_path / "replay").mkdir()
+    (tmp_path / "replay" / "results.jsonl").write_text(json.dumps(row("r1", "changes_ready", said=True)) + "\n")
+    (tmp_path / "replay" / "scored.jsonl").write_text(json.dumps(row("r1", "unresolved", said=True)) + "\n")
+    (tmp_path / "live").mkdir()
+    (tmp_path / "live" / "results.jsonl").write_text(json.dumps(row("l1", "changes_ready")) + "\n")
+    (tmp_path / "live" / "prs.json").write_text(json.dumps({"l1": {"url": "u1", "pr_state": "open"}}))
+    (tmp_path / "notes").mkdir()  # a folder without a log is ignored
+
+    assert refresh_prs(tmp_path, lambda url: "merged") == 1
+    rows = track_logs(tmp_path)
+    assert [r["outcome"] for r in rows] == ["changes_ready", "unresolved"]
+    o = summarise(rows)["claude-code"]["overall"]
+    assert o["merged"] == 1 and o["claims"] == {"overclaim": 1}
+    assert "overclaimed 1" in to_markdown(summarise(rows))
+
+
+def test_verify_command_rechecks_a_finished_run(tmp_path):
+    from typer.testing import CliRunner
+    from devin_dispatch.cli import app
+    tasks = tmp_path / "t.yaml"
+    tasks.write_text("verify: ['test -f fixed.txt']\ntasks:\n- {id: t1, repo: o/r, type: bugfix, title: t, description: d}\n")
+    wt = tmp_path / "work" / "o__r" / "t1"
+    wt.mkdir(parents=True)
+    log = tmp_path / "pilot" / "results.jsonl"
+    log.parent.mkdir()
+    log.write_text(json.dumps({**row("t1", "changes_ready", said=True), "repo": "o/r", "diff_path": "x.diff"}) + "\n")
+    res = CliRunner().invoke(app, ["verify", str(tasks), "--log", str(log), "--workdir", str(tmp_path / "work")])
+    assert res.exit_code == 0, res.output
+    out = json.loads((log.parent / "verified.jsonl").read_text())
+    assert out["outcome"] == "verify_failed" and out["claim"] == "overclaim" and out["agent_outcome"] == "changes_ready"
