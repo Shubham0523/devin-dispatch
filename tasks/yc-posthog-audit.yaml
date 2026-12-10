@@ -1,0 +1,30 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync --quiet --python 3.12 --all-groups
+- uv pip install --quiet --python "$VENV/bin/python" -e ".[test]"
+verify:
+- '"$VENV/bin/python" -m pytest posthog/test -q -p no:cacheprovider'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Follow AGENTS.md and AI_POLICY.md: the human will disclose AI use and must be able to explain the fix, so explain the root
+  cause plainly in your summary.'
+tasks:
+- id: yc-posthog-audit
+  repo: PostHog/posthog-python
+  type: audit
+  title: 'Bug hunt: PostHog/posthog-python'
+  description: PostHog's Python SDK (product analytics, YC W20). Hunt for one real, provable bug in capture/batching, feature-flag
+    evaluation, retries, request handling or the AI/LLM integrations.
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing offline test suite still passes
+  max_budget_usd: 3

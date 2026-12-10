@@ -227,7 +227,7 @@ def test_verify_pass_marks_verified_and_claim_correct(env):
 def test_verify_fail_catches_an_overclaim(env):
     r = env["make"]("success").run(task(verify=["true", "exit 4", "echo never"]))
     assert r["outcome"] == "verify_failed" and r["claim"] == "overclaim"
-    assert [c["rc"] for c in r["verification"]["commands"]] == [0, 4]  # stops at the first failure
+    assert [c["rc"] for c in r["verification"]["commands"]] == [0, 4, 0]  # every command runs, for the baseline
 
 
 def test_verify_skipped_without_changes(env):
@@ -240,3 +240,30 @@ def test_allow_local_binding_in_sandbox(env):
     argv = json.loads(env["argv"].read_text())["argv"]
     net = json.loads(argv[argv.index("--settings") + 1])["sandbox"]["network"]
     assert net == {"allowedDomains": [], "allowLocalBinding": True}
+
+
+def test_pre_existing_failures_do_not_count_against_the_agent(env):
+    # red before and after, same failing test: the change added nothing broken
+    r = env["make"]("success").run(task(verify=['echo "FAILED tests/t.py::old"; exit 1']))
+    v = r["verification"]
+    assert r["outcome"] == "verified" and v["mode"] == "no_new_failures"
+    assert v["baseline_failures"] == 1 and v["new_failures"] == []
+
+
+def test_a_new_failure_is_caught_against_the_baseline(env):
+    cmd = 'echo "FAILED tests/t.py::old"; test -f agent_change.txt && echo "FAILED tests/t.py::new"; exit 1'
+    r = env["make"]("success").run(task(verify=[cmd]))
+    assert r["outcome"] == "verify_failed" and r["verification"]["new_failures"] == ["tests/t.py::new"]
+    wt = env["tmp"] / "work" / "acme__widgets" / "t1"
+    assert (wt / "agent_change.txt").exists()  # the agent's work is put back after the baseline run
+
+
+@pytest.mark.parametrize("out,expected", [
+    ("FAILED tests/a.py::t1 - assert\nERROR tests/b.py::t2", {"tests/a.py::t1", "tests/b.py::t2"}),
+    (" FAIL  tests/x.test.ts > suite > case\n", {"tests/x.test.ts > suite > case"}),
+    ("✖ parseEnv drops a comment (3.1ms)\n", {"parseEnv drops a comment"}),
+    ("FAIL: a check\nPASS: other\n", {"a check"}),
+])
+def test_failing_tests_parses_common_runners(out, expected):
+    from devin_dispatch.backends import failing_tests
+    assert failing_tests(out) == expected

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -120,19 +121,57 @@ def sandbox_settings(domains: list[str], allow_local: bool = False) -> dict[str,
     }}
 
 
-def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: float = 1800) -> dict[str, Any]:
-    """Run the task's verify commands in order; stop at the first failure. The harness's ground truth."""
-    ran, tail = [], ""
+# Failing-test lines in common runners' output: pytest, vitest/jest, node --test, and plain "FAIL: name" scripts.
+_FAIL_LINE = re.compile(r"^(?:(?:FAILED|ERROR) (\S+)| FAIL  (.+?)\s*$|✖ (.+?)(?: \([\d.]+m?s\))?\s*$|FAIL: (.+?)\s*$)", re.M)
+
+
+def failing_tests(output: str) -> set[str]:
+    return {next(g for g in m.groups() if g) for m in _FAIL_LINE.finditer(output)}
+
+
+def _run_cmds(commands: list[str], cwd: Path, env: dict[str, str], timeout: float) -> tuple[list[dict], str]:
+    ran, out = [], ""
     for cmd in commands:
         try:
             r = subprocess.run(cmd, shell=True, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
-            rc, tail = r.returncode, (r.stdout + r.stderr)[-1500:]
+            rc, text = r.returncode, r.stdout + r.stderr
         except subprocess.TimeoutExpired:
-            rc, tail = None, f"timed out after {timeout:.0f}s"
+            rc, text = None, f"timed out after {timeout:.0f}s"
         ran.append({"cmd": cmd, "rc": rc})
-        if rc != 0:
-            break
-    return {"passed": all(c["rc"] == 0 for c in ran) and len(ran) == len(commands), "commands": ran, "tail": tail}
+        out += text
+    return ran, out
+
+
+def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: float = 1800,
+               base_sha: str | None = None) -> dict[str, Any]:
+    """Run the task's verify commands: the harness's ground truth, not the agent's report.
+
+    Passes outright if every command exits 0. With base_sha, a red suite can still pass: the same commands run on
+    the original code (the agent's changed files put back to base_sha, files it added removed), and the change
+    passes when it adds no failing test the original code did not already have.
+    """
+    ran, out = _run_cmds(commands, cwd, env, timeout)
+    result = {"passed": all(c["rc"] == 0 for c in ran), "commands": ran, "tail": out[-1500:]}
+    if result["passed"] or not base_sha:
+        return result
+    after = failing_tests(out)
+    if not after:  # red but no parseable failures (crash, timeout, missing tool): nothing to compare
+        return result
+    changed = _git(["diff", "--name-status", "--no-renames", base_sha, "HEAD"], cwd=cwd).splitlines()
+    added = [line.split("\t", 1)[1] for line in changed if line.startswith("A")]
+    try:
+        if changed:
+            _git(["checkout", base_sha, "--", "."], cwd=cwd)
+            for f in added:
+                (cwd / f).unlink(missing_ok=True)
+        _, base_out = _run_cmds(commands, cwd, env, timeout)
+    finally:
+        _git(["checkout", "HEAD", "--", "."], cwd=cwd)
+    before = failing_tests(base_out)
+    new = sorted(after - before)
+    result.update(baseline_failures=len(before), new_failures=new, passed=not new and bool(before),
+                  mode="no_new_failures")
+    return result
 
 
 def claim_check(self_report: dict[str, Any] | None, verification: dict[str, Any] | None) -> str | None:
@@ -347,7 +386,7 @@ class ClaudeCodeBackend:
         out = out or {}
         verification = None
         if diff and task.verify:
-            verification = run_verify(task.verify, worktree, env)
+            verification = run_verify(task.verify, worktree, env, base_sha=base_sha)
             outcome = "verified" if verification["passed"] else "verify_failed"
         cost = out.get("total_cost_usd")
         return {
@@ -361,6 +400,7 @@ class ClaudeCodeBackend:
             "self_report": out.get("structured_output"),
             "diff_stat": _git(["diff", "--shortstat", base_sha, "HEAD"], cwd=worktree) or None,
             "diff_path": str(diff_path) if diff_path else None,
+            "base_sha": base_sha,
             "setup_modified": setup_dirt or None,
             "verification": verification,
             "claim": claim_check(out.get("structured_output"), verification),

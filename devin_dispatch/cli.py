@@ -82,7 +82,9 @@ def verify(tasks_file: Path = typer.Argument(...),
         t = tasks.get(r["task_id"])
         wt = workdir / r["repo"].replace("/", "__") / r["task_id"]
         if t and t.verify and r.get("diff_path") and wt.exists():
-            v = run_verify(t.verify, wt, dict(os.environ))
+            base = r.get("base_sha") or subprocess.run(["git", "merge-base", "HEAD", "origin/HEAD"], cwd=wt,
+                                                       capture_output=True, text=True).stdout.strip() or None
+            v = run_verify(t.verify, wt, dict(os.environ, VENV=str(wt.parent / "venvs" / r["task_id"])), base_sha=base)
             r = {**r, "agent_outcome": r["outcome"], "verification": v,
                  "outcome": "verified" if v["passed"] else "verify_failed",
                  "claim": claim_check(r.get("self_report"), v)}
