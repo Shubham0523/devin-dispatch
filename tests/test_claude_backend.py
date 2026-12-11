@@ -292,3 +292,19 @@ def test_a_failure_that_does_not_repeat_is_flaky_not_new(env, tmp_path):
     r = env["make"]("success").run(task(verify=[cmd]))
     v = r["verification"]
     assert r["outcome"] == "verified" and v["flaky"] == ["tests/t.py::flaky"] and v["new_failures"] == []
+
+
+
+def test_proof_ignores_unrelated_tests_that_flip_by_chance():
+    from devin_dispatch.backends import proof_tests
+    old = "FAILED tests/unit/cost/test_dispatch.py::t[a]\nFAILED tests/unit/test_router.py::flaky\n"
+    assert proof_tests(old, "", ["litellm/cost.py", "tests/unit/cost/test_dispatch.py"]) == \
+        ["tests/unit/cost/test_dispatch.py::t[a]"]
+    vitest_old = " FAIL  mcp/dependencies.test.ts > suite > case\n FAIL  other.test.ts > x\n"
+    assert proof_tests(vitest_old, "", ["mcp/dependencies.ts", "mcp/dependencies.test.ts"]) == \
+        ["mcp/dependencies.test.ts > suite > case"]
+    # plain-sentence names (shell test scripts) carry no path: kept
+    assert proof_tests("FAIL: the go-ahead is kept\n", "", ["forge.yml", "tests/forge-contract.sh"]) == \
+        ["the go-ahead is kept"]
+    # no test files touched (e.g. a scripted check): keep everything
+    assert proof_tests("FAIL: a check\n", "", ["src/x.sh"]) == ["a check"]

@@ -167,6 +167,26 @@ def _with_files_at_base(cwd: Path, base_sha: str, keep_tests: bool):
     return cm()
 
 
+def proof_tests(old_out: str, after_out: str, changed: list[str]) -> list[str]:
+    """Tests that fail on the original code and pass with the change.
+
+    In a big flaky suite unrelated tests flip by chance, so when the agent touched test files, only tests named in
+    those files count.
+    """
+    tests = sorted(failing_tests(old_out) - failing_tests(after_out))
+    test_files = [f for f in changed if _TEST_PATH.search(f)]
+    if not test_files:
+        return tests
+
+    def in_touched_file(t: str) -> bool:
+        head = t.split("::")[0].split(" ")[0]
+        if not re.search(r"\.[a-z]{1,4}$", head):  # a plain description ("FAIL: the go-ahead is kept"): keep it
+            return True
+        return any(f == head or f.endswith("/" + head) or head.endswith(f) for f in test_files)
+
+    return [t for t in tests if in_touched_file(t)]
+
+
 def prove(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, after_out: str,
           timeout: float = 1800) -> dict[str, Any]:
     """Fail-then-pass proof: run the verify commands with the agent's tests but the ORIGINAL source code.
@@ -179,7 +199,7 @@ def prove(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, af
         if not reverted:
             return {"proven": False, "tests": [], "note": "no source files changed"}
         _, old_out = _run_cmds(commands, cwd, env, timeout)
-    tests = sorted(failing_tests(old_out) - failing_tests(after_out))
+    tests = proof_tests(old_out, after_out, changed)
     result = {"proven": bool(tests), "tests": tests[:20]}
     if not tests and not any(_TEST_PATH.search(f) for f in changed):
         result["note"] = ("no separate test file changed: tests may share a file with the source "

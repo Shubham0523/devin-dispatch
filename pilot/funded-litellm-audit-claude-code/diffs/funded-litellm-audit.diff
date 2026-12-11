@@ -1,0 +1,43 @@
+diff --git a/litellm/cost/chat/providers/together_ai.py b/litellm/cost/chat/providers/together_ai.py
+index 7e972eb73ea..eb0e38b92bf 100644
+--- a/litellm/cost/chat/providers/together_ai.py
++++ b/litellm/cost/chat/providers/together_ai.py
+@@ -41,7 +41,7 @@ def get_model_params_and_category(model_name: str, call_type: CallTypes) -> str:
+     if call_type == CallTypes.embedding or call_type == CallTypes.aembedding:
+         return get_model_params_and_category_embeddings(model_name=model_name)
+     model_name = model_name.lower()
+-    re_params_match: Final = re.search(r"(\d+b)", model_name)  # catch all decimals like 3b, 70b, etc
++    re_params_match: Final = re.search(r"(\d+(?:\.\d+)?b)", model_name)  # catch all decimals like 3b, 1.8b, 70b, etc
+     category = None
+     if re_params_match is not None:
+         params_match = str(re_params_match.group(1))
+diff --git a/tests/unit/cost/test_dispatch.py b/tests/unit/cost/test_dispatch.py
+index 9f7ce626a61..96de8387f0b 100644
+--- a/tests/unit/cost/test_dispatch.py
++++ b/tests/unit/cost/test_dispatch.py
+@@ -9727,6 +9727,25 @@ def test_together_ai_qwen_completion_cost():
+     assert response == "together-ai-41.1b-80b"
+ 
+ 
++@pytest.mark.parametrize(
++    "model, size_band",
++    [
++        ("together_ai/Qwen/Qwen1.5-0.5B-Chat", "together-ai-up-to-4b"),
++        ("together_ai/Qwen/Qwen1.5-1.8B-Chat", "together-ai-up-to-4b"),
++        ("together_ai/example/unlisted-8.5b-chat", "together-ai-8.1b-21b"),
++    ],
++)
++def test_together_ai_decimal_model_size_is_billed_in_its_own_band(model, size_band, monkeypatch):
++    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
++    monkeypatch.setattr(litellm, "model_cost", litellm.get_model_cost_map(url=""))
++    usage = litellm.Usage(prompt_tokens=1000, completion_tokens=500, total_tokens=1500)
++
++    cost = completion_cost(completion_response=litellm.ModelResponse(model=model, usage=usage), model=model)
++
++    band = litellm.model_cost[size_band]
++    assert cost == pytest.approx(1000 * band["input_cost_per_token"] + 500 * band["output_cost_per_token"])
++
++
+ @pytest.mark.parametrize("provider", ["gemini"])
+ def test_gemini_completion_cost(provider):
+     """
