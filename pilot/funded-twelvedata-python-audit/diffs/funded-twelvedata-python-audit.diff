@@ -1,0 +1,33 @@
+diff --git a/src/twelvedata/endpoints.py b/src/twelvedata/endpoints.py
+index 426a3ee..e1e4777 100644
+--- a/src/twelvedata/endpoints.py
++++ b/src/twelvedata/endpoints.py
+@@ -610,6 +610,8 @@ class PriceEndpoint(AsMixin, Endpoint):
+             params["dp"] = self.dp
+         if self.prepost is not None:
+             params["prepost"] = self.prepost
++        if self.mic_code is not None:
++            params["mic_code"] = self.mic_code
+ 
+         params["format"] = format
+         params["apikey"] = self.ctx.apikey
+diff --git a/tests/test_price_params.py b/tests/test_price_params.py
+new file mode 100644
+index 0000000..3c1faa5
+--- /dev/null
++++ b/tests/test_price_params.py
+@@ -0,0 +1,14 @@
++# coding: utf-8
++
++from unittest.mock import MagicMock
++
++from twelvedata import TDClient
++
++
++def test_price_forwards_mic_code():
++    http_client = MagicMock()
++    td = TDClient("demo", http_client=http_client)
++    td.price(symbol="AAPL", mic_code="XNGS").execute()
++
++    _, kwargs = http_client.get.call_args
++    assert kwargs["params"]["mic_code"] == "XNGS"

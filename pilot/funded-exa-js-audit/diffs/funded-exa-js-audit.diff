@@ -1,0 +1,56 @@
+diff --git a/src/agent/client.ts b/src/agent/client.ts
+index 45e15c1..61f2e82 100644
+--- a/src/agent/client.ts
++++ b/src/agent/client.ts
+@@ -156,7 +156,10 @@ async function* streamAgentEvents(
+         doneReading = true;
+         break;
+       }
++      // SSE lines end in LF, CRLF or CR. A CR at the end of the buffer waits
++      // for the next chunk, which may start with its LF.
+       buffer += decoder.decode(value, { stream: true });
++      buffer = buffer.replace(/\r\n|\r(?!$)/g, "\n");
+ 
+       const parts = buffer.split("\n\n");
+       buffer = parts.pop() ?? "";
+diff --git a/test/unit/agent.test.ts b/test/unit/agent.test.ts
+index 33679ef..7b2d367 100644
+--- a/test/unit/agent.test.ts
++++ b/test/unit/agent.test.ts
+@@ -325,6 +325,36 @@ describe("Agent API", () => {
+     ]);
+   });
+ 
++  it("streams Agent run events from an SSE body with CRLF line endings", async () => {
++    const { exa } = scriptedExa([
++      createSseResponse([
++        'id: 1\r\nevent: agent_run.created\r\ndata: {"id":"agent_run_123"}\r\n\r\n',
++        // A CRLF pair split across two chunks.
++        'id: 2\r\nevent: agent_run.completed\r\ndata: {"status":"completed"}\r',
++        "\n\r\n",
++      ]),
++    ]);
++
++    const events = await exa.agent.runs.create({
++      query: "Find companies.",
++      stream: true,
++    });
++
++    const collected = [];
++    for await (const event of events) {
++      collected.push(event);
++    }
++
++    expect(collected).toEqual([
++      { id: "1", event: "agent_run.created", data: { id: "agent_run_123" } },
++      {
++        id: "2",
++        event: "agent_run.completed",
++        data: { status: "completed" },
++      },
++    ]);
++  });
++
+   it("streams created Agent run events with SSE and legacy beta headers from the beta namespace", async () => {
+     const { exa, sent } = scriptedExa([
+       createSseResponse([
