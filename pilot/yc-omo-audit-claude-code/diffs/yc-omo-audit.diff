@@ -1,0 +1,40 @@
+diff --git a/packages/hashline-core/src/edit-operations.test.ts b/packages/hashline-core/src/edit-operations.test.ts
+index 02644bf743..381ef5d6ca 100644
+--- a/packages/hashline-core/src/edit-operations.test.ts
++++ b/packages/hashline-core/src/edit-operations.test.ts
+@@ -111,6 +111,22 @@ describe("hashline edit operations", () => {
+     expect(result).toEqual("line 1\nbefore line 2\nmodified line 2\nline 3")
+   })
+ 
++  it("places append after the whole multi-line replacement when both target same line", () => {
++    //#given
++    const content = "line 1\nline 2\nline 3"
++    const lines = content.split("\n")
++    const edits: HashlineEdit[] = [
++      { op: "replace", pos: anchorFor(lines, 2), lines: ["new 2a", "new 2b"] },
++      { op: "append", pos: anchorFor(lines, 2), lines: "after line 2" },
++    ]
++
++    //#when
++    const result = applyHashlineEdits(content, edits)
++
++    //#then
++    expect(result).toEqual("line 1\nnew 2a\nnew 2b\nafter line 2\nline 3")
++  })
++
+   it("deduplicates identical insert edits in one pass", () => {
+     //#given
+     const content = "line 1\nline 2"
+diff --git a/packages/hashline-core/src/edit-operations.ts b/packages/hashline-core/src/edit-operations.ts
+index 13b010f955..d3e0bf1e67 100644
+--- a/packages/hashline-core/src/edit-operations.ts
++++ b/packages/hashline-core/src/edit-operations.ts
+@@ -35,7 +35,7 @@ export function applyHashlineEditsWithReport(content: string, edits: HashlineEdi
+   }
+ 
+   const dedupeResult = dedupeEdits(edits)
+-  const EDIT_PRECEDENCE: Record<string, number> = { replace: 0, append: 1, prepend: 2 }
++  const EDIT_PRECEDENCE: Record<string, number> = { append: 0, replace: 1, prepend: 2 }
+   const sortedEdits = [...dedupeResult.edits].sort((a, b) => {
+     const lineA = getEditLineNumber(a)
+     const lineB = getEditLineNumber(b)

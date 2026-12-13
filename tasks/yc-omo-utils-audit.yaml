@@ -1,0 +1,34 @@
+setup:
+- bun install --ignore-scripts
+verify:
+- >-
+  set -o pipefail; bun test packages/utils packages/boulder-state packages/skills-loader-core
+  packages/claude-code-compat-core packages/comment-checker-core 2>&1
+  | sed -E -e 's/ \[[0-9.]+m?s\]$//' -e 's/^\(fail\) /FAIL: /'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  parsing, path handling, edits that lose or corrupt data, config merging, or retries.
+- 'Prove it first: write a test in the repo''s existing test framework (bun test, a *.test.ts next to the source) that FAILS
+  on the current code. Then make the smallest fix that makes it pass. Run the scoped suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Work only in these packages: utils, boulder-state, skills-loader-core, claude-code-compat-core,
+  comment-checker-core. Do not run setup.sh, builds, live harness QA or the whole-repo suite: they need network and API keys.'
+tasks:
+- id: yc-omo-utils-audit
+  repo: code-yeongyu/oh-my-openagent
+  type: audit
+  title: 'Bug hunt: code-yeongyu/oh-my-openagent'
+  description: 'oh-my-openagent (OmO) by Sisyphus Labs (YC W27): an agent harness plugin for OpenCode, Codex and Claude Code.
+    Hunt for one real, provable bug in its shared core packages: utils (paths, JSONC, prompt gate), boulder-state
+    work tracking, skill loading and precedence, Claude Code compatibility (settings, hooks, .mcp.json), or the comment
+    checker. A hashline precedence bug is already known: skip hashline-core.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing scoped test suite still passes
+  max_budget_usd: 3

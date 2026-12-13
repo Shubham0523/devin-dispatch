@@ -1,0 +1,31 @@
+setup:
+- bun install --ignore-scripts
+verify:
+- >-
+  set -o pipefail; bun test ./test/ ./scripts/ 2>&1
+  | sed -E -e 's/ \[[0-9.]+m?s\]$//' -e 's/^\(fail\) /FAIL: /'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  parsing, path handling, edits that lose or corrupt data, config merging, or retries.
+- 'Prove it first: write a test in the repo''s existing test framework (bun test, a *.test.ts next to the source) that FAILS
+  on the current code. Then make the smallest fix that makes it pass. Run the scoped suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Put new tests in test/ (bun test). Follow CONTRIBUTING.md. test/e2e*.test.ts need herdr/hc servers: do not rely on them.'
+tasks:
+- id: yc-dori-audit
+  repo: sisyphuslabs/dori-superagent
+  type: audit
+  title: 'Bug hunt: sisyphuslabs/dori-superagent'
+  description: 'Dori superagent by Sisyphus Labs (YC W27): a TypeScript harness that runs coding agents in lanes with an
+    inbox, gate and verdicts. Hunt for one real, provable bug in CLI arg parsing, the inbox/lock files, gate verdicts,
+    store journal, target resolution, or shell quoting.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing offline test suite still passes
+  max_budget_usd: 3

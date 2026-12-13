@@ -1,0 +1,44 @@
+diff --git a/libs/knowledge-graph/graph-context/bm25.ts b/libs/knowledge-graph/graph-context/bm25.ts
+index 4c8d570..a33c9d9 100644
+--- a/libs/knowledge-graph/graph-context/bm25.ts
++++ b/libs/knowledge-graph/graph-context/bm25.ts
+@@ -65,7 +65,7 @@ export function tokenize(text: string): string[] {
+ 
+ function expandIdentifierTokens(token: string): string[] {
+   const parts = new Set<string>([token]);
+-  for (const segment of token.split(/[_-]+/)) {
++  for (const segment of token.split(/[_\-/.]+/)) {
+     if (segment.length === 0) continue;
+     parts.add(segment);
+     for (const piece of splitCamelCase(segment)) {
+diff --git a/tests/bm25-path-tokens.test.mjs b/tests/bm25-path-tokens.test.mjs
+new file mode 100644
+index 0000000..c3f802a
+--- /dev/null
++++ b/tests/bm25-path-tokens.test.mjs
+@@ -0,0 +1,25 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++
++const { tokenize, scoreBm25 } = await import(
++  new URL("../dist/libs/knowledge-graph/graph-context/bm25.js", import.meta.url)
++);
++const { graphContextConfig } = await import(
++  new URL("../dist/libs/knowledge-graph/graph-context/config.js", import.meta.url)
++);
++
++test("tokenize splits file paths into directory and file-name sub-tokens", () => {
++  const tokens = tokenize("libs/auth/handler.ts");
++  assert.ok(tokens.includes("libs/auth/handler.ts"), "keeps the full path");
++  assert.ok(tokens.includes("auth"), "emits directory segment");
++  assert.ok(tokens.includes("handler"), "emits file stem");
++});
++
++test("bm25 matches a plain-word query against a file path in a document", () => {
++  const documents = [
++    { key: "doc:path", text: "Relevant files: - libs/auth/handler.ts" },
++    { key: "doc:other", text: "Unrelated billing notes" },
++  ];
++  const ranked = scoreBm25("auth handler", documents, graphContextConfig);
++  assert.equal(ranked[0]?.id, "doc:path");
++});

@@ -1,0 +1,46 @@
+diff --git a/src/inbox-files.ts b/src/inbox-files.ts
+index a75746d..a3d12e4 100644
+--- a/src/inbox-files.ts
++++ b/src/inbox-files.ts
+@@ -10,15 +10,20 @@ import type { QueuedMessage } from "./store-types.ts";
+ // entries an older writer still appends to the old file are merged into it by the next flush.
+ 
+ const HC_PREFIX = "hc--";
++const OMO_HOST_PREFIX = "omo-host--";
+ const SUFFIX = ".jsonl";
+ 
+ export function inboxFile(root: string, ref: SessionRef): string {
+-  const name = ref.runtime === "herdr" ? ref.id.replaceAll(":", "_") : `${HC_PREFIX}${ref.id}`;
++  const name =
++    ref.runtime === "herdr"
++      ? ref.id.replaceAll(":", "_")
++      : `${ref.runtime === "hc" ? HC_PREFIX : OMO_HOST_PREFIX}${ref.id}`;
+   return join(root, "inbox", `${name}${SUFFIX}`);
+ }
+ 
+ function refOfFile(name: string): SessionRef {
+   const stem = name.slice(0, -SUFFIX.length);
++  if (stem.startsWith(OMO_HOST_PREFIX)) return { runtime: "omo-host", id: stem.slice(OMO_HOST_PREFIX.length) };
+   return stem.startsWith(HC_PREFIX)
+     ? { runtime: "hc", id: stem.slice(HC_PREFIX.length) }
+     : { runtime: "herdr", id: stem.replaceAll("_", ":") };
+diff --git a/test/inbox-files.test.ts b/test/inbox-files.test.ts
+new file mode 100644
+index 0000000..3fa13db
+--- /dev/null
++++ b/test/inbox-files.test.ts
+@@ -0,0 +1,14 @@
++import { describe, expect, test } from "bun:test";
++import { mkdtempSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Store } from "../src/store.ts";
++
++describe("inbox file names", () => {
++  test("a queued omo-host session is listed as an omo-host session, not as an hc terminal", () => {
++    const store = new Store(mkdtempSync(join(tmpdir(), "dori-inbox-files-")));
++    const ref = { runtime: "omo-host", id: "0a1b2c3d-0000-4000-8000-0123456789ab" } as const;
++    store.enqueue(ref, { at: 1, from: "cli", text: "hello" });
++    expect(store.inboxPanes()).toEqual([ref]);
++  });
++});

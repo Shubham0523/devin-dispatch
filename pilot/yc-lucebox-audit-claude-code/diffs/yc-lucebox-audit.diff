@@ -1,0 +1,70 @@
+diff --git a/.github/ci/check_env_flags.py b/.github/ci/check_env_flags.py
+index 13f2addd..66f3b4f3 100644
+--- a/.github/ci/check_env_flags.py
++++ b/.github/ci/check_env_flags.py
+@@ -33,9 +33,18 @@ SOURCE_PREFIXES = (
+ )
+ ENV_DOC_PATH = "server/docs/ENVIRONMENT.md"
+ 
+-# Strip C/C++ block and line comments before scanning for env reads.
+-BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+-LINE_COMMENT = re.compile(r"//[^\n]*")
++# Strip C/C++ block and line comments before scanning for env reads. One pass
++# over strings, char literals and comments, so a `/*` or `//` inside a string
++# literal or another comment never opens a comment of its own.
++COMMENT_OR_LITERAL = re.compile(
++    r"""
++    "(?:\\.|[^"\\\n])*"       # string literal (kept)
++    | '(?:\\.|[^'\\\n])*'     # char literal (kept)
++    | (?P<block>/\*.*?\*/)
++    | (?P<line>//[^\n]*)
++    """,
++    re.DOTALL | re.VERBOSE,
++)
+ 
+ # Matches getenv(...) and env_* helpers across arbitrary line breaks.
+ ENV_READ_CALL = re.compile(
+@@ -59,8 +68,15 @@ def git(*args: str) -> str:
+ 
+ def strip_comments(source: str) -> str:
+     """Remove C/C++ comments so commented-out getenv calls are never matched."""
+-    without_blocks = BLOCK_COMMENT.sub(" ", source)
+-    return LINE_COMMENT.sub("", without_blocks)
++
++    def drop(m: re.Match[str]) -> str:
++        if m.group("block"):
++            return " "
++        if m.group("line"):
++            return ""
++        return m.group(0)
++
++    return COMMENT_OR_LITERAL.sub(drop, source)
+ 
+ 
+ def extract_flags_from_source(source: str) -> set[str]:
+diff --git a/.github/ci/test_check_env_flags.py b/.github/ci/test_check_env_flags.py
+index 21edfb21..0a4e6966 100644
+--- a/.github/ci/test_check_env_flags.py
++++ b/.github/ci/test_check_env_flags.py
+@@ -45,6 +45,21 @@ def test_extract_single_wrapped_helpers_and_ignores_comments() -> None:
+     }
+ 
+ 
++def test_extract_ignores_comment_openers_inside_strings_and_comments() -> None:
++    source = """
++    // models are read from models/*.gguf
++    const char * a = std::getenv("LUCE_AFTER_LINE_COMMENT");
++    const char * glob = "models/*.gguf";
++    const char * b = std::getenv("LUCE_AFTER_STRING");
++    /* doc comment */
++    // std::getenv("LUCE_STILL_COMMENTED")
++    """
++    assert extract_flags_from_source(source) == {
++        "LUCE_AFTER_LINE_COMMENT",
++        "LUCE_AFTER_STRING",
++    }
++
++
+ def test_table_wildcard_and_inventory_matching() -> None:
+     documented, _ = parse_doc(BASE_DOC)
+     assert is_documented("LUCE_EXISTING_KILL", documented)

@@ -1,0 +1,48 @@
+diff --git a/tests/test_check_leaks.py b/tests/test_check_leaks.py
+new file mode 100644
+index 0000000..d6e0252
+--- /dev/null
++++ b/tests/test_check_leaks.py
+@@ -0,0 +1,30 @@
++"""check_leaks must flag a leak that follows an allowed address on the same line."""
++import importlib.util
++import os
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++
++
++def load_check():
++    spec = importlib.util.spec_from_file_location("check", os.path.join(ROOT, "tools/check.py"))
++    mod = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(mod)
++    return mod
++
++
++def run_leaks(tmp_path, monkeypatch, text):
++    check = load_check()  # chdirs to ROOT on import
++    (tmp_path / "f.md").write_text(text)
++    monkeypatch.chdir(tmp_path)
++    check.errors.clear()
++    check.check_leaks()
++    return list(check.errors)
++
++
++def test_allowed_email_alone_is_not_flagged(tmp_path, monkeypatch):
++    assert run_leaks(tmp_path, monkeypatch, "Co-Authored-By: X <noreply@anthropic.com>\n") == []
++
++
++def test_leak_after_allowed_email_on_same_line_is_flagged(tmp_path, monkeypatch):
++    errs = run_leaks(tmp_path, monkeypatch, "noreply@anthropic.com and bob" + "@gmail.com\n")
++    assert any("an email address" in e for e in errs)
+diff --git a/tools/check.py b/tools/check.py
+index a00299e..2e43c02 100755
+--- a/tools/check.py
++++ b/tools/check.py
+@@ -149,8 +149,7 @@ def check_leaks():
+                 continue
+             for n, line in enumerate(text.splitlines(), 1):
+                 for rx, what in LEAKS:
+-                    m = rx.search(line)
+-                    if m and m.group(0) not in LEAK_ALLOW:
++                    if any(m.group(0) not in LEAK_ALLOW for m in rx.finditer(line)):
+                         err("%s:%d: looks like %s" % (path[2:], n, what))

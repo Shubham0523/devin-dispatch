@@ -1,0 +1,32 @@
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" pytest
+verify:
+- python3 tools/check.py 2>&1 && python3 tools/selftest.py 2>&1
+- mkdir -p tests && "$VENV/bin/python" -m pytest tests -q -p no:cacheprovider 2>&1; rc=$?; [ $rc -eq 5 ] && exit 0; exit $rc
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  parsing, path handling, edits that lose or corrupt data, config merging, or retries.
+- 'Prove it first: write a test in the repo''s existing test framework (bun test, a *.test.ts next to the source) that FAILS
+  on the current code. Then make the smallest fix that makes it pass. Run the scoped suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Write your new test as tests/test_<name>.py (pytest) importing from tools/. Keep tools/check.py and tools/selftest.py
+  green. Follow AGENTS.md and CONTRIBUTING.md.'
+tasks:
+- id: yc-jog-audit
+  repo: usejog/joggernaut
+  type: audit
+  title: 'Bug hunt: usejog/joggernaut'
+  description: 'Joggernaut by Jog (YC W27): agent skills and Python tools that make CI faster without hiding failures.
+    Hunt for one real, provable bug in tools/differential.py (test-result comparison by name), tools/check.py, or
+    tools/selftest_hook.py: parsing, name matching, or a failure that gets missed.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing self-tests still pass
+  max_budget_usd: 3

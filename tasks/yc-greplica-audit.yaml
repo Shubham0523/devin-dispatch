@@ -1,0 +1,32 @@
+setup:
+- npm ci
+- npm run build
+verify:
+- npm test 2>&1
+- npm run build >/dev/null && node --test 'tests/**/*.test.mjs' 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  parsing, path handling, edits that lose or corrupt data, config merging, or retries.
+- 'Prove it first: write a test in the repo''s existing test framework (bun test, a *.test.ts next to the source) that FAILS
+  on the current code. Then make the smallest fix that makes it pass. Run the scoped suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Write your new test as tests/<name>.test.mjs using node:test, importing from the built dist/ or source. The existing
+  suite is the scripts/check-*.js chain in npm test: keep it green. Do not edit package.json.'
+tasks:
+- id: yc-greplica-audit
+  repo: Autoloops/greplica
+  type: audit
+  title: 'Bug hunt: Autoloops/greplica'
+  description: 'greplica by Autoloops (YC W27): a TypeScript repo knowledge graph and memory layer for coding agents.
+    Hunt for one real, provable bug in the BM25 tokenizer, anchor drift, proposal validation/dedupe, transcript parsing,
+    storage, or config/env handling in libs/.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3
