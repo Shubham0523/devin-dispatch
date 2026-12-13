@@ -9,4 +9,4 @@ the root, so `root/..cache/x` or `root/..foo` is wrongly rejected as an escape.
 - Human review: correct; `relative()` output is normalized, so `..<sep>` covers every real escape. Same pattern remains
   in `boulder-state/src/storage/path.ts`, `skill-path-resolver.ts`, `sg-provisioner.ts` (left out).
 - Dupe check (2026-12-13): `dev` unchanged; no matching issue/PR. Diff keeps `packages/utils` only: the agent's commit also swept in ~46 bundles the setup hook regenerated; drop them before any PR.
-- Cost $0.46. Not submitted.
+- Cost $0.46. PR opened 2026-12-13: https://github.com/code-yeongyu/oh-my-openagent/pull/16699 (CLA pending).
