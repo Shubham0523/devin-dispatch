@@ -9,4 +9,4 @@
 - **Proven by hand:** `tests/test_check_leaks.py::test_leak_after_allowed_email_on_same_line_is_flagged` fails on base,
   passes with fix; `tools/selftest.py` 0 problems.
 - Human review: correct, new (main unchanged, no matching issue/PR). Low impact: it guards the repo's own commits.
-- Cost $0.28. Not submitted.
+- Cost $0.28. PR opened 2026-12-13: https://github.com/usejog/joggernaut/pull/79 (test moved into tools/selftest.py).

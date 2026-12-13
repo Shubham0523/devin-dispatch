@@ -10,4 +10,4 @@ never matches memory that cites that file. `expandIdentifierTokens` splits on `_
 - **Proven by hand:** with `bm25.ts` at base, `tests/bm25-path-tokens.test.mjs` fails 2/2; with the fix, 2/2 pass.
 - Human review: correct, low-risk. Honest caveat: a maintainer may call it a recall improvement, not a bug.
 - Dupe check (2026-12-13): main unchanged; no matching issue/PR (#143 is a different BM25 change).
-- Cost $0.47. Not submitted.
+- Cost $0.47. PR opened 2026-12-13: https://github.com/Autoloops/greplica/pull/186 (test moved into scripts/check-bm25-tokenizer.js).
