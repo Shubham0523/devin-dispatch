@@ -103,6 +103,29 @@ The backlog was re-scoped once. The first list of 9 "good first issue" tickets t
 
 dask's AI policy allows agents to open draft PRs only, labelled as AI-written, and requires a human to review and rewrite them. Those rules are in the task file, and no PR is opened without that human review.
 
+## Task and pilot naming
+
+Task files are named `<campaign>-<project>-<kind>.yaml`. For example, `funded-luminal-audit.yaml` is an audit of Luminal, run as part of the funded-startups campaign. Each pilot folder adds the agent's name: `pilot/funded-luminal-audit-claude-code/`.
+
+The project's name is always in the file name. The prefix records **why** that repo was picked, so you can compare results by campaign as well as by company:
+
+| Prefix | Why the repo was picked |
+|---|---|
+| `yc-` | Open-source repos of Y Combinator companies |
+| `funded-` | Startups that announced a new funding round shortly before the run |
+| `fde-` | Companies with forward-deployed / applied-AI roles: SDK fixes and customer-style demos |
+| `deriv-` | Deriv's own repos (internal tools and the Forge agent) |
+| `gsoc-` | Google Summer of Code organisations |
+| `dask-` | The first pilot and the historical-replay benchmark |
+
+The last part says what kind of run it was:
+- `-audit` means no open issue was picked. The agent searched for a bug it could prove with a failing test.
+- A number, as in `yc-reflex-8189`, is the GitHub issue that was fixed.
+- `-demo` is a greenfield build.
+- `-replay` re-runs bugs that were already fixed, and scores the agent against the project's real tests.
+
+The same company can show up under two prefixes. Exa is one example. `fde-exa` was an SDK fix made while preparing for FDE roles. `funded-exa-js-audit` came later, after Exa's December 2026 funding round.
+
 ## Status
 
 - Devin backend: built, tested against the mock API. Live runs need credits.
