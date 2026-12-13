@@ -1,0 +1,93 @@
+diff --git a/server/channels.ts b/server/channels.ts
+index dfc884d1..20aa1284 100644
+--- a/server/channels.ts
++++ b/server/channels.ts
+@@ -28,7 +28,7 @@ import { isMultiplayer, getPerson } from './people.ts';
+ import { DATA_DIR, getEvents, getTask, listTasks, onChange, type ChatEvent, type Task } from './store.ts';
+ import { joinVoice, saveVoice, voiceResult } from './voice.ts';
+ import { agentEntry, appendChat } from './chatlog.ts';
+-import { uploadsDir } from './routes/media.ts';
++import { uploadsDir, writeUnique } from './routes/media.ts';
+ import { DEFAULT_SERVICE, findSecret, oldStoresRead, pw, putSecret, removeSecret, serverSecret } from './secrets.ts';
+ import { archivedSecretOf } from './pwstore.ts';
+ import { getSettings, type Language } from './settings.ts';
+@@ -589,9 +589,7 @@ export function saveFile(buf: Buffer, name: string, tag: string, person: string
+   const safe = path.basename(name).replace(/[^\w.\- ]+/g, '_').slice(-120) || 'file';
+   const dir = path.join(uploadsDir(person), new Date().toISOString().slice(0, 10));
+   fs.mkdirSync(dir, { recursive: true });
+-  const file = path.join(dir, `${Date.now().toString(36)}-${tag}-${safe}`);
+-  fs.writeFileSync(file, buf);
+-  return file;
++  return writeUnique(dir, `${Date.now().toString(36)}-${tag}-${safe}`, buf);
+ }
+ 
+ /** One message of the person from a messenger. The adapter checked the sender already. */
+diff --git a/server/routes/media.ts b/server/routes/media.ts
+index d1ba2bf7..e0a30b06 100644
+--- a/server/routes/media.ts
++++ b/server/routes/media.ts
+@@ -15,6 +15,20 @@ import { voiceAudio, voiceOf, voiceTask } from '../voice.ts';
+ 
+ const UPLOAD_LIMIT = 50 * 1024 * 1024;
+ 
++/** Writes `buf` as `dir/name`, or `dir/2-name`, `dir/3-name`... when that name is taken: two files of one name that
++ *  arrive in the same millisecond (two attachments of one email, two pasted screenshots) must not overwrite each other. */
++export function writeUnique(dir: string, name: string, buf: Buffer): string {
++  for (let n = 1; ; n++) {
++    const file = path.join(dir, n === 1 ? name : `${n}-${name}`);
++    try {
++      fs.writeFileSync(file, buf, { flag: 'wx' });
++      return file;
++    } catch (e) {
++      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
++    }
++  }
++}
++
+ /** Saves a dropped or pasted file under ~/.taskdesk/uploads/<day>/ so the agent can read it by path. */
+ async function saveUpload(req: http.IncomingMessage, name: string, person: string | null): Promise<{ path: string; name: string; size: number }> {
+   const chunks: Buffer[] = [];
+@@ -28,8 +42,7 @@ async function saveUpload(req: http.IncomingMessage, name: string, person: strin
+   // Several people: each one's uploads in a folder of their own, so /media knows whose a file is (sendMedia).
+   const dir = path.join(uploadsDir(person), new Date().toISOString().slice(0, 10));
+   fs.mkdirSync(dir, { recursive: true });
+-  const file = path.join(dir, `${Date.now().toString(36)}-${safe}`);
+-  fs.writeFileSync(file, Buffer.concat(chunks));
++  const file = writeUnique(dir, `${Date.now().toString(36)}-${safe}`, Buffer.concat(chunks));
+   return { path: file, name: safe, size };
+ }
+ 
+diff --git a/server/uploadnames.test.ts b/server/uploadnames.test.ts
+new file mode 100644
+index 00000000..3c05c6b4
+--- /dev/null
++++ b/server/uploadnames.test.ts
+@@ -0,0 +1,28 @@
++// Two files with the same name that arrive in the same millisecond (two attachments of one email, two pasted
++// screenshots) must each keep their own bytes: the second must not overwrite the first.
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++
++const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-upn-'));
++process.env.TASKDESK_DATA = path.join(dir, 'data');
++process.env.HOME = dir;
++process.env.TASKDESK_MOBILE = '0';
++
++const ch = await import('./channels.ts');
++
++test('two same-named files saved in one millisecond are two files', () => {
++  const realNow = Date.now;
++  Date.now = () => 1_800_000_000_000;
++  try {
++    const a = ch.saveFile(Buffer.from('first'), 'image.png', 'em', null);
++    const b = ch.saveFile(Buffer.from('second'), 'image.png', 'em', null);
++    assert.notEqual(a, b);
++    assert.equal(fs.readFileSync(a, 'utf8'), 'first');
++    assert.equal(fs.readFileSync(b, 'utf8'), 'second');
++  } finally {
++    Date.now = realNow;
++  }
++});

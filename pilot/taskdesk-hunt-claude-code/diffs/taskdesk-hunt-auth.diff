@@ -1,0 +1,43 @@
+diff --git a/server/bothandover.test.ts b/server/bothandover.test.ts
+index f70448f0..f4360d26 100644
+--- a/server/bothandover.test.ts
++++ b/server/bothandover.test.ts
+@@ -280,3 +280,15 @@ test('takeover card: No says no; taking the offer back, leaving the team or endi
+   assert.equal((await callApi(ctx('ann'), 'POST', `/api/tasks/${t.id}/bot`, { off: true })).status, 200, 'End Bot');
+   assert.equal(openCards(t.id).length, 0);
+ });
++
++test('a task key the old owner\'s session holds stops working when the Bot changes hands', async () => {
++  const { mcpTokenFor, mcpTokenOk } = await import('./authz.ts');
++  const t = bot();
++  const old = mcpTokenFor(t.id);
++  assert.equal(mcpTokenOk(t.id, old), true);
++  assert.equal((await offer(ctx('ann'), t.id, 'bob')).status, 200);
++  assert.equal((await take(ctx('bob'), t.id)).status, 200);
++  assert.equal(store.getTask(t.id)!.owner, 'bob');
++  assert.equal(mcpTokenOk(t.id, old), false, "ann's leftover process cannot keep acting as the task, now bob's");
++  assert.equal(mcpTokenOk(t.id, mcpTokenFor(t.id)), true, "the next turn gets a new key");
++});
+diff --git a/server/handover.ts b/server/handover.ts
+index ada8d0d6..fe05f2d7 100644
+--- a/server/handover.ts
++++ b/server/handover.ts
+@@ -7,7 +7,7 @@ import path from 'node:path';
+ import type { Ctx } from './ctx.ts';
+ import { addEvent, getEvents, getTask, listTasks, patchEvent, updateTask, type Task } from './store.ts';
+ import { getPerson, isMultiplayer } from './people.ts';
+-import { insideHome, isAdmin, personHome } from './authz.ts';
++import { dropMcpToken, insideHome, isAdmin, personHome } from './authz.ts';
+ import { listPlaces } from './places.ts';
+ import { MAC_PLACE } from './macplace.ts';
+ import { activity, byOf } from './activity.ts';
+@@ -175,6 +175,9 @@ function moveTask(task: Task, from: string, to: string, ctx: Ctx | null): string
+   // What the old owner approved for it (logins, cards, protected connectors, SMS codes, the Mac guard) ends now, and
+   // their open requests close.
+   endTaskApprovals(task.id);
++  // The task's key (TASKDESK_TASK_KEY, /mcp and /vaultmcp) goes too: a process the old owner's session left behind must not
++  // go on acting as the task, which now reaches the new owner's connectors and secrets. The next turn makes a new one.
++  dropMcpToken(task.id);
+   const text = `${getPerson(to)?.name ?? to} took it over from ${getPerson(from)?.name ?? from}${jobs?.some((j) => !j.paused) ? '; its routines are paused until they resume them' : ''}`;
+   if (ctx) activity(task.id, 'schedule', text, { by: byOf(ctx, task.id) });
+   else activity(task.id, 'schedule', text);

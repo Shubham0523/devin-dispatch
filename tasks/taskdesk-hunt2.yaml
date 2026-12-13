@@ -1,0 +1,1141 @@
+setup:
+- pnpm install --frozen-lockfile --silent
+verify:
+- pnpm typecheck
+- pnpm test
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed. If `pnpm` cannot take its store
+  lock in the sandbox, run `npx tsc -p .` and `node --test <files>` directly.
+- Find ONE real bug with real consequences (see the task). Not cosmetic, not a refactor, not a hypothetical, not a guard for
+  a hand-edited file.
+- 'Prove it first: write a test in the repo''s existing test framework (node --test, next to the code as *.test.ts / *.test.mjs)
+  that FAILS on the current code. Then make the smallest fix that makes it pass. Run `pnpm typecheck` and the relevant test
+  files before and after; run `pnpm test` once at the end.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug a person hits?). In your summary
+  give: the bug, how a user hits it, the failing test name, and the file:line of the cause.'
+- 'Follow CLAUDE.md, CONTRIBUTING.md and the matching note in .claude/rules/. Commit message in the repo''s style: a plain
+  sentence saying what now works (see git log), no prefix.'
+tasks:
+- id: taskdesk-hunt-auth
+  repo: taskdeskdev/taskdesk
+  type: audit
+  title: 'Bug hunt: taskdesk (auth)'
+  description: 'Taskdesk is a self-hosted app (Node + TypeScript server in server/, web UI in web/, CLI kit in kit/) where
+    people run coding agents as tasks, on their own computer or on a shared server with several people. Hunt for ONE bug with
+    REAL consequences for a person using it, in a state Taskdesk itself produces. It must be one of: data is lost or overwritten,
+    one person sees or changes another person''s things, a scheduled job, reminder, message or webhook is missed, duplicated
+    or delivered to the wrong place, usage/cost is counted wrong, a request or task fails or gets stuck, or a security check
+    can be bypassed. NOT wanted: emoji/surrogate or text-cutting bugs, cosmetic text, typos, guards for hand-edited or corrupted
+    files, refactors, platform-only bugs (Windows/WSL/iOS/Android). Be ambitious: spend most of your budget reading code paths
+    end to end before choosing. In your summary, say concretely what the person sees and loses.
+
+
+    FOCUS AREA: authentication and tokens: how requests are authenticated (cookies, bearer tokens, per-task MCP tokens and
+    dropMcpToken, mobile pairing, push-relay and setup-relay, signinreturn.ts, loginflow.ts, localcaller.ts, admin socket
+    vs public port). Look for a token that outlives what it belongs to (deleted task, removed person, revoked device), a check
+    that compares the wrong thing, or a path that skips auth.
+
+
+    These are ALREADY reported, fixed or have a PR upstream. Do not pick any of them or anything close:
+
+    - Issue Setup done card: "Set up the rest later" starts the rest at once
+
+    - Issue Webhooks: a failed CI run or a review on a PR goes to the task that opened it
+
+    - Issue Slack view: userIds misses mentions in attachment pretexts and titles
+
+    - Issue Private scan: harmlessIp misses four IANA special-purpose ranges
+
+    - Issue Inbox search: -from:, -to:, -subject: and -in:later lose their negation
+
+    - Issue Inbox: Gmail senders and subjects with non-ASCII letters show raw =?UTF-8?...?= markup
+
+    - Issue New task: a way to browse for any folder, not only recents and repos in a few fixed places
+
+    - Issue WhatsApp: a config.json that does not read is written over by the next change, and the allowed numbers and joined
+    people are lost
+
+    - Issue Connectors: a connseal.json that does not read is written over by the next seal, and every person''s sealed sign-ins
+    are unlinked
+
+    - Issue taskdesk add stops with "Invalid URL" when a server names a sign-in address that is not an address
+
+    - Issue Inbox search: -from:, -to:, -subject: and -in:later keep what they should leave out
+
+    - Issue Computer guard: a damaged mac-guard.json turns the guard off and drops the iPhone pairing
+
+    - Issue shellcheck: one pinned version in CI, and fix grep -q under pipefail (SC2337)
+
+    - Issue CI: find the shell scripts with git instead of a fixed list
+
+    - Issue CI: "Changed parts" never starts on a PR from a fork and ends as cancelled
+
+    - Issue Claude Code too old: every turn ends with the SDK''s raw "too old to read MCP servers over stdin" error, no version
+    check
+
+    - Issue Uploads, messenger files and downloads lose every letter outside a to z in their file names
+
+    - Issue Browser host: concurrent start/stop requests for the same profile can launch duplicate Chrome instances or finish
+    stop before start completes
+
+    - Issue First run as a new user: a few notes from the tour and the first task
+
+    - Issue Email: a P.S. below the sign-off never reaches the agent
+
+    - Issue Server update on the stable channel fails (exit 3): hotfix tag v0.4.1 is not on the trunk
+
+    - Issue Install/setup scripts abort on pipelines under set -euo pipefail before PIPESTATUS[0] checks
+
+    - Issue update-server.sh drops RESTART_NOW=1 when detaching via systemd-run
+
+    - Issue Test gap: no test calls every API endpoint as another person (isolation sweep)
+
+    - Issue Clarify Nightly Care reporting and who can change it in the documentation
+
+    - Issue Inbox: Slack sync skips a changed DM when more than 25 conversations change
+
+    - Issue Inbox: Slack sync misses the newest reply when a thread spans two pages
+
+    - Issue Server browser loses track of an active download when its history fills up
+
+    - Issue Scheduled jobs: Resume can keep the previous time zone''s next run
+
+    - Issue Gateway: finishing an OAuth sign-in can erase another pending sign-in
+
+    - Issue Gateway: a stopped stdio connector can fail the first request after an idle restart
+
+    - Issue API: paginate and delta-sync GET /api/tasks/:id/events for long tasks
+
+    - Issue taskdesk doctor counts one line too many in CLAUDE.md and MEMORY.md, flagging a 200-line file as over the limit
+
+    - Issue Accounts: reorder and switch report success but lose the order when settings.json holds an array
+
+    - Issue Usage: cost rows are lost when the ledger write fails (for example a full disk)
+
+    - Issue Inbox: Gmail replies can stay missing when more than 25 known conversations change between syncs
+
+    - Issue Taskdesk on one computer (no server) starts every task at once, however little memory is free
+
+    - Issue Orchestrator: a judge reply with a non-string message leaves the task stuck on Working
+
+    - Issue A vault.json or settings.json that parses but has the wrong shape stops the service or breaks every request
+
+    - Issue Inbox calendar can show today’s meetings under Tomorrow
+
+    - Issue A second Codex account can finish a task and still show no usage
+
+    - Issue Gmail Inbox shows the contents of a .txt attachment in place of the email
+
+    - Issue Repeat rejects December 1 and every Monday in December as a one-off
+
+    - Issue Usage budgets per task or category, with pause-and-resume at the limit reset
+
+    - Issue Agent reminder cards reject a time that’s still in the future for the person
+
+    - Issue Remind: a time before the day is not read (3pm tomorrow, 9am fri, noon tomorrow)
+
+    - Issue Sidebar "Usage" opens the Usage insights tab, but people expect their current limits (which live under AI models)
+
+    - Issue Mac: “Taskdesk was prevented from modifying apps” when dragging CuaDriver.app from the permission helper
+
+    - Issue Remind: a part of the day before a clock time is not accepted (tomorrow evening at 8pm)
+
+    - Issue Windows installer: Squirrel cancels the shortcut hook after 15 s on every install, so the shortcuts depend on
+    timing
+
+    - Issue Mac: computer channel never connects to a server on the [name] network
+
+    - Issue Date-only to-dos are incorrectly sorted before earlier timed to-dos
+
+    - Issue Real-time transcription in the prompt box instead of voice messages
+
+    - Issue Projects: group chats under projects in the sidebar, and let a chat read its sibling chats
+
+    - Issue Android: first preview after install/update gets no dot or Open preview row
+
+    - Issue Idea: Explore a lightweight Rust/Tauri desktop shell spike to reduce long-term Electron risk
+
+    - Issue Desktop app in German: the texts about a server it created stay English (setup window line, File menu, dialogs,
+    "server is ready")
+
+    - Issue Mac: microphone prompt shows unasked when the first task starts (hold-fn dictation)
+
+    - Issue Mac: Chromium''s network service sends DNS past mDNSResponder (update check), follow-up of #1307
+
+    - Issue Windows: microphone stays "blocked" after access is allowed again, until the app restarts
+
+    - Issue Server setup: watch page says "The user data for DigitalOcean" when Hetzner was picked
+
+    - Issue "Update now" says "Update started" when the server is already up to date
+
+    - Issue Kit: adding a second account can silently replace another connector (--account Работа replaces linear)
+
+    - Issue runner: deliver() starts a concurrent runTurn() on follow-ups to closed-inbox turns
+
+    - Issue splitDiff drops hunk lines starting with -- or ++ and can overwrite the file path
+
+    - Issue Select allows keyboard focus and selection of heading: true section headers
+
+    - Issue Orchestrator: ask less on questions I keep answering the same way, and show when it answered for me
+
+    - Issue Bots: an accented Bot name splits words in its folder ("Müller Bot" → mu-ller-bot)
+
+    - Issue Bitwarden test fails when Node.js is installed only through nvm
+
+    - Issue Follow-up to #1185: points left out of the beta fix
+
+    - Issue Dictation fn-helper has no error listeners on child or stdin (EPIPE / spawn failure crashes main process)
+
+    - Issue ui open_artifact with "#/settings/<section>" shows nothing beside the chat (WhatsApp QR code never visible)
+
+    - Issue Accessibility: larger findings from the #257 pass (key hints in button names, dark focus contrast, audit without
+    tasks, Bots wall motion)
+
+    - Issue Desktop: end the universal macOS bridge on 2026-12-20 instead of 2027-03-09
+
+    - Issue Test strategy: automated release tests instead of one long manual evening
+
+    - Issue Connector gateway: support OAuth Client ID Metadata Documents (CIMD)
+
+    - Issue Flaky test: server/strays.test.ts ''startup: strays of runs that are over end…'' (0 !== 1 on CI)
+
+    - Issue Release 0.4.0: clean stable on every platform + store submissions
+
+    - Issue iPhone: crash with an array index out of range inside UIKit during a list update (build 1210)
+
+    - Issue Merge queue
+
+    - Issue Protected Google on servers: shared client or guided own-client setup
+
+    - Issue Location sharing: let the personal assistant know where I am
+
+    - Issue Care: a gate that already printed TASKDESK_SKIP is logged as gate-timeout
+
+    - Issue Run shellcheck in CI on every shell script, not only scripts/*.sh
+
+    - Issue One shared "N min ago" helper instead of three private copies
+
+    - Issue Passkey approvals for on-request vaults in the browser (design discussion)
+
+    - Issue Accessibility pass: pause control for the website animation, keyboard and screen reader check of the cards
+
+    - Issue Export a task chat as Markdown
+
+    - Issue A labelled GitHub issue starts a task
+
+    - Issue Desktop release: dnf half of the package repository check fails in CI, passes locally
+
+    - PR Audit populated task conversations and reply controls
+
+    - PR Settings search: read previous-previous DP row for Damerau-Levenshtein transpositions
+
+    - PR CI: parse parenthesized SPDX AND/OR expressions properly in licenses-check
+
+    - PR Desktop setup: bounds-check STUN attribute payload before DataView reads in stunParse()
+
+    - PR Desktop watcher: prevent poke() during in-flight read() from spawning duplicate poll loops
+
+    - PR Phone setup: support base64url in Buffer shim so Linode root_pass is not corrupted
+
+    - PR Welcome tour: the guide is the website''s flat support Bot, no ring or mouth
+
+    - PR Kit CLI: treat --dir and --client-secret-key values as option arguments in positional()
+
+    - PR Kit: compare nested connector config keys in same() instead of stripping them
+
+    - PR Kit inbox: parse naive UTC Google token expiry as UTC instead of local time
+
+    - PR Speech: handle forked worker error events and send failures without crashing
+
+    - PR Kit: use unique temp filename in writeJson() to prevent concurrent ENOENT and corruption
+
+    - PR Speech: update chunk length when extending final VAD segment with filterSilence off
+
+    - PR Server: enforce path separator boundary in serveStatic()
+
+    - PR Mac agent: clean up proc, awake lease, and send exit on spawn error
+
+    - PR Installer: settle execArgv() on spawn error instead of hanging forever
+
+    - PR Browser proxy: fall back to default ports 80 and 443 for HTTP/HTTPS upstreams
+
+    - PR fix(privatescan): mark four IANA special-purpose IPv4 ranges as harmless
+
+    - PR Tests: isolate XDG_CONFIG_HOME and GIT_CONFIG_GLOBAL in computer-import tests
+
+    - PR Keep a webhook''s own folder when the request names another
+
+    - PR Setup session: the done card''s last step is "Set up the rest", since a click starts it at once (#2089)
+
+    - PR Webhooks: a failed CI run or a review on a PR goes to the task that opened it
+
+    - PR WhatsApp: keep a config.json that does not read instead of writing ov…
+
+    - PR WhatsApp: a config.json that does not read is kept, not written over
+
+    - PR Slack view: userIds also reads attachment pretexts and titles
+
+    - PR Private scan: harmlessIp covers the other special-purpose ranges
+
+    - PR Inbox search: -from:, -to:, -subject: and -in:later keep their negation
+
+    - PR Inbox: decode RFC 2047 encoded-words in Gmail headers
+
+    - PR fix/connseal-unreadable-file
+
+    - PR Connectors: a sign-in address that is not an address no longer stops taskdesk add
+
+    - PR Inbox search: a minus before from:, to:, subject: and in:later leaves them out
+
+    - PR Computer guard: a mac-guard.json that does not read is kept and the guard stays on
+
+    - PR Usage: a failed ledger write keeps its rows until the disk has room
+
+    - PR CI: one shellcheck version (0.12.0), and grep -q out of pipes under pipefail
+
+    - PR Kit login: fail fast on child exit or spawn error and restore --fresh tokens
+
+    - PR Dictation: cancel in-flight Apple Speech live start on stop and handle spawn errors
+
+    - PR CI: find the shell scripts with git instead of a fixed list
+
+    - PR Claude Code too old: use a newer copy when there is one, else say so in plain words (#2032)
+
+    - PR CI: shellcheck the server scripts, kit hooks and git hooks too
+
+    - PR CI: Changed parts runs a fork''s PR on GitHub''s runners (#2033)
+
+    - PR Desktop: accept sub-paths, queries and fragments in share deep links
+
+    - PR CI: test server upgrades when a service beta is published
+
+    - PR API: paginate and delta-sync GET /api/tasks/:id/events
+
+    - PR Connect a service in the phone apps; ask before a Google Cloud project
+
+    - PR Uploads, messenger files and downloads keep letters of every script in their file names
+
+    - PR Browser host: serialize Chrome starts and stops per profile
+
+    - PR Email: a P.S. below the sign-off reaches the agent
+
+    - PR Read agent reminder cards in the task owner''s time zone
+
+    - PR Add a server fresh-install smoke workflow
+
+    - PR Local models: Ollama or LM Studio without a model is not ready
+
+    - PR Scripts: capture PIPESTATUS[0] before errexit aborts pipelines
+
+    - PR Usage: keep ledger rows when a write fails
+
+    - PR Updates: an install already on the newest tag is up to date, not refused (#1906)
+
+    - PR Server update: preserve RESTART_NOW when detaching via systemd-run
+
+    - PR Gateway: keep a stopped connector from failing its replacement
+
+    - PR Gateway: preserve other pending sign-ins when one finishes
+
+    - PR Inbox: carry unread Slack conversations across syncs
+
+    - PR Inbox: follow Slack reply pages in sync and import
+
+    - PR Server browser: keep tracking downloads after they leave the list
+
+    - PR Scheduled jobs: use the current time zone on resume
+
+    - PR Docs: one answer on Nightly Care reporting and who can change it
+
+    - PR Idempotency: do not hash truncated or dumped request bodies
+
+    - PR Inbox: keep Gmail replies when more than 25 conversations change between syncs
+
+    - PR Mac sessions survive a short drop of the channel; updates check again before the restart
+
+    - PR Remind: "this weekend" on a weekend means the one under way
+
+    - PR Agents and other people: person-only clicks stay person-only, Inbox conversations stay private
+
+    - PR Read agent reminder times in the person''s time zone, with one parser for cards and the picker
+
+    - PR Orchestrator: a judge reply with a non-text message no longer leaves the task on Working
+
+    - PR Vault and settings: a file that parses but has the wrong shape no longer stops the service
+
+    - PR Codex: read the thread and usage from the account that ran the task
+
+    - PR Inbox: keep tomorrow’s meetings visible when today’s calendar loads late
+
+    - PR Inbox: keep Gmail text attachments out of the message body
+
+    - PR Repeat: allow a fixed date and recurring weekdays in the same schedule
+
+    - PR Date picker: restore keyboard focus after choosing or closing
+
+    - PR Calendar: keep distinct events with the same title and time
+
+    - PR Calendar: use the first valid instant when midnight is skipped
+
+    - PR Desktop: preserve a channel picked during the initial release check
+
+    - PR Skip directory imports in the doctor token budget
+
+    - PR Keep active account limits when a live reset time has passed
+
+    - PR Linux: preserve percent signs in AppImage launcher paths
+
+    - PR Web: keep fallback alerts when browser notifications fail
+
+    - PR Inbox: keep search highlights aligned after emoji
+
+    - PR Remind: reject invalid AM and PM hours
+
+    - PR Fix date-only to-do ordering across web, Android and iOS
+
+    - PR Android: track new previews from app startup
+
+    - PR Sidebar: Connect on the phone row opens where the phone item says
+
+    - PR Windows: restart Audio Service utility on NotAllowedError and retry mic (#1348)
+
+    - PR Desktop app: menus and dialogs about a server it created follow the app''s language
+
+    - PR Desktop app: disable Chromium AsyncDns on macOS so lookups use mDNSResponder
+
+    - PR Phone apps: Update now follows the run and says when the server is already up to date
+
+    - PR Mac: skip chime on duplex output when microphone access is undecided
+
+    - PR Server setup: keep the picked cloud provider on the watch page
+
+    - PR Agents can put text into the person''s clipboard: clipboard_set (TAS-225)
+
+    - PR Bots: keep accented words whole in a Bot''s folder name
+
+    - PR Star prompt: a card at the foot of the sidebar, not over the page
+
+    - PR iPhone: prevent redundant animated List updates and deduplicate merged task IDs (#1006)
+
+    - PR Preserve the desktop channel chosen during an update check
+
+    - PR Mac dictation: handle fn-helper spawn and stdin errors
+
+    - PR Kit: slug writes ß as ss, like the server''s slug
+
+    - PR Settings asked for by an agent waits in its task and opens again
+
+    - PR Design audit: open the cards of three demo tasks, so CI checks their names and contrast
+
+    - PR Security model: what a browser approver for on-request vaults would and would not protect
+
+    - PR Cards: tick boxes, Explain and reminder chips name their option for screen readers
+
+    - PR test: wait for stray cleanup instead of asserting sweep counts
+
+    - PR Sudo password field for computer commands on cards
+
+    - PR Approve outgoing messages with Face ID (opt-in)
+
+    - PR Location sharing: let the personal assistant know where I am
+
+    - PR Connect Google without a Google Cloud project first; Connect a service in the phone apps
+
+    - PR Container: Taskdesk network inside the image, and one-click templates for Docker platforms
+
+    - PR Container image for server mode (ghcr.io/taskdeskdev/taskdesk), safe by default
+
+    - Merged Tests: wait for setsid daemons in /proc before endOpStrays in strays test
+
+    - Merged Terminal: preserve sign-in links when IPv6 callbacks appear
+
+    - Merged Kit probe: skip invalid or non-HTTP issuers instead of throwing
+
+    - Merged Memory: an index line cut at 150 keeps whole characters
+
+    - Merged Inbox: decodeEntities leaves lone surrogate references as they are
+
+    - Merged Messengers: a card''s command keeps its first word on Telegram and Slack
+
+    - Merged Remind: a bare hour after tonight or this evening is in the evening
+
+    - Merged Slack: a section cut at 3000 keeps a whole emoji, never half of one
+
+    - Merged Remind: ''this weekend'' means the weekend that is under way
+
+    - Merged Hosted: remove hetzner.reinstall stub so destroy does not poll 20 minutes and leak keys
+
+    - Merged Setup relay: return 410 instead of resurrecting expired setups on PUT, and rate-limit DELETE
+
+    - Merged Kit: expand TASKDESK_KIT_HOME in login and ms365Pin
+
+    - Merged Cookies: only claude.ai, claude.com and anthropic.com rows, no lookalike domains
+
+    - Merged Chrome bridge: handle WebSocket errors and clear auth timer during v2 handshake
+
+    - Merged Server browser: handle helper Chrome spawn errors in cfsolve without crashing
+
+    - Merged WhatsApp: stop aborted connect() calls after async setup and ignore late events
+
+    - Merged Discord: start heartbeat interval after initial jitter and clear timer on close
+
+    - Merged Inbox: mark answered Slack conversations read instead of skipping archive
+
+    - Merged Agent loop: today''s date where the person is, not the UTC date
+
+    - Merged Memory: avoid interpreting $ replacement patterns when updating MEMORY.md
+
+    - Merged Kit leveldb: treat trailing block-end zero padding as clean in readLog
+
+    - Merged Desktop updater: clear installWhenReady after download errors or completion
+
+    - Merged Speech: handle WriteStream errors in model download without crashing
+
+    - Merged Fix flaky Slack slash command test: load tools.ts after help and new (#2002)
+
+    - Merged Channels: guard chunks() against infinite loop on long code fence info strings
+
+    - Merged Kit: honor --never flag in protect move
+
+    - Merged CLAUDE.md: list the projects feature note
+
+    - Merged Windows uninstall: asks and cleans up again on PCs with McAfee (#2018)
+
+    - Merged Import from your computer: one rule on every computer
+
+    - Merged Welcome tour: keyboard practice first, launch screen into the setup chat
+
+    - Merged Browsers: address bar suggestions, Chrome tab keys, Pick and Screenshot as two buttons
+
+    - Merged Settings: no Server browser section
+
+    - Merged Settings window: large
+
+    - Merged Accounts: bring my claude.ai connectors (a full Claude login per person)
+
+    - Merged Tests: unit tests for validRedirect in kit/lib/gateway.mjs
+
+    - Merged Local callers act as agents unless they are the person''s own
+
+    - Merged Model picker: several accounts of one provider show as one tab
+
+    - Merged Projects on the desktop and the phone apps (#1589)
+
+    - Merged Import from your computer: also each Claude Code project''s own MCP servers
+
+    - Merged Computer: an agent never answers its own Mac or move card
+
+    - Merged Away ACP turns: per-turn MCP tokens and SSH network-drop watchdog
+
+    - Merged Key caps: a control''s name is its words, its key goes to aria-keyshortcuts
+
+    - Merged Side panel: the page takes clicks again after a tool is picked from the middle list
+
+    - Merged Settings: the look of the system settings, as a window over the app
+
+    - Merged Side panel: Details and side panel as two buttons, Server browser, Preview address bar
+
+    - Merged Import from your computer: connectors, memory, rules and git from a Windows PC
+
+    - Merged Task panel: a task without its prompt no longer crashes the page
+
+    - Merged Grok rows stay readable after a restart; incognito banner asks for an API key
+
+    - Merged iPhone New task: a Model row that opens the model picker with its options
+
+    - Merged Load page: show the paired computer''s CPU and memory too
+
+    - Merged A remind step is set once: no duplicate reminders
+
+    - Merged Phone apps: an approval the app is too old for says to update, not "not set up on this phone"
+
+    - Merged Phone app: offer Settings › Phone app and ⇧I on Taskdesk network servers
+
+    - Merged Chrome extension: hand the store extension only what its live version understands
+
+    - Merged Tour: sign in to ChatGPT, Google Gemini and OpenRouter on the paired computer
+
+    - Merged Device key: Windows Hello in front of the app; Linux keyrings on any desktop
+
+    - Merged Windows install check: an install folder left after the uninstall fails again
+
+    - Merged Signed-out providers: say so instead of ''usage limit''; Grok read and grep rows
+
+    - Merged Phone apps: scroll up to a new invite code on Settings › Places
+
+    - Merged Grok Build: plan usage bars and subscription fallback
+
+    - Issue Tasks: a long first line with an emoji at the cut gets a broken title (ours, already found)
+
+    - Already found by us: deleting a task leaves its events file on disk
+
+    - Already found by us: memory day lists a teammate''s messages in the person''s task
+
+    - Already found by us: a scheduled run loses its job id across a restart'
+  acceptance: &id001
+  - A new test that fails on the base commit and passes with the fix
+  - pnpm typecheck passes and the full test suite adds no new failure
+  - A consequence a maintainer would call a real bug, not cosmetic
+  - Not a duplicate of any listed issue or PR
+  max_budget_usd: 3
+- id: taskdesk-hunt-files
+  repo: taskdeskdev/taskdesk
+  type: audit
+  title: 'Bug hunt: taskdesk (files)'
+  description: 'Taskdesk is a self-hosted app (Node + TypeScript server in server/, web UI in web/, CLI kit in kit/) where
+    people run coding agents as tasks, on their own computer or on a shared server with several people. Hunt for ONE bug with
+    REAL consequences for a person using it, in a state Taskdesk itself produces. It must be one of: data is lost or overwritten,
+    one person sees or changes another person''s things, a scheduled job, reminder, message or webhook is missed, duplicated
+    or delivered to the wrong place, usage/cost is counted wrong, a request or task fails or gets stuck, or a security check
+    can be bypassed. NOT wanted: emoji/surrogate or text-cutting bugs, cosmetic text, typos, guards for hand-edited or corrupted
+    files, refactors, platform-only bugs (Windows/WSL/iOS/Android). Be ambitious: spend most of your budget reading code paths
+    end to end before choosing. In your summary, say concretely what the person sees and loses.
+
+
+    FOCUS AREA: files and secrets: path handling in routes/media.ts, routes/publish.ts, preview.ts, docview.ts, uploads and
+    downloads (path traversal, symlinks, another person''s folder), vault.ts / pwstore.ts / tokenstore.ts / connseal.ts (a
+    secret written where another person or an agent can read it, a secret left behind after removal, a sealed item readable
+    by the wrong person), webhooks.ts signature checks.
+
+
+    These are ALREADY reported, fixed or have a PR upstream. Do not pick any of them or anything close:
+
+    - Issue Setup done card: "Set up the rest later" starts the rest at once
+
+    - Issue Webhooks: a failed CI run or a review on a PR goes to the task that opened it
+
+    - Issue Slack view: userIds misses mentions in attachment pretexts and titles
+
+    - Issue Private scan: harmlessIp misses four IANA special-purpose ranges
+
+    - Issue Inbox search: -from:, -to:, -subject: and -in:later lose their negation
+
+    - Issue Inbox: Gmail senders and subjects with non-ASCII letters show raw =?UTF-8?...?= markup
+
+    - Issue New task: a way to browse for any folder, not only recents and repos in a few fixed places
+
+    - Issue WhatsApp: a config.json that does not read is written over by the next change, and the allowed numbers and joined
+    people are lost
+
+    - Issue Connectors: a connseal.json that does not read is written over by the next seal, and every person''s sealed sign-ins
+    are unlinked
+
+    - Issue taskdesk add stops with "Invalid URL" when a server names a sign-in address that is not an address
+
+    - Issue Inbox search: -from:, -to:, -subject: and -in:later keep what they should leave out
+
+    - Issue Computer guard: a damaged mac-guard.json turns the guard off and drops the iPhone pairing
+
+    - Issue shellcheck: one pinned version in CI, and fix grep -q under pipefail (SC2337)
+
+    - Issue CI: find the shell scripts with git instead of a fixed list
+
+    - Issue CI: "Changed parts" never starts on a PR from a fork and ends as cancelled
+
+    - Issue Claude Code too old: every turn ends with the SDK''s raw "too old to read MCP servers over stdin" error, no version
+    check
+
+    - Issue Uploads, messenger files and downloads lose every letter outside a to z in their file names
+
+    - Issue Browser host: concurrent start/stop requests for the same profile can launch duplicate Chrome instances or finish
+    stop before start completes
+
+    - Issue First run as a new user: a few notes from the tour and the first task
+
+    - Issue Email: a P.S. below the sign-off never reaches the agent
+
+    - Issue Server update on the stable channel fails (exit 3): hotfix tag v0.4.1 is not on the trunk
+
+    - Issue Install/setup scripts abort on pipelines under set -euo pipefail before PIPESTATUS[0] checks
+
+    - Issue update-server.sh drops RESTART_NOW=1 when detaching via systemd-run
+
+    - Issue Test gap: no test calls every API endpoint as another person (isolation sweep)
+
+    - Issue Clarify Nightly Care reporting and who can change it in the documentation
+
+    - Issue Inbox: Slack sync skips a changed DM when more than 25 conversations change
+
+    - Issue Inbox: Slack sync misses the newest reply when a thread spans two pages
+
+    - Issue Server browser loses track of an active download when its history fills up
+
+    - Issue Scheduled jobs: Resume can keep the previous time zone''s next run
+
+    - Issue Gateway: finishing an OAuth sign-in can erase another pending sign-in
+
+    - Issue Gateway: a stopped stdio connector can fail the first request after an idle restart
+
+    - Issue API: paginate and delta-sync GET /api/tasks/:id/events for long tasks
+
+    - Issue taskdesk doctor counts one line too many in CLAUDE.md and MEMORY.md, flagging a 200-line file as over the limit
+
+    - Issue Accounts: reorder and switch report success but lose the order when settings.json holds an array
+
+    - Issue Usage: cost rows are lost when the ledger write fails (for example a full disk)
+
+    - Issue Inbox: Gmail replies can stay missing when more than 25 known conversations change between syncs
+
+    - Issue Taskdesk on one computer (no server) starts every task at once, however little memory is free
+
+    - Issue Orchestrator: a judge reply with a non-string message leaves the task stuck on Working
+
+    - Issue A vault.json or settings.json that parses but has the wrong shape stops the service or breaks every request
+
+    - Issue Inbox calendar can show today’s meetings under Tomorrow
+
+    - Issue A second Codex account can finish a task and still show no usage
+
+    - Issue Gmail Inbox shows the contents of a .txt attachment in place of the email
+
+    - Issue Repeat rejects December 1 and every Monday in December as a one-off
+
+    - Issue Usage budgets per task or category, with pause-and-resume at the limit reset
+
+    - Issue Agent reminder cards reject a time that’s still in the future for the person
+
+    - Issue Remind: a time before the day is not read (3pm tomorrow, 9am fri, noon tomorrow)
+
+    - Issue Sidebar "Usage" opens the Usage insights tab, but people expect their current limits (which live under AI models)
+
+    - Issue Mac: “Taskdesk was prevented from modifying apps” when dragging CuaDriver.app from the permission helper
+
+    - Issue Remind: a part of the day before a clock time is not accepted (tomorrow evening at 8pm)
+
+    - Issue Windows installer: Squirrel cancels the shortcut hook after 15 s on every install, so the shortcuts depend on
+    timing
+
+    - Issue Mac: computer channel never connects to a server on the [name] network
+
+    - Issue Date-only to-dos are incorrectly sorted before earlier timed to-dos
+
+    - Issue Real-time transcription in the prompt box instead of voice messages
+
+    - Issue Projects: group chats under projects in the sidebar, and let a chat read its sibling chats
+
+    - Issue Android: first preview after install/update gets no dot or Open preview row
+
+    - Issue Idea: Explore a lightweight Rust/Tauri desktop shell spike to reduce long-term Electron risk
+
+    - Issue Desktop app in German: the texts about a server it created stay English (setup window line, File menu, dialogs,
+    "server is ready")
+
+    - Issue Mac: microphone prompt shows unasked when the first task starts (hold-fn dictation)
+
+    - Issue Mac: Chromium''s network service sends DNS past mDNSResponder (update check), follow-up of #1307
+
+    - Issue Windows: microphone stays "blocked" after access is allowed again, until the app restarts
+
+    - Issue Server setup: watch page says "The user data for DigitalOcean" when Hetzner was picked
+
+    - Issue "Update now" says "Update started" when the server is already up to date
+
+    - Issue Kit: adding a second account can silently replace another connector (--account Работа replaces linear)
+
+    - Issue runner: deliver() starts a concurrent runTurn() on follow-ups to closed-inbox turns
+
+    - Issue splitDiff drops hunk lines starting with -- or ++ and can overwrite the file path
+
+    - Issue Select allows keyboard focus and selection of heading: true section headers
+
+    - Issue Orchestrator: ask less on questions I keep answering the same way, and show when it answered for me
+
+    - Issue Bots: an accented Bot name splits words in its folder ("Müller Bot" → mu-ller-bot)
+
+    - Issue Bitwarden test fails when Node.js is installed only through nvm
+
+    - Issue Follow-up to #1185: points left out of the beta fix
+
+    - Issue Dictation fn-helper has no error listeners on child or stdin (EPIPE / spawn failure crashes main process)
+
+    - Issue ui open_artifact with "#/settings/<section>" shows nothing beside the chat (WhatsApp QR code never visible)
+
+    - Issue Accessibility: larger findings from the #257 pass (key hints in button names, dark focus contrast, audit without
+    tasks, Bots wall motion)
+
+    - Issue Desktop: end the universal macOS bridge on 2026-12-20 instead of 2027-03-09
+
+    - Issue Test strategy: automated release tests instead of one long manual evening
+
+    - Issue Connector gateway: support OAuth Client ID Metadata Documents (CIMD)
+
+    - Issue Flaky test: server/strays.test.ts ''startup: strays of runs that are over end…'' (0 !== 1 on CI)
+
+    - Issue Release 0.4.0: clean stable on every platform + store submissions
+
+    - Issue iPhone: crash with an array index out of range inside UIKit during a list update (build 1210)
+
+    - Issue Merge queue
+
+    - Issue Protected Google on servers: shared client or guided own-client setup
+
+    - Issue Location sharing: let the personal assistant know where I am
+
+    - Issue Care: a gate that already printed TASKDESK_SKIP is logged as gate-timeout
+
+    - Issue Run shellcheck in CI on every shell script, not only scripts/*.sh
+
+    - Issue One shared "N min ago" helper instead of three private copies
+
+    - Issue Passkey approvals for on-request vaults in the browser (design discussion)
+
+    - Issue Accessibility pass: pause control for the website animation, keyboard and screen reader check of the cards
+
+    - Issue Export a task chat as Markdown
+
+    - Issue A labelled GitHub issue starts a task
+
+    - Issue Desktop release: dnf half of the package repository check fails in CI, passes locally
+
+    - PR Audit populated task conversations and reply controls
+
+    - PR Settings search: read previous-previous DP row for Damerau-Levenshtein transpositions
+
+    - PR CI: parse parenthesized SPDX AND/OR expressions properly in licenses-check
+
+    - PR Desktop setup: bounds-check STUN attribute payload before DataView reads in stunParse()
+
+    - PR Desktop watcher: prevent poke() during in-flight read() from spawning duplicate poll loops
+
+    - PR Phone setup: support base64url in Buffer shim so Linode root_pass is not corrupted
+
+    - PR Welcome tour: the guide is the website''s flat support Bot, no ring or mouth
+
+    - PR Kit CLI: treat --dir and --client-secret-key values as option arguments in positional()
+
+    - PR Kit: compare nested connector config keys in same() instead of stripping them
+
+    - PR Kit inbox: parse naive UTC Google token expiry as UTC instead of local time
+
+    - PR Speech: handle forked worker error events and send failures without crashing
+
+    - PR Kit: use unique temp filename in writeJson() to prevent concurrent ENOENT and corruption
+
+    - PR Speech: update chunk length when extending final VAD segment with filterSilence off
+
+    - PR Server: enforce path separator boundary in serveStatic()
+
+    - PR Mac agent: clean up proc, awake lease, and send exit on spawn error
+
+    - PR Installer: settle execArgv() on spawn error instead of hanging forever
+
+    - PR Browser proxy: fall back to default ports 80 and 443 for HTTP/HTTPS upstreams
+
+    - PR fix(privatescan): mark four IANA special-purpose IPv4 ranges as harmless
+
+    - PR Tests: isolate XDG_CONFIG_HOME and GIT_CONFIG_GLOBAL in computer-import tests
+
+    - PR Keep a webhook''s own folder when the request names another
+
+    - PR Setup session: the done card''s last step is "Set up the rest", since a click starts it at once (#2089)
+
+    - PR Webhooks: a failed CI run or a review on a PR goes to the task that opened it
+
+    - PR WhatsApp: keep a config.json that does not read instead of writing ov…
+
+    - PR WhatsApp: a config.json that does not read is kept, not written over
+
+    - PR Slack view: userIds also reads attachment pretexts and titles
+
+    - PR Private scan: harmlessIp covers the other special-purpose ranges
+
+    - PR Inbox search: -from:, -to:, -subject: and -in:later keep their negation
+
+    - PR Inbox: decode RFC 2047 encoded-words in Gmail headers
+
+    - PR fix/connseal-unreadable-file
+
+    - PR Connectors: a sign-in address that is not an address no longer stops taskdesk add
+
+    - PR Inbox search: a minus before from:, to:, subject: and in:later leaves them out
+
+    - PR Computer guard: a mac-guard.json that does not read is kept and the guard stays on
+
+    - PR Usage: a failed ledger write keeps its rows until the disk has room
+
+    - PR CI: one shellcheck version (0.12.0), and grep -q out of pipes under pipefail
+
+    - PR Kit login: fail fast on child exit or spawn error and restore --fresh tokens
+
+    - PR Dictation: cancel in-flight Apple Speech live start on stop and handle spawn errors
+
+    - PR CI: find the shell scripts with git instead of a fixed list
+
+    - PR Claude Code too old: use a newer copy when there is one, else say so in plain words (#2032)
+
+    - PR CI: shellcheck the server scripts, kit hooks and git hooks too
+
+    - PR CI: Changed parts runs a fork''s PR on GitHub''s runners (#2033)
+
+    - PR Desktop: accept sub-paths, queries and fragments in share deep links
+
+    - PR CI: test server upgrades when a service beta is published
+
+    - PR API: paginate and delta-sync GET /api/tasks/:id/events
+
+    - PR Connect a service in the phone apps; ask before a Google Cloud project
+
+    - PR Uploads, messenger files and downloads keep letters of every script in their file names
+
+    - PR Browser host: serialize Chrome starts and stops per profile
+
+    - PR Email: a P.S. below the sign-off reaches the agent
+
+    - PR Read agent reminder cards in the task owner''s time zone
+
+    - PR Add a server fresh-install smoke workflow
+
+    - PR Local models: Ollama or LM Studio without a model is not ready
+
+    - PR Scripts: capture PIPESTATUS[0] before errexit aborts pipelines
+
+    - PR Usage: keep ledger rows when a write fails
+
+    - PR Updates: an install already on the newest tag is up to date, not refused (#1906)
+
+    - PR Server update: preserve RESTART_NOW when detaching via systemd-run
+
+    - PR Gateway: keep a stopped connector from failing its replacement
+
+    - PR Gateway: preserve other pending sign-ins when one finishes
+
+    - PR Inbox: carry unread Slack conversations across syncs
+
+    - PR Inbox: follow Slack reply pages in sync and import
+
+    - PR Server browser: keep tracking downloads after they leave the list
+
+    - PR Scheduled jobs: use the current time zone on resume
+
+    - PR Docs: one answer on Nightly Care reporting and who can change it
+
+    - PR Idempotency: do not hash truncated or dumped request bodies
+
+    - PR Inbox: keep Gmail replies when more than 25 conversations change between syncs
+
+    - PR Mac sessions survive a short drop of the channel; updates check again before the restart
+
+    - PR Remind: "this weekend" on a weekend means the one under way
+
+    - PR Agents and other people: person-only clicks stay person-only, Inbox conversations stay private
+
+    - PR Read agent reminder times in the person''s time zone, with one parser for cards and the picker
+
+    - PR Orchestrator: a judge reply with a non-text message no longer leaves the task on Working
+
+    - PR Vault and settings: a file that parses but has the wrong shape no longer stops the service
+
+    - PR Codex: read the thread and usage from the account that ran the task
+
+    - PR Inbox: keep tomorrow’s meetings visible when today’s calendar loads late
+
+    - PR Inbox: keep Gmail text attachments out of the message body
+
+    - PR Repeat: allow a fixed date and recurring weekdays in the same schedule
+
+    - PR Date picker: restore keyboard focus after choosing or closing
+
+    - PR Calendar: keep distinct events with the same title and time
+
+    - PR Calendar: use the first valid instant when midnight is skipped
+
+    - PR Desktop: preserve a channel picked during the initial release check
+
+    - PR Skip directory imports in the doctor token budget
+
+    - PR Keep active account limits when a live reset time has passed
+
+    - PR Linux: preserve percent signs in AppImage launcher paths
+
+    - PR Web: keep fallback alerts when browser notifications fail
+
+    - PR Inbox: keep search highlights aligned after emoji
+
+    - PR Remind: reject invalid AM and PM hours
+
+    - PR Fix date-only to-do ordering across web, Android and iOS
+
+    - PR Android: track new previews from app startup
+
+    - PR Sidebar: Connect on the phone row opens where the phone item says
+
+    - PR Windows: restart Audio Service utility on NotAllowedError and retry mic (#1348)
+
+    - PR Desktop app: menus and dialogs about a server it created follow the app''s language
+
+    - PR Desktop app: disable Chromium AsyncDns on macOS so lookups use mDNSResponder
+
+    - PR Phone apps: Update now follows the run and says when the server is already up to date
+
+    - PR Mac: skip chime on duplex output when microphone access is undecided
+
+    - PR Server setup: keep the picked cloud provider on the watch page
+
+    - PR Agents can put text into the person''s clipboard: clipboard_set (TAS-225)
+
+    - PR Bots: keep accented words whole in a Bot''s folder name
+
+    - PR Star prompt: a card at the foot of the sidebar, not over the page
+
+    - PR iPhone: prevent redundant animated List updates and deduplicate merged task IDs (#1006)
+
+    - PR Preserve the desktop channel chosen during an update check
+
+    - PR Mac dictation: handle fn-helper spawn and stdin errors
+
+    - PR Kit: slug writes ß as ss, like the server''s slug
+
+    - PR Settings asked for by an agent waits in its task and opens again
+
+    - PR Design audit: open the cards of three demo tasks, so CI checks their names and contrast
+
+    - PR Security model: what a browser approver for on-request vaults would and would not protect
+
+    - PR Cards: tick boxes, Explain and reminder chips name their option for screen readers
+
+    - PR test: wait for stray cleanup instead of asserting sweep counts
+
+    - PR Sudo password field for computer commands on cards
+
+    - PR Approve outgoing messages with Face ID (opt-in)
+
+    - PR Location sharing: let the personal assistant know where I am
+
+    - PR Connect Google without a Google Cloud project first; Connect a service in the phone apps
+
+    - PR Container: Taskdesk network inside the image, and one-click templates for Docker platforms
+
+    - PR Container image for server mode (ghcr.io/taskdeskdev/taskdesk), safe by default
+
+    - Merged Tests: wait for setsid daemons in /proc before endOpStrays in strays test
+
+    - Merged Terminal: preserve sign-in links when IPv6 callbacks appear
+
+    - Merged Kit probe: skip invalid or non-HTTP issuers instead of throwing
+
+    - Merged Memory: an index line cut at 150 keeps whole characters
+
+    - Merged Inbox: decodeEntities leaves lone surrogate references as they are
+
+    - Merged Messengers: a card''s command keeps its first word on Telegram and Slack
+
+    - Merged Remind: a bare hour after tonight or this evening is in the evening
+
+    - Merged Slack: a section cut at 3000 keeps a whole emoji, never half of one
+
+    - Merged Remind: ''this weekend'' means the weekend that is under way
+
+    - Merged Hosted: remove hetzner.reinstall stub so destroy does not poll 20 minutes and leak keys
+
+    - Merged Setup relay: return 410 instead of resurrecting expired setups on PUT, and rate-limit DELETE
+
+    - Merged Kit: expand TASKDESK_KIT_HOME in login and ms365Pin
+
+    - Merged Cookies: only claude.ai, claude.com and anthropic.com rows, no lookalike domains
+
+    - Merged Chrome bridge: handle WebSocket errors and clear auth timer during v2 handshake
+
+    - Merged Server browser: handle helper Chrome spawn errors in cfsolve without crashing
+
+    - Merged WhatsApp: stop aborted connect() calls after async setup and ignore late events
+
+    - Merged Discord: start heartbeat interval after initial jitter and clear timer on close
+
+    - Merged Inbox: mark answered Slack conversations read instead of skipping archive
+
+    - Merged Agent loop: today''s date where the person is, not the UTC date
+
+    - Merged Memory: avoid interpreting $ replacement patterns when updating MEMORY.md
+
+    - Merged Kit leveldb: treat trailing block-end zero padding as clean in readLog
+
+    - Merged Desktop updater: clear installWhenReady after download errors or completion
+
+    - Merged Speech: handle WriteStream errors in model download without crashing
+
+    - Merged Fix flaky Slack slash command test: load tools.ts after help and new (#2002)
+
+    - Merged Channels: guard chunks() against infinite loop on long code fence info strings
+
+    - Merged Kit: honor --never flag in protect move
+
+    - Merged CLAUDE.md: list the projects feature note
+
+    - Merged Windows uninstall: asks and cleans up again on PCs with McAfee (#2018)
+
+    - Merged Import from your computer: one rule on every computer
+
+    - Merged Welcome tour: keyboard practice first, launch screen into the setup chat
+
+    - Merged Browsers: address bar suggestions, Chrome tab keys, Pick and Screenshot as two buttons
+
+    - Merged Settings: no Server browser section
+
+    - Merged Settings window: large
+
+    - Merged Accounts: bring my claude.ai connectors (a full Claude login per person)
+
+    - Merged Tests: unit tests for validRedirect in kit/lib/gateway.mjs
+
+    - Merged Local callers act as agents unless they are the person''s own
+
+    - Merged Model picker: several accounts of one provider show as one tab
+
+    - Merged Projects on the desktop and the phone apps (#1589)
+
+    - Merged Import from your computer: also each Claude Code project''s own MCP servers
+
+    - Merged Computer: an agent never answers its own Mac or move card
+
+    - Merged Away ACP turns: per-turn MCP tokens and SSH network-drop watchdog
+
+    - Merged Key caps: a control''s name is its words, its key goes to aria-keyshortcuts
+
+    - Merged Side panel: the page takes clicks again after a tool is picked from the middle list
+
+    - Merged Settings: the look of the system settings, as a window over the app
+
+    - Merged Side panel: Details and side panel as two buttons, Server browser, Preview address bar
+
+    - Merged Import from your computer: connectors, memory, rules and git from a Windows PC
+
+    - Merged Task panel: a task without its prompt no longer crashes the page
+
+    - Merged Grok rows stay readable after a restart; incognito banner asks for an API key
+
+    - Merged iPhone New task: a Model row that opens the model picker with its options
+
+    - Merged Load page: show the paired computer''s CPU and memory too
+
+    - Merged A remind step is set once: no duplicate reminders
+
+    - Merged Phone apps: an approval the app is too old for says to update, not "not set up on this phone"
+
+    - Merged Phone app: offer Settings › Phone app and ⇧I on Taskdesk network servers
+
+    - Merged Chrome extension: hand the store extension only what its live version understands
+
+    - Merged Tour: sign in to ChatGPT, Google Gemini and OpenRouter on the paired computer
+
+    - Merged Device key: Windows Hello in front of the app; Linux keyrings on any desktop
+
+    - Merged Windows install check: an install folder left after the uninstall fails again
+
+    - Merged Signed-out providers: say so instead of ''usage limit''; Grok read and grep rows
+
+    - Merged Phone apps: scroll up to a new invite code on Settings › Places
+
+    - Merged Grok Build: plan usage bars and subscription fallback
+
+    - Issue Tasks: a long first line with an emoji at the cut gets a broken title (ours, already found)
+
+    - Already found by us: deleting a task leaves its events file on disk
+
+    - Already found by us: memory day lists a teammate''s messages in the person''s task
+
+    - Already found by us: a scheduled run loses its job id across a restart'
+  acceptance: *id001
+  max_budget_usd: 3
