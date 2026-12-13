@@ -1,0 +1,37 @@
+diff --git a/server/store.ts b/server/store.ts
+index f9f7679a..8c0120a0 100644
+--- a/server/store.ts
++++ b/server/store.ts
+@@ -744,6 +744,14 @@ export function deleteTask(id: string) {
+   byId = new Map(tasks.map((t) => [t.id, t]));
+   dropEvents(id);
+   for (const m of [askIndex, lastAt, revs]) m.delete(id);
++  // The chat goes with the task: its events file (an incognito chat too) and any lines still waiting for a retry.
++  unwritten.delete(id);
++  broken.delete(id);
++  try {
++    fs.rmSync(eventsFile(id), { force: true });
++  } catch (e) {
++    console.error(`store: could not remove the events of deleted task ${id}: ${(e as Error).message}`);
++  }
+   taskFile.forget(id);
+   // Its published pages (publish.ts) go with it: their links stop working.
+   try {
+diff --git a/server/storeevents.test.ts b/server/storeevents.test.ts
+index 80ccaaa6..a0cb91ff 100644
+--- a/server/storeevents.test.ts
++++ b/server/storeevents.test.ts
+@@ -209,3 +209,13 @@ test('a read error is not taken for an empty chat', () => {
+   fs.writeFileSync(file, keep);
+   assert.equal(store.getEvents(t.id).length, 1);
+ });
++
++test('deleting a task removes its chat from disk (an incognito chat too)', () => {
++  const t = store.createTask({ prompt: 'p', cwd: dir, model: 'm', incognito: true });
++  store.addEvent(t.id, { kind: 'assistant', text: 'private words' });
++  const file = path.join(dir, 'data', 'events', `${t.id}.jsonl`);
++  assert.ok(fs.readFileSync(file, 'utf8').includes('private words'));
++  store.deleteTask(t.id);
++  assert.equal(fs.existsSync(file), false, 'the events file is gone with the task');
++  assert.deepEqual(store.getEvents(t.id), []);
++});

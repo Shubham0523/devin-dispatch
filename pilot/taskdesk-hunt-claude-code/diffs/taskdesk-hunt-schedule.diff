@@ -1,0 +1,59 @@
+diff --git a/server/runner.ts b/server/runner.ts
+index b7ed724e..86397c7c 100644
+--- a/server/runner.ts
++++ b/server/runner.ts
+@@ -5182,6 +5182,8 @@ type RunSnap = {
+   toolEvents: [string, string][];
+   unread: [string, Pushed][];
+   scheduled: boolean;
++  /** The job a scheduled run belongs to (`runJobs`): its end still counts toward the job after the restart. */
++  job?: string;
+   /** The session had taken its first step (snapshots from before this field: a turn in the middle of work had). */
+   stepped?: boolean;
+ } & Pick<Run, 'before' | 'asked' | 'askedIds' | 'prior' | 'fresh' | 'keepFresh' | 'compact'>;
+@@ -5205,6 +5207,7 @@ export function snapshotRun(taskId: string, run: Run): RunSnap {
+     toolEvents: [...(run.toolEvents ?? new Map<string, string>())],
+     unread: [...run.inbox.unread],
+     scheduled: scheduledRuns.has(taskId),
++    ...(runJobs.get(taskId) ? { job: runJobs.get(taskId) } : {}),
+     stepped: !!run.stepped,
+     before: run.before,
+     asked: run.asked,
+@@ -5448,6 +5451,7 @@ async function reattach(t: Task, snap: RelaySnap, queued: string[], asked: boole
+   const run = runFromSnap(t.id, snap.run);
+   run.reattached = true;
+   if (snap.run.scheduled) scheduledRuns.add(t.id);
++  if (snap.run.job) runJobs.set(t.id, snap.run.job);
+   running.set(t.id, run);
+   updateTask(t.id, { busy: true });
+   for (const q of queued) run.inbox.push(q);
+diff --git a/server/schedgate.test.ts b/server/schedgate.test.ts
+index fbb904c1..5a10fe6b 100644
+--- a/server/schedgate.test.ts
++++ b/server/schedgate.test.ts
+@@ -12,7 +12,7 @@ fs.mkdirSync(process.env.TASKDESK_DATA, { recursive: true });
+ 
+ const { gateDecision, runGate, gateFailure, isQuietEnd, workflowEnd, quietNote, doneBackToWorkflows, quietLineToHide } = await import('./schedgate.ts');
+ const store = await import('./store.ts');
+-const { tick } = await import('./runner.ts');
++const { tick, runFromSnap, snapshotRun } = await import('./runner.ts');
+ 
+ const r = (code: number | null, out = '', err = '', timedOut = false) => ({ code, out, err, timedOut });
+ 
+@@ -266,3 +266,16 @@ test('a pending gate cannot start a paused, deleted or reconfigured routine', as
+     store.deleteTask(task.id);
+   }
+ });
++
++test('a scheduled run keeps its job in the restart snapshot, so its end still counts after a restart', () => {
++  const t = store.createTask({ prompt: 'x', cwd: dir, model: 'opus', title: 'Daily check' });
++  store.updateTask(t.id, { status: 'input', pending: null, workflow: { jobs: [{ id: 'daily', cron: '0 * * * *', prompt: 'check', nextRunAt: Date.now() - 1000 }] } });
++  tick();
++  const base = { mode: 'continue', fresh: false, scheduled: true, tools: [], live: [], idle: true, account: null, toolEvents: [], unread: [], outcome: { ask: null, done: null, lastText: '', error: null, aborted: false, limit: null } };
++  const run = runFromSnap(t.id, base as unknown as Parameters<typeof runFromSnap>[1]);
++  const snap = snapshotRun(t.id, run);
++  assert.equal(snap.scheduled, true);
++  assert.equal(snap.job, 'daily');
++  // A task that runs no job names none.
++  assert.equal(snapshotRun('other-task', run).job, undefined);
++});
