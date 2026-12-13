@@ -1,0 +1,30 @@
+diff --git a/server/firsttitle.test.ts b/server/firsttitle.test.ts
+index 32de0d24..26e9eafa 100644
+--- a/server/firsttitle.test.ts
++++ b/server/firsttitle.test.ts
+@@ -8,6 +8,11 @@ test('promptTitle: first line, cut at 80, New task when empty', () => {
+   assert.equal(promptTitle('   \n  '), 'New task');
+ });
+ 
++test('promptTitle: a cut keeps whole characters (an emoji at the cut is not split)', () => {
++  const t = promptTitle(`${'x'.repeat(76)}😀${'y'.repeat(20)}`);
++  assert.equal(t, `${'x'.repeat(76)}😀…`);
++});
++
+ test('promptTitle: strips [image #n] chips and attached-files blocks', () => {
+   assert.equal(promptTitle('[image #1] [image #2] Zwei Bugs in Taskdesk'), 'Zwei Bugs in Taskdesk');
+   assert.equal(promptTitle('[image #1] [image #2]Please make medium default'), 'Please make medium default');
+diff --git a/server/firsttitle.ts b/server/firsttitle.ts
+index 0a18e0c8..ff9e1894 100644
+--- a/server/firsttitle.ts
++++ b/server/firsttitle.ts
+@@ -26,7 +26,8 @@ export function promptTitle(prompt: string): string {
+       .split('\n')
+       .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+       .find(Boolean) ?? '';
+-  return (first.length > 80 ? `${first.slice(0, 77)}…` : first) || 'New task';
++  const chars = [...first]; // whole characters: an emoji at the cut is not split into a lone surrogate
++  return (chars.length > 80 ? `${chars.slice(0, 77).join('')}…` : first) || 'New task';
+ }
+ 
+ /** The small model's instructions: one title line and one summary line. */
