@@ -1,0 +1,15 @@
+# Copy to .github/workflows/proof-check.yml in the repo you want to gate.
+name: proof check
+on: pull_request
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the base branch is needed to run the tests without the change
+      - uses: Shubham0523/devin-dispatch@main
+        with:
+          setup: pip install -e . pytest
+          test-command: python -m pytest -q
+          mutate: 5

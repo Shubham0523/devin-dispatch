@@ -1,0 +1,58 @@
+name: devin-dispatch proof check
+description: >-
+  Gate a pull request on proof, not trust: the tests must pass, and at least one test must fail on the base branch
+  and pass with the change. Optional mutation check shows how tightly those tests pin the change down.
+  Works the same for code written by people or by any AI agent.
+branding:
+  icon: check-circle
+  color: green
+inputs:
+  test-command:
+    description: Test command(s), one per line. Run from the repo root, before and after the change.
+    required: true
+  setup:
+    description: Install command(s), one per line, run once before testing.
+    required: false
+    default: ""
+  base:
+    description: Ref the change is measured against.
+    required: false
+    default: origin/${{ github.base_ref || 'main' }}
+  mutate:
+    description: Mutation-check the changed lines with up to N mutants (0 = off).
+    required: false
+    default: "5"
+  require-proof:
+    description: Fail the check when no test proves the change ("false" = report only).
+    required: false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v5
+    - name: Set up the project
+      if: inputs.setup != ''
+      shell: bash
+      env:
+        SETUP: ${{ inputs.setup }}
+      run: |
+        while IFS= read -r line; do
+          [ -n "$line" ] && bash -ec "$line"
+        done <<< "$SETUP"
+    - name: Prove the change
+      shell: bash
+      env:
+        TESTS: ${{ inputs.test-command }}
+        BASE: ${{ inputs.base }}
+        MUTATE: ${{ inputs.mutate }}
+        REQUIRE: ${{ inputs.require-proof }}
+      run: |
+        args=()
+        while IFS= read -r line; do
+          [ -n "$line" ] && args+=(--cmd "$line")
+        done <<< "$TESTS"
+        if [ "$REQUIRE" = "true" ]; then proof=--require-proof; else proof=--no-require-proof; fi
+        # installed as a tool, so the project's own python and test runner stay first on PATH
+        uv tool install --quiet "$GITHUB_ACTION_PATH"
+        "$(uv tool dir --bin)/devin-dispatch" prove-pr \
+          --base "$BASE" --mutate "$MUTATE" "$proof" "${args[@]}"

@@ -44,7 +44,12 @@ def _stats(rows: list[dict[str, Any]], agent: str) -> dict[str, Any]:
     unknown = sum(1 for r in rows if r.get("cost", 0) is None)
     claims = Counter(c for c in map(claim_of, rows) if c)
     proofs = [((r.get("verification") or {}).get("proof") or {}) for r in rows]
+    muts = [m for r in rows if (m := (r.get("verification") or {}).get("mutation")) and m.get("mutants")]
     return {
+        "submitted": sum(1 for r in rows if r.get("pull_requests")),
+        "mutants": sum(m["mutants"] for m in muts),
+        "mutants_killed": sum(m["killed"] for m in muts),
+        "mutation_checked": len(muts),
         "proven": sum(1 for p in proofs if p.get("proven")),
         "proof_checked": sum(1 for p in proofs if p),
         "checked": sum(claims.values()),
@@ -85,7 +90,8 @@ def to_markdown(summary: dict[str, Any]) -> str:
         lines += [
             f"## {agent}",
             "",
-            f"**{o['tasks']} tasks, {o['success']} successful ({o['success_rate']:.0%}), {o['merged']} merged, "
+            f"**{o['tasks']} tasks, {o['success']} successful ({o['success_rate']:.0%}), "
+            f"{o['submitted']} PRs opened, {o['merged']} merged, "
             f"{o['cost']} {unit} total" + (f", {o['cost_per_success']} {unit} per success**" if o["cost_per_success"] else "**")
             + (f" ({o['cost_unknown']} runs have no USD cost: killed at the time limit, or billed by quota)" if o["cost_unknown"] else ""),
             "",
@@ -101,6 +107,9 @@ def to_markdown(summary: dict[str, Any]) -> str:
         if o["proof_checked"]:
             lines += [f"**Fail-then-pass proof:** {o['proven']} of {o['proof_checked']} verified changes have a new test "
                       "that fails on the original code and passes with the change.", ""]
+        if o["mutation_checked"]:
+            lines += [f"**Mutation check:** across {o['mutation_checked']} proven fixes, the tests caught "
+                      f"{o['mutants_killed']} of {o['mutants']} small deliberate breaks of the fixed code.", ""]
         if o["checked"]:
             c = o["claims"]
             lines += [f"**Self-report accuracy:** in {o['checked']} runs checked against real tests, the agent's "
@@ -140,3 +149,45 @@ def refresh_prs(root: str | Path, state_of: Callable[[str], str | None]) -> int:
                 pr["pr_state"], changed = state, changed + 1
         f.write_text(json.dumps(prs, indent=2) + "\n")
     return changed
+
+
+def _proof_cell(r: dict[str, Any]) -> str:
+    v = r.get("verification") or {}
+    if not v.get("proof"):
+        return "not run"  # run predates the proof step, or was checked by hand (see the pilot's REVIEW.md)
+    if not v["proof"].get("proven"):
+        return "no"
+    m = v.get("mutation") or {}
+    return f"yes, {m['killed']}/{m['mutants']} mutants caught" if m.get("mutants") else "yes"
+
+
+def head_to_head(rows: list[dict[str, Any]]) -> str:
+    """Scoreboard for tasks more than one agent ran: same task, same checks, side by side."""
+    by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        by_task[r["task_id"]].append(r)
+    shared = {t: rs for t, rs in sorted(by_task.items()) if len({_agent(r) for r in rs}) > 1}
+    if not shared:
+        return ""
+    lines = ["## Head to head", "", "Tasks run by more than one agent, checked by the same tests.", "",
+             "| Task | Agent | Outcome | Proven | Cost |", "|---|---|---|---|---|"]
+    for t, rs in shared.items():
+        for r in sorted(rs, key=_agent):
+            cost = r.get("cost")
+            lines.append(f"| {t} | {_agent(r)} | {r['outcome']} | {_proof_cell(r)} | "
+                         f"{'-' if cost is None else round(cost, 2)} |")
+    return "\n".join(lines + [""])
+
+
+def pr_table(rows: list[dict[str, Any]]) -> str:
+    """Every PR a human opened from an agent's work, and where it stands upstream."""
+    prs = [(r, pr) for r in rows for pr in r.get("pull_requests", []) if pr.get("pr_url")]
+    if not prs:
+        return ""
+    order = {"merged": 0, "open": 1, "closed": 2}
+    prs.sort(key=lambda x: (order.get(x[1].get("pr_state") or "", 3), x[1]["pr_url"]))
+    lines = ["## Pull requests", "", "| PR | State | Agent | Proven |", "|---|---|---|---|"]
+    for r, pr in prs:
+        name = pr["pr_url"].removeprefix("https://github.com/").replace("/pull/", "#")
+        lines.append(f"| [{name}]({pr['pr_url']}) | {pr.get('pr_state') or '?'} | {_agent(r)} | {_proof_cell(r)} |")
+    return "\n".join(lines + [""])

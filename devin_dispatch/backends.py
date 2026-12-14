@@ -126,7 +126,8 @@ _FAIL_LINE = re.compile(r"^(?:(?:FAILED|ERROR) (\S+)| FAIL  (.+?)\s*$|✖ (.+?)(
 
 
 def failing_tests(output: str) -> set[str]:
-    return {next(g for g in m.groups() if g) for m in _FAIL_LINE.finditer(output)}
+    names = {next(g for g in m.groups() if g) for m in _FAIL_LINE.finditer(output)}
+    return {n for n in names if not n.endswith(":")}  # "✖ failing tests:" is node's summary header, not a test
 
 
 def _run_cmds(commands: list[str], cwd: Path, env: dict[str, str], timeout: float) -> tuple[list[dict], str]:
@@ -207,13 +208,83 @@ def prove(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, af
     return result
 
 
+# Small, behaviour-changing edits for the mutation check: flip a comparison, a boolean, a logical operator, an
+# off-by-one. A strong test catches each one; a mutant that survives means the fixed code is not really pinned down.
+_MUTATIONS = [
+    (r"==", "!="), (r"!=", "=="), (r"<=", "<"), (r">=", ">"),
+    (r"(?<![<>=!-])<(?![<=])", "<="), (r"(?<![<>=!-])>(?![>=])", ">="),
+    (r"\bTrue\b", "False"), (r"\bFalse\b", "True"), (r"\btrue\b", "false"), (r"\bfalse\b", "true"),
+    (r"\band\b", "or"), (r"\bor\b", "and"), (r"&&", "||"), (r"\|\|", "&&"),
+    (r"\+ 1\b", "- 1"), (r"- 1\b", "+ 1"),
+]
+_COMMENT = re.compile(r"^\s*(#|//|/?\*)")
+# Built or vendored output: mutating it says nothing about the tests.
+_GENERATED = re.compile(r"(^|/)(dist|build|vendor|node_modules|__generated__)/|\.generated\.|\.min\.|(^|/)chunk-|"
+                        r"\.lock$|-lock\.(json|yaml)$")
+
+
+def mutants(cwd: Path, base_sha: str, limit: int = 8) -> list[dict[str, Any]]:
+    """Mutants of the lines the change added to source (not test) files: one per line first, then the rest."""
+    per_line: list[list[dict[str, Any]]] = []
+    path, line_no = None, 0
+    for line in _git(["diff", "-U0", "--no-renames", base_sha, "HEAD"], cwd=cwd, strip=False).splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else None
+            if path and (_TEST_PATH.search(path) or _GENERATED.search(path)):
+                path = None
+        elif line.startswith("@@"):
+            line_no = int(re.search(r"\+(\d+)", line).group(1))
+        elif line.startswith("+") and path:
+            text = line[1:]
+            if not _COMMENT.match(text) and len(text) <= 250:  # longer lines are minified bundles
+                found = []
+                for pat, rep in _MUTATIONS:
+                    m = re.search(pat, text)
+                    if m:
+                        found.append({"file": path, "line": line_no, "from": m.group(0), "to": rep,
+                                      "text": text[:m.start()] + rep + text[m.end():]})
+                if found:
+                    per_line.append(found)
+            line_no += 1
+    ordered = [m for depth in range(max((len(x) for x in per_line), default=0))
+               for ms in per_line if depth < len(ms) for m in [ms[depth]]]
+    return ordered[:limit]
+
+
+def mutation_check(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, after_out: str,
+                   after_passed: bool, limit: int = 8, timeout: float = 1800) -> dict[str, Any]:
+    """Run the suite against each mutant of the fix. Killed = a test fails that passed with the real fix."""
+    before = failing_tests(after_out)
+    killed, survived = 0, []
+    cands = mutants(cwd, base_sha, limit)
+    for m in cands:
+        f = cwd / m["file"]
+        original = f.read_text()
+        lines = original.split("\n")
+        lines[m["line"] - 1] = m["text"]
+        try:
+            f.write_text("\n".join(lines))
+            ran, out = _run_cmds(commands, cwd, env, timeout)
+        finally:
+            f.write_text(original)
+        if failing_tests(out) - before or (after_passed and any(c["rc"] != 0 for c in ran)):
+            killed += 1
+        else:
+            survived.append({k: m[k] for k in ("file", "line", "from", "to")})
+    return {"mutants": len(cands), "killed": killed, "survived": survived,
+            "score": round(killed / len(cands), 2) if cands else None}
+
+
 def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: float = 1800,
-               base_sha: str | None = None) -> dict[str, Any]:
+               base_sha: str | None = None, mutate: int = 0) -> dict[str, Any]:
     """Run the task's verify commands: the harness's ground truth, not the agent's report.
 
     Passes outright if every command exits 0. With base_sha, a red suite can still pass: the same commands run on
     the original code (the agent's changed files put back to base_sha, files it added removed), and the change
     passes when it adds no failing test the original code did not already have.
+
+    With mutate=N, a proven fix also gets a mutation check: up to N small edits to the lines it added, each of which
+    the tests should catch.
     """
     ran, out = _run_cmds(commands, cwd, env, timeout)
     result = {"passed": all(c["rc"] == 0 for c in ran), "commands": ran, "tail": out[-1500:]}
@@ -221,6 +292,8 @@ def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: flo
         return result
     if result["passed"]:
         result["proof"] = prove(commands, cwd, env, base_sha, out, timeout)
+        if mutate and result["proof"]["proven"]:
+            result["mutation"] = mutation_check(commands, cwd, env, base_sha, out, True, mutate, timeout)
         return result
     after = failing_tests(out)
     if not after:  # red but no parseable failures (crash, timeout, missing tool): nothing to compare
@@ -238,6 +311,8 @@ def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: flo
                   passed=not new and bool(before or flaky), mode="no_new_failures")
     if result["passed"]:
         result["proof"] = prove(commands, cwd, env, base_sha, out, timeout)
+        if mutate and result["proof"]["proven"]:
+            result["mutation"] = mutation_check(commands, cwd, env, base_sha, out, False, mutate, timeout)
     return result
 
 

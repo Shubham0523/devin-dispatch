@@ -11,7 +11,7 @@ import yaml
 
 from .backends import ClaudeCodeBackend, DevinBackend, GeminiBackend, claim_check, run_verify
 from .client import DEFAULT_BASE_URL, DevinClient
-from .report import load_results, refresh_prs, summarise, to_markdown, track_logs
+from .report import head_to_head, load_results, pr_table, refresh_prs, summarise, to_markdown, track_logs
 from .runner import run_all
 from .tasks import AGENT_NAMES, load_tasks
 
@@ -74,7 +74,8 @@ def run(
 @app.command()
 def verify(tasks_file: Path = typer.Argument(...),
            log: Path = typer.Option(..., help="results.jsonl of a finished run"),
-           workdir: Path = typer.Option(..., help="--workdir that run used")) -> None:
+           workdir: Path = typer.Option(..., help="--workdir that run used"),
+           mutate: int = typer.Option(0, help="Mutation-check each proven fix with up to N mutants (0 = off)")) -> None:
     """Re-check a finished run with the task file's verify commands. Writes verified.jsonl next to the log."""
     tasks = {t.id: t for t in load_tasks(tasks_file)}
     rows = []
@@ -84,7 +85,7 @@ def verify(tasks_file: Path = typer.Argument(...),
         if t and t.verify and r.get("diff_path") and wt.exists():
             base = r.get("base_sha") or subprocess.run(["git", "merge-base", "HEAD", "origin/HEAD"], cwd=wt,
                                                        capture_output=True, text=True).stdout.strip() or None
-            v = run_verify(t.verify, wt, dict(os.environ, VENV=str(wt.parent / "venvs" / r["task_id"])), base_sha=base)
+            v = run_verify(t.verify, wt, dict(os.environ, VENV=str(wt.parent / "venvs" / r["task_id"])), base_sha=base, mutate=mutate)
             r = {**r, "agent_outcome": r["outcome"], "verification": v,
                  "outcome": "verified" if v["passed"] else "verify_failed",
                  "claim": claim_check(r.get("self_report"), v)}
@@ -118,9 +119,76 @@ def track(root: Path = typer.Option(Path("pilot"), help="Folder of pilot runs, o
     rows = track_logs(root)
     md = to_markdown(summarise(rows)).replace("# Agent pilot results", f"# Track record: {len(rows)} runs, "
                                               f"{len({r['pilot'] for r in rows})} pilots, {len({r['repo'] for r in rows})} repos", 1)
+    md = "\n".join(x for x in (md, head_to_head(rows), pr_table(rows)) if x)
     if out:
         out.write_text(md + "\n")
     typer.echo(md)
+
+
+def proof_summary(v: dict) -> str:
+    """Markdown verdict for one change: verify result, fail-then-pass proof, mutation check."""
+    proof, mut = v.get("proof") or {}, v.get("mutation") or {}
+    lines = ["## devin-dispatch proof check", ""]
+    if not v["passed"]:
+        new = v.get("new_failures")
+        lines.append("**Tests: failed.** " + (f"New failures: {', '.join(new[:10])}" if new else
+                                              "The test commands did not pass."))
+    else:
+        lines.append("**Tests: pass.**" + (f" No new failures; {v['baseline_failures']} already failed on the base."
+                                           if v.get("mode") == "no_new_failures" else ""))
+        if proof.get("proven"):
+            lines.append(f"**Proof: yes.** These tests fail on the base and pass with this change: "
+                         f"{', '.join(proof['tests'][:10])}")
+        else:
+            lines.append("**Proof: no.** No test fails on the base and passes with this change."
+                         + (f" ({proof['note']})" if proof.get("note") else ""))
+        if mut.get("mutants"):
+            lines.append(f"**Mutation check:** the tests caught {mut['killed']} of {mut['mutants']} small breaks "
+                         "of the changed lines." + ("" if not mut["survived"] else " Not caught: " + ", ".join(
+                             f"{m['file']}:{m['line']} {m['from']}→{m['to']}" for m in mut["survived"][:5])))
+    return "\n".join(lines) + "\n"
+
+
+@app.command("prove-pr")
+def prove_pr(cmd: list[str] = typer.Option(..., "--cmd", help="Test command; repeat for several"),
+             base: str = typer.Option("origin/main", help="Ref the change is measured against"),
+             mutate: int = typer.Option(0, help="Mutation-check the change with up to N mutants"),
+             require_proof: bool = typer.Option(True, help="Fail unless a test fails on base and passes here"),
+             summary: Path | None = typer.Option(None, envvar="GITHUB_STEP_SUMMARY",
+                                                 help="Append the markdown verdict here")) -> None:
+    """Check the change in the current checkout (HEAD vs base): tests pass, and a test proves it.
+
+    Meant for CI on pull requests (see action.yml), and works the same locally on any branch.
+    """
+    cwd = Path.cwd()
+    r = subprocess.run(["git", "merge-base", "HEAD", base], cwd=cwd, capture_output=True, text=True)
+    if r.returncode != 0:
+        typer.echo(f"cannot find the merge base with {base}: {r.stderr.strip()}", err=True)
+        raise typer.Exit(2)
+    v = run_verify(cmd, cwd, dict(os.environ), base_sha=r.stdout.strip(), mutate=mutate)
+    md = proof_summary(v)
+    typer.echo(md)
+    if summary:
+        with summary.open("a") as f:
+            f.write(md)
+    if not v["passed"] or (require_proof and not (v.get("proof") or {}).get("proven")):
+        raise typer.Exit(1)
+
+
+@app.command("init-task")
+def init_task(path: Path = typer.Argument(..., help="Local clone of the repo"),
+              repo: str = typer.Option(..., help="owner/name on GitHub"),
+              task_id: str = typer.Option(..., "--id", help="e.g. yc-acme-audit (see README: naming)"),
+              out: Path | None = typer.Option(None, help="Write here instead of printing")) -> None:
+    """Draft an audit task file, with setup and verify commands taken from the repo's CI (or its manifest)."""
+    from .infer import audit_task_file
+    text, source = audit_task_file(path, repo, task_id)
+    typer.echo(f"setup/verify from: {source} (check them before running)", err=True)
+    if out:
+        out.write_text(text)
+        typer.echo(f"wrote {out}", err=True)
+    else:
+        typer.echo(text)
 
 
 @app.command()

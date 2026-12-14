@@ -1,0 +1,84 @@
+"""Mutation check: does the agent's test actually pin down the fix?"""
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from devin_dispatch.backends import mutants, run_verify
+
+TEST = """import sys
+sys.path.insert(0, '.')
+from calc import is_adult
+ok = {checks}
+print('ok' if ok else 'FAILED tests/test_calc.py::adult')
+sys.exit(0 if ok else 1)
+"""
+
+
+def git(*args, cwd):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True)
+
+
+def repo(tmp_path: Path, checks: str) -> tuple[Path, str]:
+    """Base: an off-by-one bug. HEAD: the fix plus a test with the given checks."""
+    r = tmp_path / "r"
+    (r / "tests").mkdir(parents=True)
+    (r / "calc.py").write_text("def is_adult(age):\n    return age > 18\n")
+    git("init", "-q", "-b", "main", cwd=r)
+    git("add", "-A", cwd=r)
+    git("commit", "-qm", "base", cwd=r)
+    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=r, capture_output=True, text=True).stdout.strip()
+    (r / "calc.py").write_text("def is_adult(age):\n    # adults are 18 and over\n    return age >= 18\n")
+    (r / "tests" / "test_calc.py").write_text(TEST.format(checks=checks))
+    git("add", "-A", cwd=r)
+    git("commit", "-qm", "fix", cwd=r)
+    return r, base
+
+
+def test_mutants_come_from_added_source_lines_only(tmp_path):
+    r, base = repo(tmp_path, "is_adult(18)")
+    ms = mutants(r, base)
+    assert [(m["file"], m["line"], m["from"], m["to"]) for m in ms] == [("calc.py", 3, ">=", ">")]
+    assert ms[0]["text"] == "    return age > 18"
+
+
+@pytest.mark.parametrize("checks,killed", [
+    ("is_adult(18) is True and is_adult(17) is False", 1),  # pins the boundary: the mutant is caught
+    ("is_adult(30) is True and is_adult(5) is False", 0),  # an extra clause no test exercises
+])
+def test_mutation_check_scores_test_strength(tmp_path, checks, killed):
+    r, base = repo(tmp_path, checks)
+    if killed == 0:  # proven at 18, but the fix also adds `or age > 99`, which no test pins: that mutant survives
+        (r / "tests" / "test_calc.py").write_text(TEST.format(checks=f"({checks}) and is_adult(18)"))
+        git("commit", "-qam", "proof", cwd=r)
+        (r / "calc.py").write_text("def is_adult(age):\n    return age >= 18 or age > 99\n")
+        git("commit", "-qam", "extra", cwd=r)
+    v = run_verify(["python3 tests/test_calc.py"], r, {"PATH": "/usr/bin:/bin"}, base_sha=base, mutate=5)
+    assert v["passed"] and v["proof"]["proven"]
+    m = v["mutation"]
+    assert m["mutants"] >= 1 and (m["killed"] == m["mutants"] if killed else m["survived"])
+    assert (r / "calc.py").read_text().count(">= 18") == 1  # source restored after every mutant
+
+
+def test_no_mutation_without_the_flag(tmp_path):
+    r, base = repo(tmp_path, "is_adult(18) is True and is_adult(17) is False")
+    v = run_verify(["python3 tests/test_calc.py"], r, {"PATH": "/usr/bin:/bin"}, base_sha=base)
+    assert v["proof"]["proven"] and "mutation" not in v
+
+
+def test_prove_pr_gates_on_proof(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from devin_dispatch.cli import app
+    r, base = repo(tmp_path, "is_adult(18) is True and is_adult(17) is False")
+    git("branch", "base-ref", base, cwd=r)
+    monkeypatch.chdir(r)
+    summary = tmp_path / "summary.md"
+    res = CliRunner().invoke(app, ["prove-pr", "--base", "base-ref", "--cmd", "python3 tests/test_calc.py",
+                                   "--mutate", "3", "--summary", str(summary)])
+    assert res.exit_code == 0, res.output
+    md = summary.read_text()
+    assert "**Proof: yes.**" in md and "tests/test_calc.py::adult" in md and "caught 1 of 1" in md
+    # a change with a green suite but no proving test fails the gate
+    res = CliRunner().invoke(app, ["prove-pr", "--base", "HEAD", "--cmd", "true"])
+    assert res.exit_code == 1 and "Proof: no" in res.output

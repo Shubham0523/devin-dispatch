@@ -261,7 +261,7 @@ def test_a_new_failure_is_caught_against_the_baseline(env):
 @pytest.mark.parametrize("out,expected", [
     ("FAILED tests/a.py::t1 - assert\nERROR tests/b.py::t2", {"tests/a.py::t1", "tests/b.py::t2"}),
     (" FAIL  tests/x.test.ts > suite > case\n", {"tests/x.test.ts > suite > case"}),
-    ("✖ parseEnv drops a comment (3.1ms)\n", {"parseEnv drops a comment"}),
+    ("✖ parseEnv drops a comment (3.1ms)\n✖ failing tests:\n", {"parseEnv drops a comment"}),
     ("FAIL: a check\nPASS: other\n", {"a check"}),
     ("test ops::tests::min_u64 ... FAILED\ntest ops::tests::ok ... ok\n", {"ops::tests::min_u64"}),
     ("--- FAIL: TestParse (0.00s)\n", {"TestParse"}),

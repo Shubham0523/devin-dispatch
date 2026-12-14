@@ -72,3 +72,24 @@ def test_verify_command_rechecks_a_finished_run(tmp_path):
     assert res.exit_code == 0, res.output
     out = json.loads((log.parent / "verified.jsonl").read_text())
     assert out["outcome"] == "verify_failed" and out["claim"] == "overclaim" and out["agent_outcome"] == "changes_ready"
+
+
+def test_scoreboard_and_pr_table():
+    from devin_dispatch.report import head_to_head, pr_table
+    proven = {"proof": {"proven": True}, "mutation": {"mutants": 4, "killed": 3}}
+    rows = [row("t1", "verified", verification=proven,
+                pull_requests=[{"pr_url": "https://github.com/a/b/pull/7", "pr_state": "merged"}]),
+            row("t1", "verify_failed", agent="gemini", cost=None),
+            row("t2", "verified")]
+    board = head_to_head(rows)
+    assert "| t1 | claude-code | verified | yes, 3/4 mutants caught | 1.0 |" in board
+    assert "| t1 | gemini | verify_failed | not run | - |" in board and "t2" not in board
+    assert "| [a/b#7](https://github.com/a/b/pull/7) | merged | claude-code | yes, 3/4 mutants caught |" in pr_table(rows)
+    o = summarise(rows)["claude-code"]["overall"]
+    assert (o["submitted"], o["mutants"], o["mutants_killed"]) == (1, 4, 3)
+    assert "1 PRs opened, 1 merged" in to_markdown(summarise(rows))
+
+
+def test_no_scoreboard_without_shared_tasks():
+    from devin_dispatch.report import head_to_head, pr_table
+    assert head_to_head([row("t1", "verified")]) == "" and pr_table([row("t1", "verified")]) == ""
