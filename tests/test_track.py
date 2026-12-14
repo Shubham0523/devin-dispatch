@@ -93,3 +93,14 @@ def test_scoreboard_and_pr_table():
 def test_no_scoreboard_without_shared_tasks():
     from devin_dispatch.report import head_to_head, pr_table
     assert head_to_head([row("t1", "verified")]) == "" and pr_table([row("t1", "verified")]) == ""
+
+
+def test_dashboard_embeds_runs_and_escapes_script_tags(tmp_path):
+    from devin_dispatch.dashboard import build
+    (tmp_path / "p1").mkdir()
+    (tmp_path / "p1" / "REVIEW.md").write_text("x")
+    rows = [{**row("t1", "verified", verification={"proof": {"proven": True, "tests": ["a</script>b"]}},
+                   pull_requests=[{"pr_url": "https://github.com/a/b/pull/1", "pr_state": "merged"}]), "pilot": "p1"}]
+    page = build(rows, tmp_path)
+    assert page.startswith("<!DOCTYPE html>") and "</script>b" not in page and "a<\\/script>b" in page
+    assert '"proof": "yes"' in page and "/p1/REVIEW.md" in page and '"state": "merged"' in page

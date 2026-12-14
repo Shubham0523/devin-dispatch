@@ -149,6 +149,25 @@ def proof_summary(v: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+@app.command()
+def dashboard(root: Path = typer.Option(Path("pilot"), help="Folder of pilot runs"),
+              out: Path = typer.Option(Path("dashboard/index.html"), help="Where to write the page"),
+              serve: bool = typer.Option(False, help="Also serve it on localhost"),
+              port: int = typer.Option(8787)) -> None:
+    """Write the track record as one self-contained web page (runs, proofs, PRs; search and filters)."""
+    from .dashboard import build
+    rows = track_logs(root)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(build(rows, root))
+    typer.echo(f"wrote {out} ({len(rows)} runs)")
+    if serve:
+        import functools
+        import http.server
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(out.parent))
+        typer.echo(f"serving http://127.0.0.1:{port}/{out.name}  (Ctrl-C to stop)")
+        http.server.ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
+
+
 @app.command("prove-pr")
 def prove_pr(cmd: list[str] = typer.Option(..., "--cmd", help="Test command; repeat for several"),
              base: str = typer.Option("origin/main", help="Ref the change is measured against"),
