@@ -132,7 +132,7 @@ The same company can show up under two prefixes. Exa is one example. `fde-exa` w
 - Claude Code backend: built and tested. The dask environment setup is verified (dask installs and its cluster-dump tests pass).
 - Historical replay: built and run. **Latest result: Claude Code resolved 3 of 10 real dask/distributed bugs, scored by dask's own tests.** That's $5.34 API-equivalent in total: $1.78 per resolved bug, or $0.53 per attempt. In 6 of the 7 failures, the hidden test checked a detail the issue never stated, such as an exact message or an argument name. See [`pilot/dask-replay-10-claude-code/RESULTS.md`](pilot/dask-replay-10-claude-code/RESULTS.md).
 - Live runs on open issues, all by Claude Code (each has a human review in `pilot/`):
-  - [Reflex #7013](pilot/yc-reflex-claude-code/REVIEW.md): became [reflex-dev/reflex#8175](https://github.com/reflex-dev/reflex/pull/8175).
+  - [Reflex #7013](pilot/yc-reflex-claude-code/REVIEW.md): became [reflex-dev/reflex#8175](https://github.com/reflex-dev/reflex/pull/8175), **merged Dec 14, 2026**.
   - [Prior Labs #54](pilot/fde-prior-labs-claude-code/REVIEW.md): became [PriorLabs/tabpfn-extensions#428](https://github.com/PriorLabs/tabpfn-extensions/pull/428).
   - [AssemblyAI SDK #331](pilot/fde-assemblyai-claude-code/REVIEW.md), [TARDIS #3747](pilot/gsoc-tardis-claude-code/REVIEW.md) and [Airbyte CDK #1256](pilot/yc-airbyte-claude-code/REVIEW.md): reviewed, not submitted.
   - [Deriv shared-actions #223](pilot/deriv-shared-actions-claude-code/REVIEW.md), a bug in Deriv's own Forge agent: **first head-to-head.** Claude Code and Gemini wrote the same one-line fix; both verified by Deriv's tests, and both agents' "tests pass" claims held. Gemini's tests were stronger. Not submitted yet.
