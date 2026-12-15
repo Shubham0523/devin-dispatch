@@ -1,0 +1,187 @@
+{
+  "yc-medplum-audit": {
+    "files": [
+      "packages/core/src/fhirpath/functions.ts"
+    ],
+    "names": [
+      "functions",
+      "replaceAll"
+    ],
+    "hits": [
+      {
+        "number": 11714,
+        "title": "Cap FHIRPath evaluation",
+        "url": "https://github.com/medplum/medplum/pull/11714",
+        "kind": "pr",
+        "matched": "functions",
+        "same_file": true
+      },
+      {
+        "number": 10186,
+        "title": "TypedValue handles primitive extensions directly",
+        "url": "https://github.com/medplum/medplum/pull/10186",
+        "kind": "pr",
+        "matched": "functions",
+        "same_file": true
+      },
+      {
+        "number": 11205,
+        "title": "Revert \"chore(server): remove the external bot function option\"",
+        "url": "https://github.com/medplum/medplum/pull/11205",
+        "kind": "pr",
+        "matched": "functions",
+        "same_file": false
+      },
+      {
+        "number": 11483,
+        "title": "WIP: Drop Node.js 22 support",
+        "url": "https://github.com/medplum/medplum/pull/11483",
+        "kind": "pr",
+        "matched": "functions",
+        "same_file": false
+      },
+      {
+        "number": 11106,
+        "title": "fix(cdk): make bot Lambda CloudWatch Logs permissions opt-in (botLambdaLoggingEnabled)",
+        "url": "https://github.com/medplum/medplum/pull/11106",
+        "kind": "pr",
+        "matched": "functions",
+        "same_file": false
+      },
+      {
+        "number": 11577,
+        "title": "Add `resolveUUID`",
+        "url": "https://github.com/medplum/medplum/pull/11577",
+        "kind": "pr",
+        "matched": "functions",
+        "same_file": false
+      },
+      {
+        "number": 11138,
+        "title": "docs: correct the supported Node.js versions",
+        "url": "https://github.com/medplum/medplum/pull/11138",
+        "kind": "pr",
+        "matched": "functions",
+        "same_file": false
+      },
+      {
+        "number": 11006,
+        "title": "Let `AsyncAutocomplete` be controlled",
+        "url": "https://github.com/medplum/medplum/pull/11006",
+        "kind": "pr",
+        "matched": "functions",
+        "same_file": false
+      },
+      {
+        "number": 11629,
+        "title": "feat(examples): Sandata EVV Send and Check bots with per-state settings",
+        "url": "https://github.com/medplum/medplum/pull/11629",
+        "kind": "pr",
+        "matched": "functions",
+        "same_file": false
+      },
+      {
+        "number": 9674,
+        "title": "WIP: testing(server): split tests into unit and parallel integration Vitest projects for faster build",
+        "url": "https://github.com/medplum/medplum/pull/9674",
+        "kind": "pr",
+        "matched": "functions",
+        "same_file": false
+      },
+      {
+        "number": 11534,
+        "title": "Additional parameter escaping",
+        "url": "https://github.com/medplum/medplum/pull/11534",
+        "kind": "pr",
+        "matched": "replaceAll",
+        "same_file": false
+      },
+      {
+        "number": 10585,
+        "title": "feat(react): support search shortcuts in the app nav search",
+        "url": "https://github.com/medplum/medplum/pull/10585",
+        "kind": "pr",
+        "matched": "replaceAll",
+        "same_file": false
+      },
+      {
+        "number": 11459,
+        "title": "Automated Documentation Updates Pilot",
+        "url": "https://github.com/medplum/medplum/pull/11459",
+        "kind": "pr",
+        "matched": "replaceAll",
+        "same_file": false
+      },
+      {
+        "number": 11750,
+        "title": "FHIRPath: set functions inside select()/where() evaluate their argument against the root resource; is()/ofType() misclassify String and Decimal values",
+        "url": "https://github.com/medplum/medplum/issues/11750",
+        "kind": "issue",
+        "matched": "functions"
+      },
+      {
+        "number": 11791,
+        "title": "FHIRPath memberOf() is unsupported when evaluating profile invariants",
+        "url": "https://github.com/medplum/medplum/issues/11791",
+        "kind": "issue",
+        "matched": "functions"
+      },
+      {
+        "number": 11498,
+        "title": "Bots: allow the nodejs24.x Lambda runtime in v5",
+        "url": "https://github.com/medplum/medplum/issues/11498",
+        "kind": "issue",
+        "matched": "functions"
+      },
+      {
+        "number": 11583,
+        "title": "FHIRPath: substring() with a zero or negative length returns characters instead of an empty string",
+        "url": "https://github.com/medplum/medplum/issues/11583",
+        "kind": "issue",
+        "matched": "functions"
+      },
+      {
+        "number": 11204,
+        "title": "Breaking change in 5.2.9 patch release: external Lambda bots removed without deprecation",
+        "url": "https://github.com/medplum/medplum/issues/11204",
+        "kind": "issue",
+        "matched": "functions"
+      },
+      {
+        "number": 6303,
+        "title": "[self-hosted] AWS Lambdas Do Not Have Any Log Streams in CloudWatch",
+        "url": "https://github.com/medplum/medplum/issues/6303",
+        "kind": "issue",
+        "matched": "functions"
+      },
+      {
+        "number": 10095,
+        "title": "[FHIRcast] Make sure all topic-related Redis keys expire",
+        "url": "https://github.com/medplum/medplum/issues/10095",
+        "kind": "issue",
+        "matched": "functions"
+      },
+      {
+        "number": 7991,
+        "title": "[Feature Request]: Bot & Project ENV vars",
+        "url": "https://github.com/medplum/medplum/issues/7991",
+        "kind": "issue",
+        "matched": "functions"
+      },
+      {
+        "number": 7279,
+        "title": "_filter Search Parameter Does Not Support \"co\" contains Operator as Documented",
+        "url": "https://github.com/medplum/medplum/issues/7279",
+        "kind": "issue",
+        "matched": "functions"
+      },
+      {
+        "number": 2799,
+        "title": "Move Bot creation utilies to @medplum/core",
+        "url": "https://github.com/medplum/medplum/issues/2799",
+        "kind": "issue",
+        "matched": "functions"
+      }
+    ]
+  }
+}

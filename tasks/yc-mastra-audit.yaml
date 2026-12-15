@@ -1,0 +1,36 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts --silent --filter @mastra/rag... --filter @mastra/evals... --filter @mastra/schema-compat...
+verify:
+- export NODE_OPTIONS=--no-experimental-webstorage; rc=0; for p in rag evals schema-compat; do (cd packages/$p && npx vitest
+  run 2>&1) || rc=1; done; exit $rc
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow AGENTS.md and packages/<name>/AGENTS.md. Work only in packages/rag, packages/evals or packages/schema-compat. Run
+  tests with NODE_OPTIONS=--no-experimental-webstorage. No network, no LLM calls. Put the new test in the matching *.test.ts
+  file and add a changeset as AGENTS.md asks.
+- Prefer a bug that ordinary input triggers over one that needs an unusual name or setting. Say how common the trigger is.
+- 'Review your own fix for regressions: list the inputs that worked before and check they still give the same result.'
+tasks:
+- id: yc-mastra-audit
+  repo: mastra-ai/mastra
+  type: audit
+  title: 'Bug hunt: Mastra rag, evals, schema-compat'
+  description: 'Mastra (YC W2025): TypeScript framework for AI agents. Hunt for one real, provable bug in packages/rag/src
+    (document chunkers for markdown, HTML, JSON, code and tokens, overlap, metadata, reranking, graph RAG), packages/evals/src
+    (scorer maths and normalisation), or packages/schema-compat/src (Zod and JSON Schema conversion for each model provider).
+    Text lost, duplicated or reordered by a chunker, a wrong score, or a schema constraint silently dropped or changed are
+    the kind of bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

@@ -1,0 +1,39 @@
+diff --git a/packages/core/src/fhirpath/functions.test.ts b/packages/core/src/fhirpath/functions.test.ts
+index 01a24aa..d94ff31 100644
+--- a/packages/core/src/fhirpath/functions.test.ts
++++ b/packages/core/src/fhirpath/functions.test.ts
+@@ -567,6 +567,20 @@ describe('FHIRPath functions', () => {
+     ).toStrictEqual([toTypedValue('batman')]);
+   });
+ 
++  test('replace treats the substitution as literal text', () => {
++    // FHIRPath replace() substitutes the given string verbatim; "$" has no special meaning
++    const replace = (input: string, pattern: string, substitution: string): TypedValue[] =>
++      functions.replace(
++        context,
++        [toTypedValue(input)],
++        new LiteralAtom(toTypedValue(pattern)),
++        new LiteralAtom(toTypedValue(substitution))
++      );
++    expect(replace('a,b', ',', '$$')).toStrictEqual([toTypedValue('a$$b')]);
++    expect(replace('abc', 'b', '$&$&')).toStrictEqual([toTypedValue('a$&$&c')]);
++    expect(replace('abc', 'b', '$1')).toStrictEqual([toTypedValue('a$1c')]);
++  });
++
+   test('matches', () => {
+     expect(functions.matches(context, [TYPED_APPLE], new LiteralAtom(TYPED_A))).toStrictEqual([TYPED_TRUE]);
+   });
+diff --git a/packages/core/src/fhirpath/functions.ts b/packages/core/src/fhirpath/functions.ts
+index 7cfc258..2d5157c 100644
+--- a/packages/core/src/fhirpath/functions.ts
++++ b/packages/core/src/fhirpath/functions.ts
+@@ -1298,7 +1298,8 @@ export const functions: Record<string, FhirPathFunction> = {
+    */
+   replace: (context: AtomContext, input: TypedValue[], patternAtom: Atom, substitionAtom: Atom): TypedValue[] => {
+     return applyStringFunc(
+-      (str, pattern, substition) => str.replaceAll(pattern as string, substition as string),
++      // Use a replacer function so "$" sequences in the substitution (e.g. "$&", "$$") are not interpreted
++      (str, pattern, substition) => str.replaceAll(pattern as string, () => substition as string),
+       context,
+       input,
+       patternAtom,
