@@ -1,0 +1,46 @@
+diff --git a/packages/agent-core/src/services/toolbox/universal-tools.test.ts b/packages/agent-core/src/services/toolbox/universal-tools.test.ts
+index d56fd77..8f2fd06 100644
+--- a/packages/agent-core/src/services/toolbox/universal-tools.test.ts
++++ b/packages/agent-core/src/services/toolbox/universal-tools.test.ts
+@@ -173,6 +173,23 @@ describe('universal toolbox', () => {
+     expect(deps.diffHistoryService?.registerAgentEdit).toHaveBeenCalled();
+   });
+ 
++  it('rejects an empty old_string instead of corrupting the file', async () => {
++    writeFileSync(path.join(workspace, 'empty.txt'), 'abc');
++
++    await expect(
++      multiEditToolExecute(
++        {
++          path: 'wtest/empty.txt',
++          edits: [{ old_string: '', new_string: 'X', replace_all: true }],
++        },
++        deps,
++      ),
++    ).rejects.toThrow(/old_string/);
++    expect(readFileSync(path.join(workspace, 'empty.txt'), 'utf-8')).toBe(
++      'abc',
++    );
++  });
++
+   it('finds files with glob and grep', async () => {
+     mkdirSync(path.join(workspace, 'src'), { recursive: true });
+     writeFileSync(path.join(workspace, 'src', 'a.ts'), 'const value = 1;\n');
+diff --git a/packages/agent-core/src/services/toolbox/universal-tools.ts b/packages/agent-core/src/services/toolbox/universal-tools.ts
+index 075772a..2d3be17 100644
+--- a/packages/agent-core/src/services/toolbox/universal-tools.ts
++++ b/packages/agent-core/src/services/toolbox/universal-tools.ts
+@@ -443,6 +443,13 @@ export async function multiEditToolExecute(
+       let totalEditsApplied = 0;
+       for (const edit of params.edits) {
+         const { old_string, new_string, replace_all = false } = edit;
++        if (old_string === '') {
++          // An empty needle "matches" between every character, which would
++          // interleave new_string through the whole file.
++          throw new Error(
++            'Invalid edit: old_string must not be empty. Use the write tool to create or overwrite a file.',
++          );
++        }
+         const occurrences = content.split(old_string).length - 1;
+         if (occurrences === 0) continue;
+         if (replace_all) {

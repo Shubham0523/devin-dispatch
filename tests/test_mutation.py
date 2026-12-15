@@ -146,3 +146,10 @@ def test_hunk_names_skip_keywords():
     from devin_dispatch.dupes import _HUNK_FN, _KEYWORDS
     names = [n for n in _HUNK_FN.findall("@@ -1,4 +1,5 @@ from __future__ import annotations\n") if n not in _KEYWORDS]
     assert names == []
+
+
+def test_mutants_skip_string_literals(tmp_path):
+    r, base = repo(tmp_path, "is_adult(18)")
+    (r / "calc.py").write_text((r / "calc.py").read_text() + "\nraise ValueError('use create or overwrite')\n")
+    git("commit", "-qam", "msg", cwd=r)
+    assert not [m for m in mutants(r, base, limit=20) if "overwrite" in m["text"] and m["from"].strip() == "or"]

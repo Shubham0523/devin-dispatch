@@ -1,0 +1,31 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts --silent
+verify:
+- pnpm -F @stagewise/agent-core test 2>&1; pnpm -F @stagewise/karton test 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow AGENTS.md and CLAUDE.md (biome formatting). No network or API keys. Work in packages/agent-core or packages/karton;
+  tests live next to the code.
+tasks:
+- id: yc-stagewise-audit
+  repo: stagewise-io/stagewise
+  type: audit
+  title: 'Bug hunt: stagewise agent-core and karton'
+  description: 'stagewise (YC S2025): a browser for web developers with a built-in coding agent. Hunt for one real, provable
+    bug in packages/agent-core (the agent''s tools, file edits and diffs, prompt and context building, message handling) or
+    packages/karton (state sync and RPC between processes). A file edit applied to the wrong lines, a diff that loses content,
+    or state that drifts out of sync are the kind of bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

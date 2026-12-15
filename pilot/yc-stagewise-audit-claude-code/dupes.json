@@ -1,0 +1,21 @@
+{
+  "yc-stagewise-audit": {
+    "files": [
+      "packages/agent-core/src/services/toolbox/universal-tools.ts"
+    ],
+    "names": [
+      "multiEditToolExecute",
+      "old_string",
+      "new_string"
+    ],
+    "hits": [
+      {
+        "number": 1637,
+        "title": "bug: multiEdit applies 0 edits to CRLF files (multi-line edits silently do nothing on Windows checkouts)",
+        "url": "https://github.com/stagewise-io/stagewise/issues/1637",
+        "kind": "issue",
+        "matched": "multiEditToolExecute"
+      }
+    ]
+  }
+}

@@ -226,6 +226,9 @@ _GENERATED = re.compile(r"(^|/)(dist|build|vendor|node_modules|__generated__)/|\
                         r"\.lock$|-lock\.(json|yaml)$")
 
 
+_STRING = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|`(?:[^`\\]|\\.)*`")
+
+
 def mutants(cwd: Path, base_sha: str, limit: int = 8) -> list[dict[str, Any]]:
     """Mutants of the lines the change added to source (not test) files: one per line first, then the rest."""
     per_line: list[list[dict[str, Any]]] = []
@@ -241,8 +244,10 @@ def mutants(cwd: Path, base_sha: str, limit: int = 8) -> list[dict[str, Any]]:
             text = line[1:]
             if not _COMMENT.match(text) and len(text) <= 250:  # longer lines are minified bundles
                 found = []
+                # string literals blanked out (same length), so "create or overwrite" in a message isn't mutated
+                code = _STRING.sub(lambda q: q.group(0)[0] + " " * (len(q.group(0)) - 2) + q.group(0)[-1], text)
                 for pat, rep in _MUTATIONS:
-                    m = re.search(pat, text)
+                    m = re.search(pat, code)
                     if m:
                         found.append({"file": path, "line": line_no, "from": m.group(0), "to": rep,
                                       "text": text[:m.start()] + rep + text[m.end():]})
