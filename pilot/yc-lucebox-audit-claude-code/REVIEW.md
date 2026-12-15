@@ -11,3 +11,5 @@ New undocumented `LUCE_*`/`GGML_*` flags in that span pass the env-flag policy c
 - Setup notes: clone needs git-lfs (ran with LFS filter off); verify needs `pyyaml` (task fixed, then re-verified).
 - Dupe check (2026-12-13): main unchanged; no matching issue/PR.
 - Cost $0.74. PR opened 2026-12-13: https://github.com/Luce-Org/lucebox/pull/1178.
+
+**Merged, Dec 15:** Luce-Org/lucebox#1178.

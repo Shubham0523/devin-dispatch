@@ -4,16 +4,18 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 
 ## Results so far
 
-**4 pull requests merged by other companies' maintainers:**
+**6 pull requests merged by other companies' maintainers:**
 
 | Project | What was fixed |
 |---|---|
+| [Emdash #3777](https://github.com/generalaction/emdash/pull/3777) | Discarding changes to a file like `[id].tsx` could also wipe unsaved work in another file |
+| [Lucebox #1178](https://github.com/Luce-Org/lucebox/pull/1178) | A CI check skipped undocumented settings when a path like `models/*.gguf` came before them |
 | [Reflex #8175](https://github.com/reflex-dev/reflex/pull/8175) | Faster compile: components share one color-mode provider instead of each building its own |
 | [Joggernaut #79](https://github.com/usejog/joggernaut/pull/79) | The leak check missed a leak that came after an allowed address on the same line |
 | [Taskdesk #2203](https://github.com/taskdeskdev/taskdesk/pull/2203) | Two files with the same name arriving together: one overwrote the other |
 | [Taskdesk #2221](https://github.com/taskdeskdev/taskdesk/pull/2221) | The nightly memory job read teammates' messages as if they were the person's own |
 
-Seven more are open. Claude Code wrote the fixes, and I reviewed and submitted them.
+14 more are open. Claude Code wrote the fixes. For the newest ones it also did the review and opened the pull requests, with my go-ahead.
 
 **What the runs showed:**
 - The agent's own "tests pass" claim was right in only 37 of 59 checked runs. That is why the tool runs the tests itself.
