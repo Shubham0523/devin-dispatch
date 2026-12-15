@@ -46,3 +46,5 @@ index a00299e..2e43c02 100755
 -                    if m and m.group(0) not in LEAK_ALLOW:
 +                    if any(m.group(0) not in LEAK_ALLOW for m in rx.finditer(line)):
                          err("%s:%d: looks like %s" % (path[2:], n, what))
+ 
+ 

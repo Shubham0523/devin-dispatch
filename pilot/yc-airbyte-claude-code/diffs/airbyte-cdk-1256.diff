@@ -506,3 +506,5 @@ index 60b02291..36d127df 100644
 -    assert result.problems() == {}
 +    assert result.problems(_unmarked(result.messages)) == {}
      assert queue.qsize() == queued
+ 
+ 

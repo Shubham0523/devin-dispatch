@@ -1,0 +1,149 @@
+{
+  "yc-openllmetry-audit-2": {
+    "files": [
+      "packages/opentelemetry-instrumentation-openai/opentelemetry/instrumentation/openai/shared/embeddings_wrappers.py"
+    ],
+    "names": [
+      "_handle_response",
+      "_set_embeddings_metrics",
+      "encoding_format",
+      "vec_size",
+      "vec_embedding"
+    ],
+    "hits": [
+      {
+        "number": 4572,
+        "title": "fix(openai,anthropic): await AsyncAPIResponse.parse() for async with_streaming_response",
+        "url": "https://github.com/traceloop/openllmetry/pull/4572",
+        "kind": "pr",
+        "matched": "_handle_response",
+        "same_file": true
+      },
+      {
+        "number": 4662,
+        "title": "fix(openai): record reasoning tokens on streamed chat completions",
+        "url": "https://github.com/traceloop/openllmetry/pull/4662",
+        "kind": "pr",
+        "matched": "_handle_response",
+        "same_file": false
+      },
+      {
+        "number": 4789,
+        "title": "fix(replicate): end the stream span on errors",
+        "url": "https://github.com/traceloop/openllmetry/pull/4789",
+        "kind": "pr",
+        "matched": "_handle_response",
+        "same_file": false
+      },
+      {
+        "number": 4704,
+        "title": "fix(vertexai): re-enable offline tests for Bison and Gemini with SDK mocks",
+        "url": "https://github.com/traceloop/openllmetry/pull/4704",
+        "kind": "pr",
+        "matched": "_handle_response",
+        "same_file": false
+      },
+      {
+        "number": 4793,
+        "title": "fix(anthropic): await parse() on async raw responses",
+        "url": "https://github.com/traceloop/openllmetry/pull/4793",
+        "kind": "pr",
+        "matched": "_handle_response",
+        "same_file": false
+      },
+      {
+        "number": 4319,
+        "title": "feat(instrumentation): Add litellm package instrumentation",
+        "url": "https://github.com/traceloop/openllmetry/pull/4319",
+        "kind": "pr",
+        "matched": "_handle_response",
+        "same_file": false
+      },
+      {
+        "number": 4787,
+        "title": "fix(mistralai): end the async stream span on errors",
+        "url": "https://github.com/traceloop/openllmetry/pull/4787",
+        "kind": "pr",
+        "matched": "_handle_response",
+        "same_file": false
+      },
+      {
+        "number": 4762,
+        "title": "fix(mistralai): record tool calls returned by chat responses",
+        "url": "https://github.com/traceloop/openllmetry/pull/4762",
+        "kind": "pr",
+        "matched": "_handle_response",
+        "same_file": false
+      },
+      {
+        "number": 3514,
+        "title": "feat(instrumentation): OpenAI audio transcription",
+        "url": "https://github.com/traceloop/openllmetry/pull/3514",
+        "kind": "pr",
+        "matched": "_handle_response",
+        "same_file": false
+      },
+      {
+        "number": 4483,
+        "title": "feat(oci-genai): add OCI Generative AI instrumentation",
+        "url": "https://github.com/traceloop/openllmetry/pull/4483",
+        "kind": "pr",
+        "matched": "_handle_response",
+        "same_file": false
+      },
+      {
+        "number": 4285,
+        "title": "chore(deps): bump the gha group across 1 directory with 9 updates",
+        "url": "https://github.com/traceloop/openllmetry/pull/4285",
+        "kind": "pr",
+        "matched": "encoding_format",
+        "same_file": false
+      },
+      {
+        "number": 4533,
+        "title": "fix(litellm): tag token usage with gen_ai.token.type",
+        "url": "https://github.com/traceloop/openllmetry/pull/4533",
+        "kind": "pr",
+        "matched": "#4660",
+        "same_file": false
+      },
+      {
+        "number": 4580,
+        "title": "fix(mistralai): support ToolMessage and prevent prompt event loss in event mode",
+        "url": "https://github.com/traceloop/openllmetry/pull/4580",
+        "kind": "pr",
+        "matched": "#4523",
+        "same_file": false
+      },
+      {
+        "number": 4694,
+        "title": "fix(voyageai): capture span attributes for positionally-passed arguments",
+        "url": "https://github.com/traceloop/openllmetry/pull/4694",
+        "kind": "pr",
+        "matched": "#4523",
+        "same_file": false
+      },
+      {
+        "number": 4436,
+        "title": "\ud83d\udc1b Bug Report: list-valued association properties crash metrics, and silently drop gen_ai.output.messages",
+        "url": "https://github.com/traceloop/openllmetry/issues/4436",
+        "kind": "issue",
+        "matched": "_handle_response"
+      },
+      {
+        "number": 4660,
+        "title": "\ud83d\udc1b Bug Report: OpenAI instrumentation drops gen_ai.usage.reasoning_tokens on streamed chat completions",
+        "url": "https://github.com/traceloop/openllmetry/issues/4660",
+        "kind": "issue",
+        "matched": "_handle_response"
+      },
+      {
+        "number": 4523,
+        "title": "\ud83d\udc1b Bug Report: mistralai event mode loses prompt events when a ToolMessage is present",
+        "url": "https://github.com/traceloop/openllmetry/issues/4523",
+        "kind": "issue",
+        "matched": "_handle_response"
+      }
+    ]
+  }
+}

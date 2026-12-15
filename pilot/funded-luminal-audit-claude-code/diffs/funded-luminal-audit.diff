@@ -85,3 +85,4 @@ index faf948ae..1fcfc90f 100644
 +        }
          (-self).argmax(axis)
      }
+ 

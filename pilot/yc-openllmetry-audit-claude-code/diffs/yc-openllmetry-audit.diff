@@ -46,3 +46,4 @@ index 0abc413e5..b81933c9b 100644
 +            logging.warning("Request failed, retrying on next poll: %s", e)
  
          time.sleep(seconds_interval)
+ 

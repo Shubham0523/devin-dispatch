@@ -1,0 +1,69 @@
+diff --git a/packages/opentelemetry-instrumentation-openai/opentelemetry/instrumentation/openai/shared/embeddings_wrappers.py b/packages/opentelemetry-instrumentation-openai/opentelemetry/instrumentation/openai/shared/embeddings_wrappers.py
+index 5a93391..619d8c4 100644
+--- a/packages/opentelemetry-instrumentation-openai/opentelemetry/instrumentation/openai/shared/embeddings_wrappers.py
++++ b/packages/opentelemetry-instrumentation-openai/opentelemetry/instrumentation/openai/shared/embeddings_wrappers.py
+@@ -1,3 +1,4 @@
++import base64
+ import logging
+ import time
+ from collections.abc import Iterable
+@@ -229,6 +230,17 @@ def _handle_response(
+         _emit_embeddings_choice_event(response)
+ 
+ 
++def _embedding_size(embedding) -> int:
++    # With encoding_format="base64" the embedding is a base64 string of float32 values,
++    # so its string length is not the vector dimension.
++    if isinstance(embedding, str):
++        try:
++            return len(base64.b64decode(embedding)) // 4
++        except ValueError:
++            return 0
++    return len(embedding)
++
++
+ def _set_embeddings_metrics(
+     instance,
+     token_counter,
+@@ -260,7 +272,7 @@ def _set_embeddings_metrics(
+     # vec size metrics
+     # should use counter for vector_size?
+     vec_embedding = (response_dict.get("data") or [{}])[0].get("embedding", [])
+-    vec_size = len(vec_embedding)
++    vec_size = _embedding_size(vec_embedding)
+     if vector_size_counter:
+         vector_size_counter.add(vec_size, attributes=shared_attributes)
+ 
+diff --git a/packages/opentelemetry-instrumentation-openai/tests/traces/test_embedding_metrics_handler.py b/packages/opentelemetry-instrumentation-openai/tests/traces/test_embedding_metrics_handler.py
+index 0d44543..99a8afb 100644
+--- a/packages/opentelemetry-instrumentation-openai/tests/traces/test_embedding_metrics_handler.py
++++ b/packages/opentelemetry-instrumentation-openai/tests/traces/test_embedding_metrics_handler.py
+@@ -1,3 +1,6 @@
++import base64
++import struct
++
+ import pytest
+ from unittest.mock import MagicMock, patch
+ from opentelemetry.instrumentation.openai.shared.embeddings_wrappers import _set_embeddings_metrics
+@@ -45,3 +48,21 @@ def test_set_embeddings_metrics_handles_none_values():
+ 
+         # Ensure token_counter.record was called with the correct attributes
+         token_counter.record.assert_called_once_with(10, attributes=expected_attributes)
++
++
++def test_set_embeddings_metrics_vector_size_for_base64_embedding():
++    # Mocked: builds the response dict an explicit encoding_format="base64" call yields.
++    dims = 8
++    encoded = base64.b64encode(struct.pack("<8f", *([0.5] * dims))).decode()
++    vector_size_counter = MagicMock()
++
++    _set_embeddings_metrics(
++        MagicMock(),
++        None,
++        vector_size_counter,
++        None,
++        {"model": "text-embedding-ada-002", "data": [{"embedding": encoded}]},
++        None,
++    )
++
++    assert vector_size_counter.add.call_args.args[0] == dims

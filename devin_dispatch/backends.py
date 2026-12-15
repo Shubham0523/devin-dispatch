@@ -375,6 +375,11 @@ def _git(args: list[str], cwd: Path, check: bool = True, strip: bool = True) -> 
     return r.stdout.strip() if strip else r.stdout
 
 
+def diff_since(base_sha: str, worktree: Path) -> str:
+    """The change as a patch `git apply` accepts. Not stripped: a blank last context line is part of the patch."""
+    return _git(["diff", base_sha, "HEAD"], cwd=worktree, strip=False)
+
+
 class ClaudeCodeBackend:
     name = "claude-code"
 
@@ -553,12 +558,12 @@ class ClaudeCodeBackend:
             if _git(["diff", "--cached", "--name-only"], cwd=worktree):
                 _git(["commit", "--quiet", "-m", f"agent({task.id}): uncommitted changes left by {self.name}"],
                      cwd=worktree)
-        diff = _git(["diff", base_sha, "HEAD"], cwd=worktree)
+        diff = diff_since(base_sha, worktree)
         diff_path = None
         if diff:
             self.diffs_dir.mkdir(parents=True, exist_ok=True)
             diff_path = self.diffs_dir / f"{task.id}.diff"
-            diff_path.write_text(diff + "\n")
+            diff_path.write_text(diff)
 
         outcome = "timeout" if timed_out else classify_claude(out, bool(diff))
         out = out or {}

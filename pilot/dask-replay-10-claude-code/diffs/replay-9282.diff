@@ -97,3 +97,4 @@ index 445ffd9..aaabfe5 100644
 +                )
  
          self.plugins[name] = plugin
+ 
