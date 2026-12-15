@@ -1,0 +1,60 @@
+diff --git a/packages/chat-ui/src/core/markdown/parse.test.ts b/packages/chat-ui/src/core/markdown/parse.test.ts
+index 5c947ed..b65339d 100644
+--- a/packages/chat-ui/src/core/markdown/parse.test.ts
++++ b/packages/chat-ui/src/core/markdown/parse.test.ts
+@@ -101,6 +101,23 @@ describe('bracket @[label](target) mention form', () => {
+     }
+   });
+ 
++  it('reads back the exact path the composer wrote as the target', () => {
++    for (const target of [
++      'src/x&amp;y.ts',
++      'C:\\proj\\.github\\ci.yml',
++      'C:\\My Docs\\.github\\ci.yml',
++      'src/a<b>.ts',
++      'src/my dir/a>b.ts',
++      'src/dir\\',
++    ]) {
++      const runs = firstProseRuns(
++        stringifyMention({ label: 'f.ts', target, kind: 'file' }),
++        nullProvider
++      );
++      expect(mentionIds(runs)).toEqual([target]);
++    }
++  });
++
+   it('removes backslash escapes from a bracket mention label', () => {
+     const runs = firstProseRuns('@[\\_\\_init\\_\\_.py](pkg/__init__.py)', nullProvider);
+     expect(mentionLabels(runs)).toEqual(['__init__.py']);
+diff --git a/packages/shared/src/markdown/mention-grammar.ts b/packages/shared/src/markdown/mention-grammar.ts
+index a099d8f..4843544 100644
+--- a/packages/shared/src/markdown/mention-grammar.ts
++++ b/packages/shared/src/markdown/mention-grammar.ts
+@@ -41,6 +41,17 @@ export const SLASH_PATTERN = String.raw`(?:^|(?<=\s))\/([\w-]+)`;
+  */
+ const NEEDS_ANGLE = /[\s()]/;
+ 
++/**
++ * Link-destination characters CommonMark would otherwise read as syntax: `\` starts an escape
++ * (and `\.` or `\(` in a Windows path would lose the backslash), `<` and `>` delimit the
++ * angle form, and `&name;` / `&#N;` decode to another character.
++ */
++const DESTINATION_SPECIALS = /[\\<>]|&(?=#?\w+;)/g;
++
++function escapeDestination(target: string): string {
++  return target.replace(DESTINATION_SPECIALS, '\\$&');
++}
++
+ /**
+  * Produce the canonical text form of a mention for use as the serialized
+  * submit/clipboard text.
+@@ -57,7 +68,8 @@ export function stringifyMention(m: {
+   kind: MentionKind | null;
+ }): string {
+   if ((m.kind === 'file' || m.kind === 'issue') && m.target) {
+-    const dest = NEEDS_ANGLE.test(m.target) ? `<${m.target}>` : m.target;
++    const target = escapeDestination(m.target);
++    const dest = NEEDS_ANGLE.test(target) ? `<${target}>` : target;
+     return `@[${m.label}](${dest})`;
+   }
+   return `@${m.target ?? m.label}`;

@@ -1,0 +1,13 @@
+{
+  "yc-emdash-audit": {
+    "files": [
+      "packages/shared/src/markdown/mention-grammar.ts"
+    ],
+    "names": [
+      "NEEDS_ANGLE",
+      "stringifyMention",
+      "escapeDestination"
+    ],
+    "hits": []
+  }
+}
