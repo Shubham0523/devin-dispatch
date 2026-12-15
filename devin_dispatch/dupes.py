@@ -19,14 +19,23 @@ _HUNK_FN = re.compile(r"^@@[^@]*@@\s*(?:export\s+(?:default\s+)?)?(?:pub\s+)?(?:
                       r"\s*(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]{3,})", re.M)
 
 
+_IDENT = re.compile(r"\b(?:[a-z]+_[a-z0-9_]+|[a-z]+[A-Z][A-Za-z0-9]+)\b")
+
+
 def changed_symbols(cwd: Path, base_sha: str) -> tuple[list[str], list[str]]:
     """(source files changed, function/class names the changed hunks sit in)."""
     files = [f for f in _git(["diff", "--name-only", base_sha, "HEAD"], cwd=cwd).split() if not _TEST_PATH.search(f)]
     if not files:
         return [], []
     diff = _git(["diff", "-U0", base_sha, "HEAD", "--", *files], cwd=cwd, strip=False)
-    names = list(dict.fromkeys(_HUNK_FN.findall(diff)))
-    return files, names[:5]
+    names = list(dict.fromkeys(_HUNK_FN.findall(diff)))[:5]
+    # identifiers on the added lines (`token_cost=golden.token_cost`) often name the bug better than the enclosing
+    # function, which in a big class can be shared by dozens of unrelated PRs
+    added = "\n".join(line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++"))
+    for word in _IDENT.findall(added):
+        if word not in names and len(names) < 8:
+            names.append(word)
+    return files, names
 
 
 def _gh(args: list[str]) -> list[dict[str, Any]]:
@@ -54,7 +63,7 @@ def find_dupes(repo: str, files: list[str], names: list[str],
     return sorted(seen.values(), key=lambda h: (not h.get("same_file"), h["kind"] != "pr"))
 
 
-def known_work(repo: str, limit: int = 60,
+def known_work(repo: str, limit: int = 400, max_chars: int = 30000,
                gh: Callable[[list[str]], list[dict[str, Any]]] = _gh) -> str | None:
     """A prompt rule listing the repo's open PRs and issues, so a bug hunt skips bugs someone already reported.
 
@@ -65,8 +74,13 @@ def known_work(repo: str, limit: int = 60,
     for kind in ("pr", "issue"):
         for item in gh([kind, "list", "--repo", repo, "--state", "open", "--limit", str(limit),
                         "--json", "number,title"]):
+            # busy repos have hundreds open: keep bug reports and fixes, drop dependency bumps, features, docs
+            if kind == "pr" and not re.search(r"\b(fix|bug|correct|preserve|handle|reject|prevent)", item["title"], re.I):
+                continue
             titles.append(f"#{item['number']} {item['title']}")
     if not titles:
         return None
+    while len(" | ".join(titles)) > max_chars:  # newest of each kind come first, so the oldest go
+        titles.pop()
     return ("These bugs are already reported or being fixed upstream (open PRs and issues). Do not pick one of "
             "them, or anything in the same function they touch; find a different bug: " + " | ".join(titles))

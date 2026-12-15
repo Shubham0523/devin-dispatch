@@ -1,0 +1,44 @@
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e . pytest pytest-asyncio pytest-xdist
+verify:
+- '"$VENV/bin/python" -m pytest tests/test_core -q -p no:cacheprovider -n 6 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Follow CONTRIBUTING.md (black formatting). No API keys or network: stay in deterministic code. Put the new test in the
+  matching tests/test_core file.'
+tasks:
+- id: yc-deepeval-audit
+  repo: confident-ai/deepeval
+  type: audit
+  title: 'Bug hunt: confident-ai/deepeval'
+  description: 'DeepEval by Confident AI (YC W25): an LLM evaluation framework. Hunt for one real, provable bug in deterministic
+    code: datasets (CSV/JSON/JSONL load and export, goldens), test cases, scoring helpers (ROUGE/BLEU/exact match, score aggregation,
+    thresholds), NaN sanitising, config and env parsing, retry policy, or the local sqlite store. A metric that scores the
+    wrong value, a dataset round-trip that loses a field, or a threshold compared the wrong way are the kind of bug users
+    hit.'
+  acceptance: &id001
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3
+- id: yc-deepeval-audit-2
+  repo: confident-ai/deepeval
+  type: audit
+  title: 'Bug hunt: confident-ai/deepeval (second pass, full known-work list)'
+  description: 'DeepEval by Confident AI (YC W25): an LLM evaluation framework. Hunt for one real, provable bug in deterministic
+    code: datasets (CSV/JSON/JSONL load and export, goldens), test cases, scoring helpers (ROUGE/BLEU/exact match, score aggregation,
+    thresholds), NaN sanitising, config and env parsing, retry policy, or the local sqlite store. A metric that scores the
+    wrong value, a dataset round-trip that loses a field, or a threshold compared the wrong way are the kind of bug users
+    hit.'
+  acceptance: *id001
+  max_budget_usd: 3

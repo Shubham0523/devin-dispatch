@@ -88,7 +88,7 @@ def test_dupe_check_flags_open_prs_on_the_same_code(tmp_path):
     from devin_dispatch.dupes import changed_symbols, find_dupes
     r, base = repo(tmp_path, "is_adult(18)")
     files, names = changed_symbols(r, base)
-    assert files == ["calc.py"] and names == ["is_adult"]
+    assert files == ["calc.py"] and names[0] == "is_adult"
 
     def gh(args):
         if args[:2] == ["search", "prs"] and args[6] == "#4":
@@ -127,7 +127,16 @@ def test_hunk_names_skip_ts_export_keywords():
 
 def test_known_work_lists_open_prs_and_issues():
     from devin_dispatch.dupes import known_work
-    gh = lambda args: [{"number": 4, "title": "Fix x"}] if args[0] == "pr" else [{"number": 9, "title": "x breaks"}]
+    gh = lambda args: ([{"number": 4, "title": "Fix x"}, {"number": 5, "title": "Bump numpy"}] if args[0] == "pr"
+                       else [{"number": 9, "title": "x breaks"}])
     rule = known_work("o/r", gh=gh)
-    assert "#4 Fix x | #9 x breaks" in rule and "Do not pick" in rule
+    assert "#4 Fix x | #9 x breaks" in rule and "Bump" not in rule and "Do not pick" in rule
     assert known_work("o/r", gh=lambda a: []) is None
+
+
+def test_dupe_names_include_identifiers_on_added_lines(tmp_path):
+    from devin_dispatch.dupes import changed_symbols
+    r, base = repo(tmp_path, "is_adult(18)")
+    (r / "calc.py").write_text((r / "calc.py").read_text() + "\nkeep = dict(token_cost=golden.token_cost)\n")
+    git("commit", "-qam", "more", cwd=r)
+    assert "token_cost" in changed_symbols(r, base)[1]
