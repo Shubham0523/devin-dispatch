@@ -8,3 +8,5 @@ to Git as patterns, and `[id]` matches `i` or `d`. Stage and unstage have the sa
 - The agent traced it from the app's discard button. That was the new rule after the first hunt, which wasn't worth sending.
 - Uncommon, but the lost work can't be recovered. Not tried in the desktop app.
 - **PR opened:** generalaction/emdash#3777. Cost $1.69.
+- After opening, a review bot noted that only untracked files were tested. Right, so four more cases were added. The harness's
+  mutation check should have caught this: run `--mutate` before every PR.

@@ -14,3 +14,4 @@ a special meaning. The signed text changes, so the signature no longer matches.
   same bug is unknown.
 - Mutation check: nothing to mutate. Cost $0.64. Self-report correct.
 - Fine as a small PR. Disclose AI help.
+- **PR opened, Dec 15:** monid-ai/monid#402, retested on current main.

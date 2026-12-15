@@ -1,0 +1,59 @@
+env:
+  HF_HUB_OFFLINE: '1'
+  GEMINI_API_KEY: ''
+  OPENAI_API_KEY: ''
+  ANTHROPIC_API_KEY: ''
+  PYTHONPATH: .
+setup:
+- uv venv --quiet --python 3.13 "$VENV"
+- >-
+  uv pip install --quiet --python "$VENV/bin/python" -r studio/backend/requirements/studio.txt python-multipart aiofiles
+  sqlalchemy cryptography psutil pyyaml jinja2 mammoth unpdf requests 'numpy<3' 'pytest<9.2' pytest-asyncio pytest-xdist
+  pytest-timeout httpx soundfile librosa 'torch>=2.4,<2.11' 'torchaudio<2.11' 'transformers>=4.51,<=5.18.0' ruff
+verify:
+- >-
+  cd studio/backend && "$VENV/bin/python" -m pytest tests/test_rag_*.py tests/test_external_import*.py tests/test_html_to_md_*.py
+  tests/test_scheduled_task*.py tests/test_research_*.py tests/test_character*.py tests/test_coding_trace*.py
+  tests/test_data_recipe_*.py -q -p no:cacheprovider --timeout 60 -n 6 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- 'Prove the trigger too: show that the bad input really reaches this code, by running the real caller or library that produces
+  it. If you could only build the input by hand, it is not proven: keep looking, or say so.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Unsloth has no AGENTS.md. Keep the diff small and match the style of nearby code. Commit title style is "Studio: plain sentence".
+- 'Run tests from studio/backend with `"$VENV/bin/python" -m pytest tests/<file> -q -p no:cacheprovider --timeout 60`. Your own
+  test needs no network, no API key, no GPU and no model download.'
+- First run one existing test file. If you can't run tests at all, stop and say so straight away.
+- 'Work in studio/backend: core/rag (parsers, office_formats, chunking, retrieval, store, folder_sync), core/external_import,
+  core/inference/_html_to_md.py, core/scheduled_tasks, core/research, core/characters, core/coding_traces, core/data_recipe.
+  Avoid routes/inference.py and llama_cpp.py: many open PRs already touch them.'
+- 'Prefer silent loss or wrong text an ordinary user would hit: text missing from an uploaded document, wrong page or sheet
+  names in citations, dropped messages or images on import, a schedule that fires at the wrong time (time zones, clock
+  changes, month ends), a folder sync that misses a changed file. Say how common the trigger is.'
+- 'For file formats, build the input with a real writer (openpyxl, python-docx, zipfile with markup a real app writes), and read
+  it through the same entry point the upload route uses. Name the route file and line that reaches the bug.'
+- 'Cover every line you change: if your fix touches three calls, the tests must fail when any one of them is reverted.'
+- Also list every other reader of any value your fix changes, and say why none of them gets worse.
+- 'Review your own fix for regressions: list inputs that worked before and check they still give the same result.'
+- If the bug is a security issue, say so clearly at the start of your summary.
+tasks:
+- id: yc-unsloth-audit
+  repo: unslothai/unsloth
+  type: audit
+  title: 'Bug hunt: Unsloth Studio (Unsloth, YC S2024)'
+  description: 'Unsloth Studio: a local app to run, chat with and train models. Its Python backend also indexes documents for
+    search (RAG), imports chats from other apps, turns web pages into Markdown, runs scheduled tasks and builds datasets. Hunt
+    for one real, provable bug in those parts.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suites have no new failures
+  max_budget_usd: 3
