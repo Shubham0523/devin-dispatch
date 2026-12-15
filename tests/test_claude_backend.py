@@ -308,3 +308,9 @@ def test_proof_ignores_unrelated_tests_that_flip_by_chance():
         ["the go-ahead is kept"]
     # no test files touched (e.g. a scripted check): keep everything
     assert proof_tests("FAIL: a check\n", "", ["src/x.sh"]) == ["a check"]
+
+
+def test_failing_tests_reads_bun_test_output():
+    from devin_dispatch.backends import failing_tests
+    out = "(pass) ok one [2.00ms]\n(fail) starting at the exact due time skips today [3393.55ms]\n(fail) no timing\n"
+    assert failing_tests(out) == {"starting at the exact due time skips today", "no timing"}
