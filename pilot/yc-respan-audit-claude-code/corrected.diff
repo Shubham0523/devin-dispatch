@@ -1,0 +1,170 @@
+diff --git a/python-sdks/respan-tracing/src/respan_tracing/decorators/base.py b/python-sdks/respan-tracing/src/respan_tracing/decorators/base.py
+index 350286a6..280d53e3 100644
+--- a/python-sdks/respan-tracing/src/respan_tracing/decorators/base.py
++++ b/python-sdks/respan-tracing/src/respan_tracing/decorators/base.py
+@@ -3,6 +3,7 @@ import json
+ from functools import wraps
+ from typing import Any, Awaitable, Callable, Optional, ParamSpec, TypeVar
+ 
++from opentelemetry import context as context_api
+ from opentelemetry.semconv_ai import SpanAttributes
+ from opentelemetry.trace.status import Status, StatusCode
+ from respan_sdk import FilterParamDict
+@@ -131,17 +132,46 @@ def _cleanup_span(span, ctx_token, *, is_root_boundary: bool = False):
+     flush_after_span(is_root_boundary)
+ 
+ 
+-def _handle_generator(span, ctx_token, generator, *, is_root_boundary: bool = False):
+-    """Handle generator functions"""
++def _handle_generator(span, ctx, generator, *, is_root_boundary: bool = False):
++    """Drive a sync generator, activating the span's context only while the
++    generator body runs.
++
++    The span context must not stay attached between yields, otherwise spans
++    created by the consumer's loop body become children of the generator span.
++    """
++
++    def _step(method, *step_args):
++        nonlocal ctx
++        token = context_api.attach(ctx)
++        try:
++            return method(*step_args)
++        finally:
++            # Keep what the body attached (e.g. a span held open across a yield).
++            ctx = context_api.get_current()
++            context_api.detach(token)
++
+     try:
+-        for item in generator:
+-            yield item
++        method, args = generator.send, (None,)
++        while True:
++            try:
++                item = _step(method, *args)
++            except StopIteration as stop:
++                return stop.value
++            try:
++                sent = yield item
++                method, args = generator.send, (sent,)
++            except GeneratorExit:
++                _step(generator.close)
++                raise
++            except BaseException as thrown:
++                method, args = generator.throw, (thrown,)
+     except Exception as e:
+         span.set_status(Status(StatusCode.ERROR, str(e)))
+         span.record_exception(e)
+         raise
+     finally:
+-        _cleanup_span(span, ctx_token, is_root_boundary=is_root_boundary)
++        span.end()
++        flush_after_span(is_root_boundary)
+ 
+ 
+ async def _ahandle_generator(
+@@ -327,9 +357,19 @@ def _create_entity_method_decorator(
+ 
+                     # Handle generators
+                     if inspect.isgeneratorfunction(fn):
++                        # Snapshot the span context, then release it so it
++                        # is only active while the generator body runs.
++                        gen_ctx = context_api.get_current()
++                        context_api.detach(ctx_token)
++                        for extra_token in (
++                            getattr(span, "_entity_path_token", None),
++                            getattr(span, "_entity_name_token", None),
++                        ):
++                            if extra_token is not None:
++                                context_api.detach(extra_token)
+                         return _handle_generator(
+                             span,
+-                            ctx_token,
++                            gen_ctx,
+                             result,
+                             is_root_boundary=is_root_boundary,
+                         )
+diff --git a/python-sdks/respan-tracing/tests/test_decorator_span_links.py b/python-sdks/respan-tracing/tests/test_decorator_span_links.py
+index 70318660..b3c9d7a8 100644
+--- a/python-sdks/respan-tracing/tests/test_decorator_span_links.py
++++ b/python-sdks/respan-tracing/tests/test_decorator_span_links.py
+@@ -1,4 +1,6 @@
+ import pytest
++from opentelemetry import trace
++from respan_tracing.core.tracer import RespanTracer
+ from respan_tracing import (
+     RespanTelemetry,
+     SpanLink,
+@@ -311,3 +313,73 @@ def test_tool_decorator_links(clean_exporter):
+     spans = exporter.get_finished_spans()
+     assert len(spans) == 1
+     assert len(spans[0].links) == 1
++
++
++# --- Generator context isolation ---
++
++
++def test_sync_generator_span_not_active_between_yields(clean_exporter):
++    """Spans created by the consumer between yields must not be parented to
++    the generator's span, and an unstarted generator must not leak context."""
++    _, exporter = clean_exporter
++
++    @task(name="gen_isolation")
++    def gen():
++        yield 1
++        yield 2
++
++    @task(name="consumer_work")
++    def consume():
++        return "ok"
++
++    unstarted = gen()
++    assert not trace.get_current_span().get_span_context().is_valid
++    unstarted.close()
++
++    for _ in gen():
++        consume()
++
++    spans = exporter.get_finished_spans()
++    gen_span = next(s for s in spans if s.name == "gen_isolation.task")
++    work_spans = [s for s in spans if s.name == "consumer_work.task"]
++    assert len(work_spans) == 2
++    for work in work_spans:
++        assert work.parent is None or work.parent.span_id != gen_span.context.span_id
++
++
++def test_sync_generator_keeps_span_held_open_across_yield(clean_exporter):
++    """A span the generator body holds open across a yield stays the parent."""
++    _, exporter = clean_exporter
++    tracer = RespanTracer().get_tracer()
++
++    @task(name="gen_nested")
++    def gen():
++        with tracer.start_as_current_span("inner"):
++            yield 1
++            with tracer.start_as_current_span("after_yield"):
++                pass
++
++    list(gen())
++
++    spans = {s.name: s for s in exporter.get_finished_spans()}
++    assert spans["after_yield"].parent.span_id == spans["inner"].context.span_id
++
++
++def test_sync_generator_forwards_repeated_throw(clean_exporter):
++    """Every throw() reaches the generator body, not only the first."""
++    caught = []
++
++    @task(name="gen_throw")
++    def gen():
++        while True:
++            try:
++                yield "value"
++            except ValueError:
++                caught.append(1)
++
++    g = gen()
++    next(g)
++    assert g.throw(ValueError("a")) == "value"
++    assert g.throw(ValueError("b")) == "value"
++    g.close()
++    assert len(caught) == 2

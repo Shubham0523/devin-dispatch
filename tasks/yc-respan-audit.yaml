@@ -1,0 +1,35 @@
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e python-sdks/respan-tracing "pytest<9" "pytest-asyncio<1" python-dotenv
+  rich openai opentelemetry-instrumentation-openai
+verify:
+- cd python-sdks/respan-tracing && "$VENV/bin/python" -m pytest tests -q -p no:cacheprovider --ignore=tests/tracing-tests
+  --ignore=tests/test_span_collector.py --ignore=tests/test_span_processing.py 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow AGENT.md and CLAUDE.md. Work only in python-sdks/respan-tracing. Skip tests/tracing-tests, they call live LLM APIs.
+  No network. Put the new test in the matching tests/test_*.py file.
+tasks:
+- id: yc-respan-audit
+  repo: respanai/respan
+  type: audit
+  title: 'Bug hunt: Respan tracing SDK'
+  description: 'Respan (YC W2024): tracing SDK for LLM apps. Hunt for one real, provable bug in python-sdks/respan-tracing/src:
+    the decorators (sync, async, generators, exceptions), context propagation, span processors and buffering, the exporter
+    (batching, retries, payload conversion), sampling or filters, and session recording. Spans lost, duplicated or put under
+    the wrong parent, a decorator that changes what the user''s function returns or raises, or wrong token counts are the
+    kind of bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

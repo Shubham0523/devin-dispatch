@@ -1,0 +1,18 @@
+{
+  "yc-respan-audit": {
+    "files": [
+      "python-sdks/respan-tracing/src/respan_tracing/decorators/base.py"
+    ],
+    "names": [
+      "_cleanup_span",
+      "_handle_generator",
+      "_create_entity_method_decorator",
+      "context_api",
+      "is_root_boundary",
+      "step_args",
+      "to_send",
+      "flush_after_span"
+    ],
+    "hits": []
+  }
+}
