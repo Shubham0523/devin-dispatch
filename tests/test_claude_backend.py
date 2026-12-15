@@ -333,3 +333,12 @@ def test_jest_failures_are_parsed():
     out = ("PASS server/a.test.js\nFAIL server/pptx/images.test.js\n  ● Test suite failed to run\n\n"
            "FAIL server/b.test.js (5.2 s)\n  ● FlowExecutor › finds a key\n\n    expect(received)\n")
     assert failing_tests(out) == {"server/pptx/images.test.js", "server/b.test.js", "FlowExecutor › finds a key"}
+
+
+def test_deno_failures_are_parsed():
+    from devin_dispatch.backends import failing_tests
+    out = ("engine: a run settles ... ok (2ms)\ncatalog cache hits respect the mode ... FAILED (4ms)\n"
+           "FAILED | 221 passed (22 steps) | 1 failed (3s)\n")
+    assert "catalog cache hits respect the mode" in failing_tests(out)
+    assert "engine: a run settles" not in failing_tests(out)
+    assert not {n for n in failing_tests(out) if "221" in n or n == "|"}

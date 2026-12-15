@@ -92,7 +92,7 @@ def verify(tasks_file: Path = typer.Argument(...),
             base = r.get("base_sha") or subprocess.run(["git", "merge-base", "HEAD", "origin/HEAD"], cwd=wt,
                                                        capture_output=True, text=True).stdout.strip() or None
             venv = wt.parent / "venvs" / r["task_id"]
-            v = run_verify(t.verify, wt, dict(os.environ, VENV=str(venv), **t.env_for(venv)), base_sha=base, mutate=mutate)
+            v = run_verify(t.verify, wt, dict(os.environ, VENV=str(venv), PATH=f"{venv / 'bin'}{os.pathsep}{os.environ['PATH']}", **t.env_for(venv)), base_sha=base, mutate=mutate)
             r = {**r, "agent_outcome": r["outcome"], "verification": v,
                  "outcome": "verified" if v["passed"] else "verify_failed",
                  "claim": claim_check(r.get("self_report"), v)}
