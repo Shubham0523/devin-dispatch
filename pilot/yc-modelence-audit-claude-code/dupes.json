@@ -1,0 +1,14 @@
+{
+  "yc-modelence-audit": {
+    "files": [
+      "packages/modelence/src/auth/utils.ts"
+    ],
+    "names": [
+      "resolveUrl",
+      "baseUrl",
+      "configuredUrl",
+      "startsWith"
+    ],
+    "hits": []
+  }
+}

@@ -1,0 +1,40 @@
+diff --git a/packages/modelence/src/auth/utils.test.ts b/packages/modelence/src/auth/utils.test.ts
+index 4ac5da8c..c77db29c 100644
+--- a/packages/modelence/src/auth/utils.test.ts
++++ b/packages/modelence/src/auth/utils.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, test, expect, vi, beforeEach } from 'vitest';
+-import { setQueryParams, resolveUniqueHandle } from './utils';
++import { setQueryParams, resolveUniqueHandle, resolveUrl } from './utils';
+ import { usersCollection } from './db';
+ import { validateHandle } from './validators';
+ 
+@@ -73,3 +73,14 @@ describe('auth/utils setQueryParams', () => {
+     );
+   });
+ });
++
++describe('auth/utils resolveUrl', () => {
++  test('appends a relative path to the base URL', () => {
++    expect(resolveUrl('https://app.example.com', '/login')).toBe('https://app.example.com/login');
++  });
++
++  test('does not double the slash when the base URL has a trailing slash', () => {
++    expect(resolveUrl('https://app.example.com/', '/login')).toBe('https://app.example.com/login');
++    expect(resolveUrl('https://app.example.com/', 'login')).toBe('https://app.example.com/login');
++  });
++});
+diff --git a/packages/modelence/src/auth/utils.ts b/packages/modelence/src/auth/utils.ts
+index 784c088e..d52d558d 100644
+--- a/packages/modelence/src/auth/utils.ts
++++ b/packages/modelence/src/auth/utils.ts
+@@ -37,7 +37,8 @@ export function resolveUrl(baseUrl: string, configuredUrl?: string): string {
+   }
+ 
+   // Handle relative URL
+-  return `${baseUrl}${configuredUrl.startsWith('/') ? '' : '/'}${configuredUrl}`;
++  // A site URL configured with a trailing slash must not produce `//path`.
++  return `${baseUrl.replace(/\/+$/, '')}${configuredUrl.startsWith('/') ? '' : '/'}${configuredUrl}`;
+ }
+ 
+ /**
