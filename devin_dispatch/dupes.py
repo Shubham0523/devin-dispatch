@@ -19,7 +19,7 @@ _HUNK_FN = re.compile(r"^@@[^@]*@@\s*(?:export\s+(?:default\s+)?)?(?:pub\s+)?(?:
                       r"\s*(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]{3,})", re.M)
 
 
-_KEYWORDS = {"from", "import", "return", "async", "await", "export", "default", "public", "private", "static",
+_KEYWORDS = {"impl", "from", "import", "return", "async", "await", "export", "default", "public", "private", "static",
              "self", "this", "None", "null", "true", "false", "True", "False", "else", "elif", "with", "while"}
 _IDENT = re.compile(r"\b(?:[a-z]+_[a-z0-9_]+|[a-z]+[A-Z][A-Za-z0-9]+)\b")
 

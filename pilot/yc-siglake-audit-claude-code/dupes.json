@@ -1,0 +1,19 @@
+{
+  "yc-siglake-audit": {
+    "files": [
+      "crates/siglake-wal/src/consumer.rs",
+      "crates/siglake-wal/src/lib.rs"
+    ],
+    "names": [
+      "impl",
+      "finish_segment",
+      "min_consumer_watermark",
+      "sweep_committed_gated",
+      "segment_name_cmp",
+      "is_le",
+      "sort_by",
+      "is_some_and"
+    ],
+    "hits": []
+  }
+}

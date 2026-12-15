@@ -1,0 +1,153 @@
+diff --git a/crates/siglake-wal/src/consumer.rs b/crates/siglake-wal/src/consumer.rs
+index d3b8365..281e2b8 100644
+--- a/crates/siglake-wal/src/consumer.rs
++++ b/crates/siglake-wal/src/consumer.rs
+@@ -37,8 +37,9 @@
+ //! cursor's own durability narrows that replay window to the segments since the
+ //! last commit; it does not remove the idempotence duty.
+ //!
+-//! Segments are delivered in order. Names embed a UUIDv7, so lexicographic
+-//! order is time order, and the cursor is simply the last name processed.
++//! Segments are delivered in order. Names end in a UUIDv7, so the order of that
++//! suffix is time order (whole-name order is not, when ingesters share a
++//! directory), and the cursor is simply the last name processed.
+ //!
+ //! # A slow consumer
+ //!
+@@ -267,10 +268,11 @@ impl SegmentConsumer {
+             let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                 continue;
+             };
+-            // Names are UUIDv7-based, so lexicographic order IS time order and
+-            // "after the cursor" is a string comparison.
++            // Names end in a UUIDv7, so ordering by that suffix is time order
++            // and "after the cursor" is a comparison of it. Whole-name order
++            // is not: it sorts by ingester id first.
+             if let Some(last) = self.state.last_segment_name.as_deref() {
+-                if name <= last {
++                if crate::segment_name_cmp(name, last).is_le() {
+                     continue;
+                 }
+             }
+@@ -279,7 +281,7 @@ impl SegmentConsumer {
+                 path: path.clone(),
+             });
+         }
+-        out.sort_by(|a, b| a.name.cmp(&b.name));
++        out.sort_by(|a, b| crate::segment_name_cmp(&a.name, &b.name));
+         Ok(out)
+     }
+ 
+@@ -330,7 +332,7 @@ impl SegmentConsumer {
+             .state
+             .last_segment_name
+             .as_deref()
+-            .is_some_and(|last| name <= last)
++            .is_some_and(|last| crate::segment_name_cmp(name, last).is_le())
+         {
+             // Never move backwards: a consumer that processes out of order
+             // would otherwise re-open a window it had already closed.
+@@ -515,6 +517,27 @@ mod cursor_durability_tests {
+         }
+     }
+ 
++    /// Several ingesters share one WAL directory and name segments
++    /// `<ingester_id>-<uuid7>`. The cursor must follow the UUIDv7, not the
++    /// whole name, or a newer segment from a lower-sorting ingester is skipped.
++    #[test]
++    fn poll_follows_time_across_ingesters_sharing_a_directory() {
++        let tmp = tempfile::tempdir().unwrap();
++        let mut c = consumer(tmp.path());
++        let sealed = tmp.path().join("wal").join(crate::SEALED_DIR);
++        std::fs::create_dir_all(&sealed).unwrap();
++        let older = "ing-b-01920f00-0000-7000-8000-000000000000.arrow";
++        let newer = "ing-a-01920f01-0000-7000-8000-000000000000.arrow";
++        std::fs::write(sealed.join(older), b"x").unwrap();
++        let first = c.poll().unwrap();
++        assert_eq!(first.len(), 1);
++        c.commit(&first[0]).unwrap();
++
++        std::fs::write(sealed.join(newer), b"x").unwrap();
++        let names: Vec<_> = c.poll().unwrap().into_iter().map(|s| s.name).collect();
++        assert_eq!(names, vec![newer.to_string()]);
++    }
++
+     #[test]
+     fn a_committed_position_survives_a_reopen() {
+         let tmp = tempfile::tempdir().unwrap();
+diff --git a/crates/siglake-wal/src/lib.rs b/crates/siglake-wal/src/lib.rs
+index 87c5049..63194d4 100644
+--- a/crates/siglake-wal/src/lib.rs
++++ b/crates/siglake-wal/src/lib.rs
+@@ -2378,6 +2378,29 @@ pub fn finish_segment(processing_path: &Path) -> Result<PathBuf> {
+     Ok(target)
+ }
+ 
++/// The part of a segment name that orders it in time.
++///
++/// Segments are named `<ingester_id>-<uuid7>.arrow`, and several ingesters can
++/// share one WAL directory, so comparing whole names orders by ingester id
++/// first and only then by time. A consumer cursor or retention watermark held
++/// as a name would then skip, or sweep, a newer segment of a lower-sorting
++/// ingester. The trailing UUIDv7 is the time key; a name without one (a legacy
++/// segment) orders by the whole name.
++pub(crate) fn segment_order_key(name: &str) -> &str {
++    let stem = name.strip_suffix(".arrow").unwrap_or(name);
++    match stem.len().checked_sub(36).and_then(|at| stem.get(at..)) {
++        Some(tail) if Uuid::parse_str(tail).is_ok() => tail,
++        _ => stem,
++    }
++}
++
++/// Total order over segment names: time first, whole name as the tie-break.
++pub(crate) fn segment_name_cmp(a: &str, b: &str) -> std::cmp::Ordering {
++    segment_order_key(a)
++        .cmp(segment_order_key(b))
++        .then_with(|| a.cmp(b))
++}
++
+ /// Publish a secondary consumer's watermark: the name of the last segment
+ /// `consumer_id` has fully processed. Written atomically (temp + rename) into
+ /// `<dir>/consumers/<consumer_id>` so a concurrent reader never sees a partial
+@@ -2430,7 +2453,7 @@ pub fn min_consumer_watermark(dir: &Path, stale_after: Duration) -> Result<Optio
+             .trim()
+             .to_string();
+         min = Some(match min {
+-            Some(cur) if cur <= wm => cur,
++            Some(cur) if segment_name_cmp(&cur, &wm).is_le() => cur,
+             _ => wm,
+         });
+     }
+@@ -2505,7 +2528,7 @@ pub fn sweep_committed_gated(
+         // Hard ceiling overrides everything; otherwise require past the soft
+         // floor AND consumed by every fresh consumer (if any).
+         let consumed = match &watermark {
+-            Some(wm) => name <= wm.as_str(),
++            Some(wm) => segment_name_cmp(name, wm).is_le(),
+             None => true,
+         };
+         let expired = age >= max_retention;
+@@ -3847,6 +3870,23 @@ mod consumer_watermark_tests {
+         assert!(committed_names(dir).is_empty());
+     }
+ 
++    /// Segment names are `<ingester_id>-<uuid7>`; with two ingesters sharing a
++    /// directory, a watermark on one ingester's segment must not release a
++    /// newer segment of an ingester whose id sorts lower.
++    #[test]
++    fn sweep_orders_segments_by_time_not_by_ingester_id() {
++        let tmp = tempfile::tempdir().unwrap();
++        let dir = tmp.path();
++        let older = "ing-b-01920f00-0000-7000-8000-000000000000.arrow";
++        let newer = "ing-a-01920f01-0000-7000-8000-000000000000.arrow";
++        touch_committed(dir, older);
++        touch_committed(dir, newer);
++        publish_consumer_watermark(dir, "detector-0", older).unwrap();
++        let n = sweep_committed_coordinated(dir, ZERO, HUGE, HUGE).unwrap();
++        assert_eq!(n, 1, "only the segment the consumer has passed is reapable");
++        assert_eq!(committed_names(dir), vec![newer.to_string()]);
++    }
++
+     /// The slowest fresh shard gates the sweep.
+     #[test]
+     fn min_watermark_is_the_slowest_shard() {

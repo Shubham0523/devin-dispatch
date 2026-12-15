@@ -1,0 +1,33 @@
+setup:
+- cargo test -p siglake-bloom -p siglake-core -p siglake-index -p siglake-wal --no-run --quiet
+verify:
+- cargo test -p siglake-bloom -p siglake-core -p siglake-index -p siglake-wal --no-fail-fast 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow CONTRIBUTING.md (cargo fmt, clippy clean). Work only in crates/siglake-bloom, siglake-core, siglake-index or siglake-wal.
+  No Docker, object store or network; dependencies are already fetched, so pass --offline to cargo. Put the new test next
+  to the existing tests of that module.
+tasks:
+- id: yc-siglake-audit
+  repo: siglake/siglake
+  type: audit
+  title: 'Bug hunt: Siglake core crates'
+  description: 'Siglake by Limnion (YC F2026, team of 3): open-source telemetry storage built on OTel, Parquet and Iceberg.
+    Hunt for one real, provable bug in the write-ahead log (replay, truncated or corrupt tails, segment rollover), the index
+    (tokenising, lookups, merges, encoding round-trips), bloom filters, or core types and time ranges. Records lost or duplicated
+    on replay, an index or bloom filter that says a present row is absent, or an off-by-one time boundary are the kind of
+    bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

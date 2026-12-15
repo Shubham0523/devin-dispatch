@@ -145,7 +145,7 @@ def test_dupe_names_include_identifiers_on_added_lines(tmp_path):
 def test_hunk_names_skip_keywords():
     from devin_dispatch.dupes import _HUNK_FN, _KEYWORDS
     names = [n for n in _HUNK_FN.findall("@@ -1,4 +1,5 @@ from __future__ import annotations\n") if n not in _KEYWORDS]
-    assert names == []
+    assert names == [] and "impl" in _KEYWORDS
 
 
 def test_mutants_skip_string_literals(tmp_path):
