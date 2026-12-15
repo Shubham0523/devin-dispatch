@@ -1,0 +1,11 @@
+{
+  "yc-assistant-ui-audit": {
+    "files": [
+      "packages/ai-sdk/src/converters/convertMessage.ts"
+    ],
+    "names": [
+      "convertParts"
+    ],
+    "hits": []
+  }
+}

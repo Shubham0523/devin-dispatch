@@ -1,0 +1,64 @@
+diff --git a/.changeset/ai-sdk-void-tool-result.md b/.changeset/ai-sdk-void-tool-result.md
+new file mode 100644
+index 0000000..360b67d
+--- /dev/null
++++ b/.changeset/ai-sdk-void-tool-result.md
+@@ -0,0 +1,5 @@
++---
++"@assistant-ui/ai-sdk": patch
++---
++
++Tool calls whose `execute` returned nothing now show as finished instead of staying pending with the message stuck in `requires-action`.
+diff --git a/packages/ai-sdk/src/converters/convertMessage.test.ts b/packages/ai-sdk/src/converters/convertMessage.test.ts
+index 3b15d51..fb5ae59 100644
+--- a/packages/ai-sdk/src/converters/convertMessage.test.ts
++++ b/packages/ai-sdk/src/converters/convertMessage.test.ts
+@@ -309,6 +309,35 @@ describe("AISDKMessageConverter", () => {
+     });
+   });
+ 
++  it("settles a tool call whose execute returned nothing", () => {
++    const converted = AISDKMessageConverter.toThreadMessages(
++      [
++        {
++          id: "a1",
++          role: "assistant",
++          parts: [
++            {
++              type: "tool-save",
++              toolCallId: "tc-void",
++              state: "output-available",
++              input: { note: "hi" },
++              output: undefined,
++            },
++          ],
++        },
++      ] as any,
++      false,
++      {},
++    );
++
++    expect(converted[0]?.content[0]).toMatchObject({
++      type: "tool-call",
++      toolCallId: "tc-void",
++      result: null,
++    });
++    expect(converted[0]?.status).toMatchObject({ type: "complete" });
++  });
++
+   it("deduplicates tool calls by toolCallId and surfaces approval / interrupt state", () => {
+     const converted = AISDKMessageConverter.toThreadMessages(
+       [
+diff --git a/packages/ai-sdk/src/converters/convertMessage.ts b/packages/ai-sdk/src/converters/convertMessage.ts
+index a7e1882..1037e08 100644
+--- a/packages/ai-sdk/src/converters/convertMessage.ts
++++ b/packages/ai-sdk/src/converters/convertMessage.ts
+@@ -586,7 +586,7 @@ function convertParts(
+ 
+         if (part.state === "output-available") {
+           const unwrapped = unwrapModelContentEnvelope(part.output);
+-          result = unwrapped.result;
++          result = unwrapped.result ?? null;
+           modelContent = unwrapped.modelContent;
+         } else if (part.state === "output-error") {
+           isError = true;

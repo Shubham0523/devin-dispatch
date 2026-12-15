@@ -95,6 +95,8 @@ AUDIT_RULES = [
     "bugs in money, auth, parsing, retries, or data loss.",
     "Prove it first: write a test in the repo's existing test framework that FAILS on the current code. Then make the "
     "smallest fix that makes it pass. Run the full test suite before and after.",
+    "Prove the trigger too: show that the bad input really reaches this code, by running the real caller or library "
+    "that produces it. If you could only build the input by hand, it is not proven: keep looking, or say so.",
     "If after a real search you find no bug you can prove with a failing test, change nothing and say so under "
     "blockers. A false bug is worse than none.",
     "Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: "
