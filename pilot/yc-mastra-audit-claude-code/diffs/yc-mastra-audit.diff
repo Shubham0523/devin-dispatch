@@ -1,0 +1,78 @@
+diff --git a/.changeset/json-chunker-root-key.md b/.changeset/json-chunker-root-key.md
+new file mode 100644
+index 00000000..b9674a13
+--- /dev/null
++++ b/.changeset/json-chunker-root-key.md
+@@ -0,0 +1,5 @@
++---
++'@mastra/rag': patch
++---
++
++Fixed the JSON chunker dropping a top-level key named `root`. A document such as `{ "root": { "a": 1 } }` was chunked as `{ "a": 1 }`; chunks now keep the `root` key.
+diff --git a/packages/rag/src/document/document.test.ts b/packages/rag/src/document/document.test.ts
+index 4af3efc5..58365342 100644
+--- a/packages/rag/src/document/document.test.ts
++++ b/packages/rag/src/document/document.test.ts
+@@ -2211,6 +2211,25 @@ describe('MDocument', () => {
+   });
+ 
+   describe('chunkJson', () => {
++    it('keeps a top-level key named "root" in every chunk', () => {
++      const transformer = new RecursiveJsonTransformer({ maxSize: 60 });
++
++      expect(transformer.splitJson({ jsonData: { root: { a: 1 }, other: 2 } })).toEqual([
++        { root: { a: 1 } },
++        { other: 2 },
++      ]);
++      expect(transformer.splitJson({ jsonData: { root: { items: [1, 2, 3] } } })).toEqual([
++        { root: { items: [1, 2, 3] } },
++      ]);
++
++      const small = new RecursiveJsonTransformer({ maxSize: 30 });
++      const chunks = small.splitJson({ jsonData: { root: { items: ['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc'] } } });
++      expect(chunks.length).toBeGreaterThan(1);
++      for (const chunk of chunks) {
++        expect(Object.keys(chunk)).toEqual(['root']);
++      }
++    });
++
+     it.each([0.5, 20, 20.9])('rejects maxSize %s instead of hanging on long JSON strings (#30166)', async maxSize => {
+       const doc = MDocument.fromJSON(JSON.stringify({ text: 'x'.repeat(100) }));
+ 
+diff --git a/packages/rag/src/document/transformers/json.ts b/packages/rag/src/document/transformers/json.ts
+index c3e0cfdf..a9ebef39 100644
+--- a/packages/rag/src/document/transformers/json.ts
++++ b/packages/rag/src/document/transformers/json.ts
+@@ -160,9 +160,13 @@ export class RecursiveJsonTransformer {
+    * e.g., path ['a', 'b'], value 'c' becomes { a: { b: 'c' } }
+    */
+   private createChunk(value: any, path: string[]): Record<string, any> {
++    // An empty path means the value is already the top-level object.
++    if (path.length === 0) {
++      return value;
++    }
+     const chunk: Record<string, any> = {};
+     RecursiveJsonTransformer.setNestedDict(chunk, path, value);
+-    return chunk.root ? chunk.root : chunk;
++    return chunk;
+   }
+ 
+   /**
+@@ -186,7 +190,7 @@ export class RecursiveJsonTransformer {
+     depth: number,
+     maxDepth: number,
+   ): Record<string, any>[] {
+-    const path = currentPath.length ? [...currentPath, key] : ['root', key];
++    const path = [...currentPath, key];
+ 
+     // Try keeping array intact
+     const chunk = this.createChunk(value, path);
+@@ -248,7 +252,7 @@ export class RecursiveJsonTransformer {
+     depth: number,
+     maxDepth: number,
+   ): Record<string, any>[] {
+-    const path = fullPath.length ? fullPath : ['root'];
++    const path = fullPath;
+ 
+     // Handle max depth
+     if (depth > maxDepth) {

@@ -1,0 +1,30 @@
+{
+  "yc-mastra-audit": {
+    "files": [
+      "packages/rag/src/document/transformers/json.ts"
+    ],
+    "names": [
+      "RecursiveJsonTransformer",
+      "currentPath",
+      "fullPath"
+    ],
+    "hits": [
+      {
+        "number": 32550,
+        "title": "feat(lambda-microvms): add AWS Lambda MicroVMs workspace sandbox provider",
+        "url": "https://github.com/mastra-ai/mastra/pull/32550",
+        "kind": "pr",
+        "matched": "currentPath",
+        "same_file": false
+      },
+      {
+        "number": 32111,
+        "title": "feat(core): load createSkill() files on demand with async loaders",
+        "url": "https://github.com/mastra-ai/mastra/pull/32111",
+        "kind": "pr",
+        "matched": "fullPath",
+        "same_file": false
+      }
+    ]
+  }
+}
