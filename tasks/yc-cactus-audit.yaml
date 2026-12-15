@@ -1,0 +1,32 @@
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e . pytest
+verify:
+- '"$VENV/bin/python" -m pytest tests -q -p no:cacheprovider --continue-on-collection-errors 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- No GPU, MLX, torch or network; many tests fail on the base for that reason. Stay in code that runs without them. Put the
+  new test in the matching tests/test_*.py file.
+tasks:
+- id: yc-cactus-audit
+  repo: cactus-compute/cactus
+  type: audit
+  title: 'Bug hunt: cactus-compute/cactus'
+  description: 'Cactus Compute (YC S2025): local voice, vision, agents and quantized LLM inference on phones and laptops.
+    Hunt for one real, provable bug in pure-Python code: the CLI, platform detection, model/weight fetching and caching paths,
+    tool-call parsing in the agent, environments, telemetry opt-out, the worker protocol, or the playground. A tool call parsed
+    wrong, a cache path that collides, or telemetry sent after opt-out are the kind of bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

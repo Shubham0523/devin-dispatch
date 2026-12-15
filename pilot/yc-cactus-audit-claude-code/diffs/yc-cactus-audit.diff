@@ -1,0 +1,34 @@
+diff --git a/cactus/agent/fetch.py b/cactus/agent/fetch.py
+index e88cca4..83a0d48 100644
+--- a/cactus/agent/fetch.py
++++ b/cactus/agent/fetch.py
+@@ -159,7 +159,8 @@ def engine_wheel(version, tag, generation=3):
+ 
+ 
+ def _cache_root():
+-    return os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "cactus")
++    # The XDG spec treats an empty XDG_CACHE_HOME as unset; joining "" would cache into the working directory.
++    return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "cactus")
+ 
+ 
+ def engine_cache_dir():
+diff --git a/tests/test_fetch.py b/tests/test_fetch.py
+index 43ae4ac..cb55ec7 100644
+--- a/tests/test_fetch.py
++++ b/tests/test_fetch.py
+@@ -446,3 +446,15 @@ def test_corrupt_cached_model_is_repaired_from_the_pinned_revision(tmp_path, mon
+     monkeypatch.setattr('huggingface_hub.hf_hub_download', download)
+     fetch.fetch_weights(dest_dir=target.parent)
+     assert target.read_bytes() == source.read_bytes()
++
++
++def test_empty_xdg_cache_home_falls_back_to_the_home_cache(tmp_path, monkeypatch):
++    from cactus.agent import fetch
++
++    monkeypatch.setenv("HOME", str(tmp_path))
++    monkeypatch.setenv("USERPROFILE", str(tmp_path))
++    monkeypatch.setenv("XDG_CACHE_HOME", "")
++    expected = str(tmp_path / ".cache" / "cactus")
++    assert fetch._cache_root() == expected
++    assert fetch.cache_dir().startswith(expected)
++    assert fetch.engine_cache_dir().startswith(expected)

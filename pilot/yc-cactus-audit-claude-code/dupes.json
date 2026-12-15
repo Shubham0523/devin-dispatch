@@ -1,0 +1,11 @@
+{
+  "yc-cactus-audit": {
+    "files": [
+      "cactus/agent/fetch.py"
+    ],
+    "names": [
+      "_cache_root"
+    ],
+    "hits": []
+  }
+}
