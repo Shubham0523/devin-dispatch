@@ -1,6 +1,6 @@
 # Hamilton bug hunt (Claude Code)
 
-**Result:** real bug, fix proven. Not submitted yet. First run stopped at setup ($0.31, a Mac library was missing); this one
+**Result:** real bug, fix proven. PR opened: https://github.com/apache/hamilton/pull/1860 First run stopped at setup ($0.31, a Mac library was missing); this one
 cost $1.53.
 
 **Bug:** `NumpyMatrixResult` only knew plain Python numbers. A numpy number next to an array (such as `arr.sum()`) crashed

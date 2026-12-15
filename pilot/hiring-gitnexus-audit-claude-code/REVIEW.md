@@ -1,6 +1,6 @@
 # GitNexus bug hunt
 
-**Result:** real bug, fix proven. Claude Code, $2.24. Not submitted yet.
+**Result:** real bug, fix proven. Claude Code, $2.24. PR opened: https://github.com/abhigyanpatwari/GitNexus/pull/4657
 
 **Bug:** in `const service = { helper() {}, run() { this.helper() } }`, the index had no link from `run` to `helper`. It
 could also link that call, and the same call inside a class, to unrelated functions stored under the name `helper` elsewhere.
