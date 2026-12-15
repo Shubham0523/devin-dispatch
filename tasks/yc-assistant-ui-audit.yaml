@@ -1,0 +1,53 @@
+env:
+  CI: '1'
+  TURBO_TELEMETRY_DISABLED: '1'
+  NODE_OPTIONS: --no-experimental-webstorage
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts --silent
+- npx turbo run build --force --filter=@assistant-ui/core --filter=assistant-stream --filter=@assistant-ui/ai-sdk --filter=@assistant-ui/react-ag-ui
+  --filter=@assistant-ui/react-langgraph --filter=@assistant-ui/react-google-adk >/dev/null 2>&1
+verify:
+- cd packages/core && npx vitest run 2>&1
+- cd packages/assistant-stream && npx vitest run 2>&1
+- cd packages/ai-sdk && npx vitest run 2>&1
+- cd packages/react-ag-ui && npx vitest run 2>&1
+- cd packages/react-langgraph && npx vitest run 2>&1
+- cd packages/react-google-adk && npx vitest run 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow AGENTS.md, packages/AGENTS.md and .claude/skills/test-quality. Work only in packages/core, packages/assistant-stream,
+  packages/ai-sdk, packages/react-ag-ui, packages/react-langgraph, packages/react-google-adk. Run tests from the package folder
+  with `npx vitest run <file>`. All packages pass before your change. No network, no API keys.
+- Make the smallest change that fixes the root cause. No new exports, no API change, no comments that restate the code. Add
+  a patch changeset in .changeset/ by hand, in the style of a recent one.
+- First run one existing test file. If you can't run tests at all, stop and say so straight away.
+- Prefer a bug that an ordinary chat app triggers (streaming text, tool calls, editing or regenerating a message, branches,
+  switching threads, attachments, cancelling). Say how common the trigger is.
+- 'Review your own fix for regressions: list inputs that worked before and check they still give the same result.'
+- In your summary include a minimal snippet that shows the bug through the public API.
+- If the bug is a security issue, say so clearly at the start of your summary.
+tasks:
+- id: yc-assistant-ui-audit
+  repo: assistant-ui/assistant-ui
+  type: audit
+  title: 'Bug hunt: assistant-ui (YC W2025)'
+  description: 'assistant-ui: a toolkit for building AI chat screens in React. Hunt for one real, provable bug in its runtime
+    packages: core (threads, messages, branches, composer), assistant-stream (stream encoding and decoding), ai-sdk, react-ag-ui,
+    react-langgraph or react-google-adk (adapters that turn a backend stream into chat messages). A message that is lost,
+    duplicated or out of order, a tool call stuck or attached to the wrong message, a stream that breaks on certain chunk
+    boundaries, or state left behind after switching threads are the kind of bug users hit. Comparing how two adapters handle
+    the same event is a good way to find one.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suites still pass
+  max_budget_usd: 3
