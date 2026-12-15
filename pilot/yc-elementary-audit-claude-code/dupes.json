@@ -1,0 +1,37 @@
+{
+  "yc-elementary-audit": {
+    "files": [
+      "elementary/monitor/api/tests/tests.py"
+    ],
+    "names": [
+      "TestsAPI",
+      "test_result",
+      "model_unique_id"
+    ],
+    "hits": [
+      {
+        "number": 2389,
+        "title": "fix: mark alerts dropped by the status filter as skipped in alerts_v2",
+        "url": "https://github.com/elementary-data/elementary/pull/2389",
+        "kind": "pr",
+        "matched": "#2385",
+        "same_file": false
+      },
+      {
+        "number": 2399,
+        "title": "fix: don't insert skipped test/model results into alerts_v2 when disable_skipped_*_alerts is on",
+        "url": "https://github.com/elementary-data/elementary/pull/2399",
+        "kind": "pr",
+        "matched": "#2385",
+        "same_file": false
+      },
+      {
+        "number": 2385,
+        "title": "Alerts for skipped tests/models stay `pending` in `alerts_v2` forever (not sent, not marked `skipped`)",
+        "url": "https://github.com/elementary-data/elementary/issues/2385",
+        "kind": "issue",
+        "matched": "model_unique_id"
+      }
+    ]
+  }
+}

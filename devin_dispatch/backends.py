@@ -154,6 +154,23 @@ def _run_cmds(commands: list[str], cwd: Path, env: dict[str, str], timeout: floa
 
 # Paths that hold tests (kept when proving); everything else the agent changed is "source" (put back to base).
 _TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|_test\.[a-z]+$|\.(test|spec)\.[a-z]+$")
+# names that are clearly tests or test helpers, whatever folder they sit in
+_TEST_NAME = re.compile(r"^(test_.*|.*_test\.[a-z]+|.*\.(test|spec)\.[a-z]+|conftest\.py|__init__\.py)$")
+_NOT_CODE = re.compile(r"\.(md|mdx|rst|txt|json|ya?ml|lock|snap)$")
+
+
+def test_files_in(changed: list[str]) -> set[str]:
+    """The changed files that are tests.
+
+    A product about tests can keep its own code in a folder called `tests` (elementary/monitor/api/tests/tests.py). So
+    if that would leave a change with no source at all, a file in a nested `tests` folder counts as a test only when
+    its name says so.
+    """
+    tests = {f for f in changed if _TEST_PATH.search(f)}
+    if any(f not in tests and not _NOT_CODE.search(f) for f in changed):
+        return tests
+    return {f for f in tests if _TEST_NAME.search(f.rsplit("/", 1)[-1]) or _NOT_CODE.search(f)
+            or re.match(r"(tests?|__tests__|spec)/|.*/(__tests__|fixtures|mocks|cassettes)/", f)}
 
 
 def _with_files_at_base(cwd: Path, base_sha: str, keep_tests: bool):
@@ -164,7 +181,8 @@ def _with_files_at_base(cwd: Path, base_sha: str, keep_tests: bool):
     def cm():
         rows = [line.split("\t", 1) for line in
                 _git(["diff", "--name-status", "--no-renames", base_sha, "HEAD"], cwd=cwd).splitlines()]
-        rows = [(st, f) for st, f in rows if not (keep_tests and _TEST_PATH.search(f))]
+        tests = test_files_in([f for _, f in rows]) if keep_tests else set()
+        rows = [(st, f) for st, f in rows if f not in tests]
         try:
             for st, f in rows:
                 if st.startswith("A"):
@@ -184,7 +202,7 @@ def proof_tests(old_out: str, after_out: str, changed: list[str]) -> list[str]:
     those files count.
     """
     tests = sorted(failing_tests(old_out) - failing_tests(after_out))
-    test_files = [f for f in changed if _TEST_PATH.search(f)]
+    test_files = sorted(test_files_in(changed))
     if not test_files:
         return tests
 
@@ -211,7 +229,7 @@ def prove(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, af
         _, old_out = _run_cmds(commands, cwd, env, timeout)
     tests = proof_tests(old_out, after_out, changed)
     result = {"proven": bool(tests), "tests": tests[:20]}
-    if not tests and not any(_TEST_PATH.search(f) for f in changed):
+    if not tests and not test_files_in(changed):
         result["note"] = ("no separate test file changed: tests may share a file with the source "
                           "(e.g. Rust inline tests), so check by hand")
     return result
@@ -257,10 +275,11 @@ def mutants(cwd: Path, base_sha: str, limit: int = 8) -> list[dict[str, Any]]:
     """Mutants of the lines the change added to source (not test) files: one per line first, then the rest."""
     per_line: list[list[dict[str, Any]]] = []
     path, line_no, docs = None, 0, set()
+    tests = test_files_in(_git(["diff", "--name-only", "--no-renames", base_sha, "HEAD"], cwd=cwd).splitlines())
     for line in _git(["diff", "-U0", "--no-renames", base_sha, "HEAD"], cwd=cwd, strip=False).splitlines():
         if line.startswith("+++ "):
             path = line[6:] if line.startswith("+++ b/") else None
-            if path and (_TEST_PATH.search(path) or _GENERATED.search(path)):
+            if path and (path in tests or _GENERATED.search(path)):
                 path = None
             docs = _docstring_lines(cwd / path) if path else set()
         elif line.startswith("@@"):

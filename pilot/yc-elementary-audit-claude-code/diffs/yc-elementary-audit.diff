@@ -1,0 +1,55 @@
+diff --git a/elementary/monitor/api/tests/tests.py b/elementary/monitor/api/tests/tests.py
+index 41b8f40..b62d650 100644
+--- a/elementary/monitor/api/tests/tests.py
++++ b/elementary/monitor/api/tests/tests.py
+@@ -95,7 +95,10 @@ class TestsAPI(APIClient):
+                 for test_result in filtered_test_results_db_rows
+                 if (
+                     test_result.model_unique_id
+-                    and test_result.model_unique_id.endswith(filter.model)
++                    and (
++                        test_result.model_unique_id == filter.model
++                        or test_result.model_unique_id.endswith(f".{filter.model}")
++                    )
+                 )
+             ]
+ 
+diff --git a/tests/unit/monitor/api/tests/test_tests_api.py b/tests/unit/monitor/api/tests/test_tests_api.py
+index a9e51a4..12279fb 100644
+--- a/tests/unit/monitor/api/tests/test_tests_api.py
++++ b/tests/unit/monitor/api/tests/test_tests_api.py
+@@ -1,5 +1,7 @@
+ import pytest
+ 
++from elementary.monitor.data_monitoring.schema import SelectorFilterSchema
++
+ from tests.mocks.api.tests_api_mock import MockTestsAPI
+ 
+ 
+@@ -64,6 +66,26 @@ def test_parse_test_db_row(
+     )
+ 
+ 
++def test_get_test_results_summary_model_filter_matches_whole_model_name(
++    tests_api_mock: MockTestsAPI,
++):
++    rows = [
++        row
++        for row in tests_api_mock.test_results_db_rows
++        if row.invocations_rank_index == 1
++    ]
++    rows[0].model_unique_id = "model.proj.orders"
++    rows[1].model_unique_id = "model.proj.customer_orders"
++    for row in rows[2:]:
++        row.model_unique_id = "model.proj.other"
++
++    summary = tests_api_mock.get_test_results_summary(
++        filter=SelectorFilterSchema(model="orders")
++    )
++
++    assert [s.elementary_unique_id for s in summary] == [rows[0].elementary_unique_id]
++
++
+ @pytest.fixture
+ def tests_api_mock() -> MockTestsAPI:
+     return MockTestsAPI()

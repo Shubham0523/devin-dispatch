@@ -165,3 +165,15 @@ def test_docs_and_docstrings_are_ignored(tmp_path):
     git("commit", "-qm", "document", cwd=r)
     assert {m["line"] for m in mutants(r, base)} == {6}
     assert changed_symbols(r, base)[0] == ["calc.py"]
+
+
+def test_source_kept_in_a_folder_called_tests_is_still_source():
+    from devin_dispatch.backends import test_files_in as split
+    src, t = "elementary/monitor/api/tests/tests.py", "tests/unit/monitor/api/tests/test_tests_api.py"
+    assert split([src, t]) == {t}
+    assert split([src, t, ".changeset/x.md"]) == {t}
+    # ordinary changes are split as before
+    assert split(["pkg/a.py", "pkg/tests/helpers.py"]) == {"pkg/tests/helpers.py"}
+    assert split(["src/a.ts", "src/a.test.ts"]) == {"src/a.test.ts"}
+    # a change to tests only still has no source
+    assert split(["tests/helpers.py", "tests/test_a.py"]) == {"tests/helpers.py", "tests/test_a.py"}
