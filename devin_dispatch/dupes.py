@@ -14,7 +14,8 @@ from typing import Any, Callable
 
 from .backends import _TEST_PATH, _git
 
-_HUNK_FN = re.compile(r"^@@[^@]*@@\s*(?:async\s+)?(?:def|function|func|fn|class|const|let|var|pub fn|export function)?"
+_HUNK_FN = re.compile(r"^@@[^@]*@@\s*(?:export\s+(?:default\s+)?)?(?:pub\s+)?(?:async\s+)?"
+                      r"(?:def|function|func|fn|class|const|let|var|interface|type)?"
                       r"\s*(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]{3,})", re.M)
 
 

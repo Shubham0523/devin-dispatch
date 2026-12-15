@@ -1,0 +1,11 @@
+{
+  "yc-humanlayer-audit": {
+    "files": [
+      "packages/git-attribution/src/evidence/trailer/session-trailer.ts"
+    ],
+    "names": [
+      "SESSION_TRAILER_TOKEN"
+    ],
+    "hits": []
+  }
+}

@@ -115,3 +115,9 @@ def test_mutants_cover_builtin_and_membership_edits(tmp_path):
     git("commit", "-qam", "change", cwd=r)
     got = {(m["from"].strip(), m["to"].strip()) for m in mutants(r, base, limit=20)}
     assert {("max(", "min("), ("in", "not in"), ("is None", "is not None"), ("and", "or")} <= got
+
+
+def test_hunk_names_skip_ts_export_keywords():
+    from devin_dispatch.dupes import _HUNK_FN
+    diff = "@@ -15,7 +15,7 @@ export const SESSION_TRAILER_TOKEN = 'x'\n@@ -1 +1 @@ export async function parseTrailer(a)\n"
+    assert _HUNK_FN.findall(diff) == ["SESSION_TRAILER_TOKEN", "parseTrailer"]

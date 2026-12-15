@@ -1,0 +1,45 @@
+diff --git a/packages/git-attribution/src/evidence/trailer/session-trailer.test.ts b/packages/git-attribution/src/evidence/trailer/session-trailer.test.ts
+index 511ce9ed..0118e730 100644
+--- a/packages/git-attribution/src/evidence/trailer/session-trailer.test.ts
++++ b/packages/git-attribution/src/evidence/trailer/session-trailer.test.ts
+@@ -1,7 +1,7 @@
+ import { describe, expect, test } from 'vitest'
+ import * as z from 'zod'
+ 
+-import { parseSessionFromTrailer, SESSION_TRAILER_TOKEN } from './session-trailer'
++import { commitReportsSession, parseSessionFromTrailer, SESSION_TRAILER_TOKEN } from './session-trailer'
+ 
+ /**
+  * The read-side UUID gate exists so nothing reaches the server that the recordObserved
+@@ -38,3 +38,18 @@ describe('parseSessionFromTrailer UUID gate vs the contract', () => {
+ 		if (contractAccepts) expect(parsed).toBe(id)
+ 	})
+ })
++
++describe('parseSessionFromTrailer with CRLF line endings', () => {
++	const id = '018f9c2e-7a3b-7c1d-9e2f-3a4b5c6d7e8f'
++
++	test('reads the trailer from a CRLF commit message', () => {
++		const body = `${trailerBody(id)}\n`.replaceAll('\n', '\r\n')
++		expect(parseSessionFromTrailer(body)).toBe(id)
++		expect(commitReportsSession(body, id)).toBe(true)
++	})
++
++	test('reads a CRLF trailer that is followed by another line', () => {
++		const body = `${trailerBody(id)}\nSigned-off-by: A <a@b.c>\n`.replaceAll('\n', '\r\n')
++		expect(parseSessionFromTrailer(body)).toBe(id)
++	})
++})
+diff --git a/packages/git-attribution/src/evidence/trailer/session-trailer.ts b/packages/git-attribution/src/evidence/trailer/session-trailer.ts
+index faf11db5..6391c868 100644
+--- a/packages/git-attribution/src/evidence/trailer/session-trailer.ts
++++ b/packages/git-attribution/src/evidence/trailer/session-trailer.ts
+@@ -15,7 +15,7 @@ export const SESSION_TRAILER_TOKEN = 'HumanLayer-Session'
+ 
+ // Matches one trailer LINE and captures its value. Shared by the read-side parsers so they
+ // can't drift from each other.
+-const SESSION_TRAILER_LINE_RE = new RegExp(`^${SESSION_TRAILER_TOKEN}:\\s*(.+)$`, 'i')
++const SESSION_TRAILER_LINE_RE = new RegExp(`^${SESSION_TRAILER_TOKEN}:\\s*(.+?)\\s*$`, 'i')
+ 
+ /**
+  * The session id ONE trailer line names, or undefined for anything else — the single
