@@ -1,0 +1,98 @@
+env:
+  CI: '1'
+  TURBO_TELEMETRY_DISABLED: '1'
+  NODE_OPTIONS: --no-experimental-webstorage
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts --silent
+- npx turbo run build --filter=./packages/render --filter=./packages/react-email --filter=./packages/editor >/dev/null 2>&1
+verify:
+- cd packages/react-email && npx vitest run 2>&1
+- cd packages/render && npx vitest run 2>&1
+- cd packages/editor && npx vitest run --project unit 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Follow AGENTS.md: no comments that explain the code, and add a changeset file in .changeset/ with one or two plain sentences
+  about what a user sees (write the file by hand, copying the format of a recent one). Run tests from the package folder with
+  `npx vitest run <file>`. In packages/editor use `--project unit`; browser tests cannot run. No network.'
+- First run one existing test file. If you can't run tests at all, stop and say so straight away.
+- Prefer a bug that an ordinary email template triggers. Say how common the trigger is.
+- 'Review your own fix for regressions: list inputs that worked before and check they still give the same result.'
+- If the bug is a security issue, say so clearly at the start of your summary.
+tasks:
+- id: yc-react-email-audit
+  repo: resend/react-email
+  type: audit
+  title: 'Bug hunt: React Email by Resend (YC W2023)'
+  description: 'React Email: build HTML emails with React components. Hunt for one real, provable bug in packages/react-email/src
+    (components, Tailwind inlining, markdown, the CLI), packages/render/src (HTML and plain text output) or packages/editor/src.
+    An email that looks wrong, loses text, a link or a style, or a plain-text version that differs from the HTML are the kind
+    of bug users hit.
+
+
+    These are already reported or being fixed, so find something different:
+
+    - PR 3989: fix(cli): refuse a case variant of the templates folder as --outDir
+
+    - PR 3988: fix(tailwind): stop throwing on variant shadows whose color can''t be converted
+
+    - PR 3984: fix(editor): expose the active slash command option
+
+    - PR 3982: fix(editor): name the link URL input in the bubble menu
+
+    - PR 3978: fix(editor): apply style changes to a selected divider
+
+    - PR 3977: fix(editor): keep repeated spaces the canvas shows in the sent email
+
+    - PR 3976: fix(editor): keep blank lines the canvas shows in the sent email
+
+    - PR 3975: fix(editor): size buttons on the canvas like the sent email
+
+    - PR 3974: fix(editor): show the theme''s divider styles on the canvas
+
+    - PR 3972: fix(editor): send the theme body font size in px
+
+    - PR 3971: fix(editor): let theme styles win over custom css in the canvas
+
+    - PR 3970: fix(editor): apply custom CSS at-rules on the canvas
+
+    - PR 3960: fix(editor): add missing runtime dependencies for strict installs
+
+    - PR 3937: fix(tailwind): resolve theme values in mask utilities and theme aliases
+
+    - PR 3923: fix(react-email): plain spaces in CodeBlock, keeping the Spark Mail fix
+
+    - PR 3774: fix(editor): repaint existing links when the theme link style changes
+
+    - PR 3703: fix(deps): update babel monorepo
+
+    - PR 3656: fix(react-email): inherit lang and dir on <Body> from <Html> without React context
+
+    - PR 3347: fix(editor): prevent deletion of globalContent node on select-all + delete
+
+    - PR 2976: Tailwind breakpoints Gmail support
+
+    - PR 2750: refactor(render): deduplicate code
+
+    - issue 3987: Tailwind: a variant shadow with `rgb(var(--x))` throws since 6.11.20
+
+    - issue 3985: Tailwind: a theme variable that points at one defined after it is inlined as an unresolved `var()`
+
+    - issue 3983: editor: VoiceOver does not announce the highlighted slash command
+
+    - issue 3949: @react-email/editor: root, /extensions, and /ui fail to import under strict isolated installs due
+
+    - issue 3936: Tailwind: mask utilities with a spacing or theme color value inline unresolved `var(--spacing)` /'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3
