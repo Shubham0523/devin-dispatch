@@ -1,0 +1,77 @@
+{
+  "yc-ragas-audit": {
+    "files": [
+      "src/ragas/metrics/_context_entities_recall.py"
+    ],
+    "names": [
+      "ContextEntityRecall",
+      "ground_truth_set",
+      "ground_truth_entities",
+      "num_entities_in_both",
+      "context_entities"
+    ],
+    "hits": [
+      {
+        "number": 2782,
+        "title": "fix(context_entity_recall): resolve #2624 \u2014 [Bug]: evaluate() throws TypeError when using the recom",
+        "url": "https://github.com/vibrantlabsai/ragas/pull/2782",
+        "kind": "pr",
+        "matched": "ContextEntityRecall",
+        "same_file": false
+      },
+      {
+        "number": 3070,
+        "title": "fix(metrics): reject string contexts in collections metrics",
+        "url": "https://github.com/vibrantlabsai/ragas/pull/3070",
+        "kind": "pr",
+        "matched": "ContextEntityRecall",
+        "same_file": false
+      },
+      {
+        "number": 3072,
+        "title": "docs: use JSONL for nested dataset examples",
+        "url": "https://github.com/vibrantlabsai/ragas/pull/3072",
+        "kind": "pr",
+        "matched": "#3069",
+        "same_file": false
+      },
+      {
+        "number": 3067,
+        "title": "Fix/context precision custom prompt bedrock",
+        "url": "https://github.com/vibrantlabsai/ragas/pull/3067",
+        "kind": "pr",
+        "matched": "#2604",
+        "same_file": false
+      },
+      {
+        "number": 2829,
+        "title": "[security] Fix verdict-injection via extract_json (prompt-injection-into-judge)",
+        "url": "https://github.com/vibrantlabsai/ragas/pull/2829",
+        "kind": "pr",
+        "matched": "#2604",
+        "same_file": false
+      },
+      {
+        "number": 3069,
+        "title": "Collections metrics silently evaluate stringified contexts character by character",
+        "url": "https://github.com/vibrantlabsai/ragas/issues/3069",
+        "kind": "issue",
+        "matched": "ContextEntityRecall"
+      },
+      {
+        "number": 2599,
+        "title": "ascore => Cannot use agenerate() with a synchronous client. Use generate()",
+        "url": "https://github.com/vibrantlabsai/ragas/issues/2599",
+        "kind": "issue",
+        "matched": "ContextEntityRecall"
+      },
+      {
+        "number": 2604,
+        "title": "ContextPrecision.ascore() does not follow expected ContextPrecisionOutput schema when using Bedrock",
+        "url": "https://github.com/vibrantlabsai/ragas/issues/2604",
+        "kind": "issue",
+        "matched": "ContextEntityRecall"
+      }
+    ]
+  }
+}

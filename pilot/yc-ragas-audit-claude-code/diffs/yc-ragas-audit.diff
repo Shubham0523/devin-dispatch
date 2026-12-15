@@ -1,0 +1,45 @@
+diff --git a/src/ragas/metrics/_context_entities_recall.py b/src/ragas/metrics/_context_entities_recall.py
+index 0cb4efd..ae6bce0 100644
+--- a/src/ragas/metrics/_context_entities_recall.py
++++ b/src/ragas/metrics/_context_entities_recall.py
+@@ -125,10 +125,11 @@ class ContextEntityRecall(MetricWithLLM, SingleTurnMetric):
+     def _compute_score(
+         self, ground_truth_entities: t.Sequence[str], context_entities: t.Sequence[str]
+     ) -> float:
+-        num_entities_in_both = len(
+-            set(context_entities).intersection(set(ground_truth_entities))
+-        )
+-        return num_entities_in_both / (len(ground_truth_entities) + 1e-8)
++        # |CN ∩ GN| / |GN| is defined on sets, so repeated entities must not
++        # inflate the denominator.
++        ground_truth_set = set(ground_truth_entities)
++        num_entities_in_both = len(set(context_entities).intersection(ground_truth_set))
++        return num_entities_in_both / (len(ground_truth_set) + 1e-8)
+ 
+     async def get_entities(
+         self,
+diff --git a/tests/unit/test_context_entity_recall_legacy.py b/tests/unit/test_context_entity_recall_legacy.py
+new file mode 100644
+index 0000000..053103a
+--- /dev/null
++++ b/tests/unit/test_context_entity_recall_legacy.py
+@@ -0,0 +1,19 @@
++import pytest
++
++from ragas.metrics._context_entities_recall import ContextEntityRecall
++
++
++def test_duplicate_ground_truth_entities_do_not_lower_recall():
++    # The ground-truth entity set is {"Paris", "France"}; the context covers
++    # both, so recall is 1.0 regardless of how often the LLM repeated "Paris".
++    metric = ContextEntityRecall()
++    score = metric._compute_score(
++        ["Paris", "Paris", "France"], ["Paris", "France", "Eiffel Tower"]
++    )
++    assert score == pytest.approx(1.0)
++
++
++def test_partial_entity_recall():
++    metric = ContextEntityRecall()
++    score = metric._compute_score(["Paris", "France"], ["Paris"])
++    assert score == pytest.approx(0.5)
