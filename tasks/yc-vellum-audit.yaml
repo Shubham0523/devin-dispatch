@@ -1,0 +1,37 @@
+setup:
+- uv venv --quiet --python 3.11 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" "Jinja2>=3.1,<4" "click>=8.1.7,<9" "docker>=7.1,<8" httpx jsonschema
+  "orderly-set>=5.2.2,<6" publication==0.0.3 "pydantic>=2" "pydash>=7,<8" python-dateutil python-dotenv "pytz<2026" pyyaml
+  requests "tomli<3" typing_extensions "pytest>=7.4,<8" "pytest-asyncio>=0.23.5,<0.24" pytest-mock==3.10.0 pytest-timeout==2.3.1
+  pytest-xdist requests-mock==1.11.0 deepdiff==8.0.1
+- 'SP=$("$VENV/bin/python" -c "import sysconfig;print(sysconfig.get_paths()[''purelib''])") && mkdir -p "$SP/vellum_ai-1.14.8.dist-info"
+  && printf ''Metadata-Version: 2.1\nName: vellum-ai\nVersion: 1.14.8\n'' > "$SP/vellum_ai-1.14.8.dist-info/METADATA"'
+verify:
+- PYTHONPATH=src:ee:. "$VENV/bin/python" -m pytest src/vellum/workflows tests/workflows -q -p no:cacheprovider -n 6 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow CONTRIBUTING.md. No network or API keys. Work only in src/vellum/workflows (src/vellum/client is generated, never
+  edit it). Run tests with PYTHONPATH=src:ee. Put the new test in the matching tests/ folder next to the code.
+tasks:
+- id: yc-vellum-audit
+  repo: vellum-ai/vellum-python-sdks
+  type: audit
+  title: 'Bug hunt: Vellum workflows SDK'
+  description: 'Vellum (YC W23): a Python SDK for building AI workflows as graphs of nodes. Hunt for one real, provable bug
+    in src/vellum/workflows: expressions and descriptors (comparison, contains, coalesce, null handling), graph and port routing,
+    state copying and merging, inputs and references, retry/try/map nodes, or event serialisation. An expression that evaluates
+    wrong, a branch that routes to the wrong node, or state shared between runs are the kind of bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3
