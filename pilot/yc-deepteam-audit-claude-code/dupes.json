@@ -1,0 +1,178 @@
+{
+  "yc-deepteam-audit": {
+    "files": [
+      "deepteam/red_teamer/red_teamer.py"
+    ],
+    "names": [
+      "RedTeamer"
+    ],
+    "hits": [
+      {
+        "number": 307,
+        "title": "Replace retired default simulator model gpt-3.5-turbo-0125 with gpt-5.6-terra",
+        "url": "https://github.com/confident-ai/deepteam/pull/307",
+        "kind": "pr",
+        "matched": "RedTeamer",
+        "same_file": true
+      },
+      {
+        "number": 286,
+        "title": "fix: copy RTTurn.metadata onto RTTestCase before evaluation",
+        "url": "https://github.com/confident-ai/deepteam/pull/286",
+        "kind": "pr",
+        "matched": "RedTeamer",
+        "same_file": true
+      },
+      {
+        "number": 217,
+        "title": "fix: replay model_callback for multi-turn attacks when reuse_simulated_test_cases=True",
+        "url": "https://github.com/confident-ai/deepteam/pull/217",
+        "kind": "pr",
+        "matched": "#199",
+        "same_file": true
+      },
+      {
+        "number": 235,
+        "title": "feat: add progress callback to surface assessment progress",
+        "url": "https://github.com/confident-ai/deepteam/pull/235",
+        "kind": "pr",
+        "matched": "RedTeamer",
+        "same_file": false
+      },
+      {
+        "number": 214,
+        "title": "feat: add RiskAssessment.load() for cross-session reuse",
+        "url": "https://github.com/confident-ai/deepteam/pull/214",
+        "kind": "pr",
+        "matched": "RedTeamer",
+        "same_file": false
+      },
+      {
+        "number": 317,
+        "title": "fix(crescendo): honor max_backtracks, which walked back one refusal too few",
+        "url": "https://github.com/confident-ai/deepteam/pull/317",
+        "kind": "pr",
+        "matched": "#200",
+        "same_file": false
+      },
+      {
+        "number": 283,
+        "title": "Fix two broken doc links in README",
+        "url": "https://github.com/confident-ai/deepteam/pull/283",
+        "kind": "pr",
+        "matched": "#200",
+        "same_file": false
+      },
+      {
+        "number": 241,
+        "title": "feat: add SQL Injection + Shell Command Payload Emission vulnerabilities (OWASP LLM02)",
+        "url": "https://github.com/confident-ai/deepteam/pull/241",
+        "kind": "pr",
+        "matched": "#225",
+        "same_file": false
+      },
+      {
+        "number": 312,
+        "title": "feat(attacks): add AsciiArt single-turn attack (ArtPrompt-style)",
+        "url": "https://github.com/confident-ai/deepteam/pull/312",
+        "kind": "pr",
+        "matched": "#9",
+        "same_file": false
+      },
+      {
+        "number": 296,
+        "title": "feat: add LSBImageStego single-turn attack",
+        "url": "https://github.com/confident-ai/deepteam/pull/296",
+        "kind": "pr",
+        "matched": "#9",
+        "same_file": false
+      },
+      {
+        "number": 274,
+        "title": "Fix #272: allow Python 3.14 and add it to the CI matrix",
+        "url": "https://github.com/confident-ai/deepteam/pull/274",
+        "kind": "pr",
+        "matched": "#9",
+        "same_file": false
+      },
+      {
+        "number": 194,
+        "title": "Add EU AI Act compliance testing framework",
+        "url": "https://github.com/confident-ai/deepteam/pull/194",
+        "kind": "pr",
+        "matched": "#9",
+        "same_file": false
+      },
+      {
+        "number": 306,
+        "title": "The default simulator model `gpt-3.5-turbo-0125` was retired on October 23 and now fails",
+        "url": "https://github.com/confident-ai/deepteam/issues/306",
+        "kind": "issue",
+        "matched": "RedTeamer"
+      },
+      {
+        "number": 285,
+        "title": "RTTurn.metadata from model_callback is silently dropped before evaluation",
+        "url": "https://github.com/confident-ai/deepteam/issues/285",
+        "kind": "issue",
+        "matched": "RedTeamer"
+      },
+      {
+        "number": 199,
+        "title": "Bug: reuse_simulated_test_cases=True skips model callback for multi-turn attacks",
+        "url": "https://github.com/confident-ai/deepteam/issues/199",
+        "kind": "issue",
+        "matched": "RedTeamer"
+      },
+      {
+        "number": 189,
+        "title": "Cannot specify `simulator_model` for multi-turn attacks when using frameworks (fallback to default \"gpt-4o-mini\")",
+        "url": "https://github.com/confident-ai/deepteam/issues/189",
+        "kind": "issue",
+        "matched": "RedTeamer"
+      },
+      {
+        "number": 200,
+        "title": "Feature request: Save/load attack datasets for cross-session re-evaluation",
+        "url": "https://github.com/confident-ai/deepteam/issues/200",
+        "kind": "issue",
+        "matched": "RedTeamer"
+      },
+      {
+        "number": 118,
+        "title": "Type error from Posthog capture call when testing basic example",
+        "url": "https://github.com/confident-ai/deepteam/issues/118",
+        "kind": "issue",
+        "matched": "RedTeamer"
+      },
+      {
+        "number": 188,
+        "title": "Recent LLMs are not cooperative",
+        "url": "https://github.com/confident-ai/deepteam/issues/188",
+        "kind": "issue",
+        "matched": "RedTeamer"
+      },
+      {
+        "number": 49,
+        "title": "Attempting to run a safety test with a Red Teamer and a custom LLM provider always results in error \"Not Found\"",
+        "url": "https://github.com/confident-ai/deepteam/issues/49",
+        "kind": "issue",
+        "matched": "RedTeamer"
+      },
+      {
+        "number": 225,
+        "title": "feat: Add OWASP LLM02 output-handling vulnerabilities (XSS / SQLi / Shell / Path) + seed dataset",
+        "url": "https://github.com/confident-ai/deepteam/issues/225",
+        "kind": "issue",
+        "matched": "RedTeamer"
+      },
+      {
+        "number": 9,
+        "title": "[Bug] FastAPI and `run_async` interaction causes event loop failure",
+        "url": "https://github.com/confident-ai/deepteam/issues/9",
+        "kind": "issue",
+        "matched": "RedTeamer"
+      }
+    ]
+  }
+}
