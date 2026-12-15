@@ -1,7 +1,21 @@
 setup:
-- cd packages/traceloop-sdk && UV_PROJECT_ENVIRONMENT="$VENV" uv sync --quiet --all-groups
+- cd packages/opentelemetry-instrumentation-anthropic && UV_PROJECT_ENVIRONMENT="$VENV/anthropic" uv sync --frozen -q --python
+  3.12 --all-groups
+- cd packages/opentelemetry-instrumentation-openai && UV_PROJECT_ENVIRONMENT="$VENV/openai" uv sync --frozen -q --python 3.12
+  --all-groups
+- cd packages/opentelemetry-instrumentation-langchain && UV_PROJECT_ENVIRONMENT="$VENV/langchain" uv sync --frozen -q --python
+  3.12 --all-groups
+- cd packages/opentelemetry-instrumentation-bedrock && UV_PROJECT_ENVIRONMENT="$VENV/bedrock" uv sync --frozen -q --python
+  3.12 --all-groups
 verify:
-- cd packages/traceloop-sdk && "$VENV/bin/python" -m pytest tests -q -p no:cacheprovider
+- cd packages/opentelemetry-instrumentation-anthropic && "$VENV/anthropic/bin/python" -m pytest -q -p no:cacheprovider -p
+  no:sugar tests 2>&1
+- cd packages/opentelemetry-instrumentation-openai && "$VENV/openai/bin/python" -m pytest -q -p no:cacheprovider -p no:sugar
+  tests 2>&1
+- cd packages/opentelemetry-instrumentation-langchain && "$VENV/langchain/bin/python" -m pytest -q -p no:cacheprovider -p
+  no:sugar tests 2>&1
+- cd packages/opentelemetry-instrumentation-bedrock && "$VENV/bedrock/bin/python" -m pytest -q -p no:cacheprovider -p no:sugar
+  tests 2>&1
 rules:
 - Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
 - There is no outside network (localhost is allowed). Dependencies are already installed.
@@ -14,16 +28,292 @@ rules:
 - 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
   how a user hits it, the failing test name.'
 - 'Commit message: Conventional Commit (fix:).'
-- Work in packages/traceloop-sdk only. Follow AGENTS.md / CLAUDE.md. Use recorded cassettes; never call a live LLM provider.
+- Follow AGENTS.md. Work only in packages/opentelemetry-instrumentation-anthropic, packages/opentelemetry-instrumentation-openai,
+  packages/opentelemetry-instrumentation-langchain, packages/opentelemetry-instrumentation-bedrock. From a package folder
+  run `"$VENV/<name>/bin/python" -m pytest -q -p no:cacheprovider -p no:sugar tests/<file>`, where <name> is anthropic, openai,
+  langchain, bedrock. All of them take under 30 seconds together.
+- 'Tests replay recorded HTTP cassettes. No network, no API keys, so do not record new ones: use a mocked client or response,
+  or an existing cassette. Do not edit uv.lock or version files.'
+- First run one existing test file. If you can't run tests at all, stop and say so straight away.
+- Prefer a bug that an ordinary call to the SDK triggers (streaming, async, tool calls, errors, images, caching). Say how
+  common the trigger is.
+- 'Review your own fix for regressions: list inputs that worked before and check they still give the same result.'
+- If the bug is a security issue, say so clearly at the start of your summary.
 tasks:
 - id: yc-openllmetry-audit
   repo: traceloop/openllmetry
   type: audit
-  title: 'Bug hunt: traceloop/openllmetry'
-  description: 'Traceloop''s OpenLLMetry SDK (OpenTelemetry for LLM apps, YC W23). Hunt for one real, provable bug in the
-    traceloop-sdk: span attributes, decorators (workflow/task), context propagation, prompt/association properties, exporters
-    config or sampling.'
+  title: 'Bug hunt: OpenLLMetry by Traceloop (YC W2023)'
+  description: 'OpenLLMetry: OpenTelemetry tracing for AI apps. It wraps the OpenAI, Anthropic, LangChain and Bedrock SDKs
+    and records each call. Hunt for one real, provable bug. Tracing that breaks the user''s own call, a swallowed error, a
+    stream that loses a chunk, a span that never ends, or wrong token counts, model, tool call or finish reason are the kind
+    of bug users hit. Comparing how the sync, async and streaming paths handle the same thing is a good way to find one.
+
+
+    These are already reported or being fixed, so find something different:
+
+    - PR 4890: fix(anthropic): do not add message_start usage to cumulative message_delta counts
+
+    - PR 4855: fix(openai-agents): record token usage and duration metrics from span-end hooks
+
+    - PR 4852: fix(langchain): preserve the assistant role on streamed chat spans
+
+    - PR 4851: fix(langchain): record reasoning token usage on chat spans
+
+    - PR 4850: fix(openai-agents): finish realtime tool spans by call ID
+
+    - PR 4848: fix(openai-agents): record tool call IDs on spans
+
+    - PR 4845: fix(langchain): record streaming token timing metrics
+
+    - PR 4844: fix(langchain): keep a Traceloop decorator''s workflow name and entity path on LangChain spans
+
+    - PR 4843: fix(openai): redact credential headers before recording gen_ai.headers
+
+    - PR 4832: fix(openai): keep streamed response model and id when later chunks are empty
+
+    - PR 4819: fix(openai): honor SUPPRESS_LANGUAGE_MODEL_INSTRUMENTATION_KEY in Responses wrappers
+
+    - PR 4803: fix(bedrock): record operation duration per call
+
+    - PR 4798: fix(anthropic): complete instrumentation when a stream is closed early
+
+    - PR 4794: fix(anthropic): record the structured output schema from output_config
+
+    - PR 4793: fix(anthropic): await parse() on async raw responses
+
+    - PR 4791: fix(openai): isolate wrapper telemetry failures
+
+    - PR 4786: fix(openai): end the async chat stream span on errors
+
+    - PR 4771: fix(anthropic): emit gen_ai.usage.cache_write.input_tokens for cache creation tokens
+
+    - PR 4750: fix(langchain,llamaindex): align instruments extra with instrumentation_dependencies
+
+    - PR 4740: fix(openai): finalize assistant spans when end callbacks fail
+
+    - PR 4733: fix(openai): end the realtime session span when connect fails
+
+    - PR 4730: fix(openai): don''t crash Messages.list on non-text thread message content blocks
+
+    - PR 4705: fix(anthropic): end streaming spans on early exit, close and GC
+
+    - PR 4703: fix(anthropic): disable the SDK native tracing to avoid duplicate spans
+
+    - PR 4681: fix(langchain): avoid duplicate invoke_agent spans in LangGraph streams
+
+    - PR 4662: fix(openai): record reasoning tokens on streamed chat completions
+
+    - PR 4661: fix(anthropic): preserve non-ASCII characters in JSON span attributes
+
+    - PR 4655: fix(bedrock): record gen_ai.client.operation.duration for failed calls
+
+    - PR 4651: fix(openai-agents): remove registered trace processor on uninstrument
+
+    - PR 4640: fix(langchain): keep interleaved and abandoned LangGraph streams in separate traces
+
+    - PR 4639: fix(openai-agents): scope handoff parent lookup to the handoff trace
+
+    - PR 4638: fix(langchain): add no-op on_interrupt/on_resume callbacks for LangGraph
+
+    - PR 4629: fix(langchain): keep AgentMiddleware hook identity when instrumenting
+
+    - PR 4625: fix(anthropic): stop tracing cached accessors after uninstrument
+
+    - PR 4618: fix(langchain): handle 0-token usage without dropping spans (#4588)
+
+    - PR 4610: fix(openai-agents): record one LLM span per model call
+
+    - PR 4594: fix(openai): add gen_ai.request.model to meter datapoint attributes
+
+    - PR 4586: fix(openai): record cache_read tokens when prompt_tokens_details is None
+
+    - PR 4578: fix(bedrock): disable per-client wrappers when uninstrument() is called
+
+    - PR 4572: fix(openai,anthropic): await AsyncAPIResponse.parse() for async with_streaming_response
+
+    - PR 4562: fix(bedrock): record top_k and stop_sequences request parameters
+
+    - PR 4561: fix(openai): make uninstrument() actually remove wrappers
+
+    - PR 4560: fix(bedrock): preserve streamed tool call arguments
+
+    - PR 4559: fix(bedrock): end streaming spans on early exit (break, close, dropped stream)
+
+    - PR 4549: fix(bedrock): fold prompt-cache tokens into gen_ai.usage.input_tokens
+
+    - PR 4548: fix(openai): record gen_ai.request.seed, stop_sequences and output.type
+
+    - PR 4544: fix(openai, anthropic): materialize one-shot iterable messages/tools before recording
+
+    - PR 4541: fix(langchain): end spans when the tracer provider is not the SDK''s
+
+    - PR 4539: fix(anthropic): end streaming spans on early exit (close, with-block, GC)
+
+    - PR 4535: fix(openai): record a failed stream as an ERROR span
+
+    - PR 4534: fix(openai): end chat span on ChatStream.close() (sync and async)
+
+    - PR 4529: fix(openai): detect BlockRun as provider
+
+    - PR 4512: fix(bedrock): label converse metrics with their own model
+
+    - PR 4508: fix(openai): trace with_raw_response streams
+
+    - PR 4506: fix(openai): remove no-op dont_throw from Responses API wrappers
+
+    - PR 4503: fix(bedrock): keep dotted model names in cross-region profile IDs (us.openai.gpt-5.6-sol)
+
+    - PR 4500: fix(bedrock): record converse reasoning blocks as reasoning parts, not JSON-dumped text
+
+    - PR 4498: fix(bedrock): label converse token and duration metrics with the called model
+
+    - PR 4496: fix(bedrock): record usage, finish reason and messages for OpenAI models on invoke_model
+
+    - PR 4492: fix: preserve LangGraph node IDs and MCP and OpenAI results
+
+    - PR 4485: fix(openai): scope @dont_throw''s protection to actually cover streami…
+
+    - PR 4475: fix(bedrock): don''t count a missing guardrailAction as an activation
+
+    - PR 4459: fix(langchain): include type in tool definitions
+
+    - PR 4448: fix(langchain): coerce LangGraph str-subclass node ids to str for OTel attributes (#4447)
+
+    - PR 4446: fix(anthropic): record stream finish_reasons when content is empty
+
+    - PR 4432: fix(anthropic): skip NotGiven/Omit sentinel in set_span_attribute
+
+    - PR 4429: fix: don''t swallow errors or leak spans in openai streaming
+
+    - PR 4421: fix(langchain): resolve gen_ai.request.model from ls_model_name metadata
+
+    - PR 4398: fix(groq,bedrock): emit cache token attributes that were silently dropped
+
+    - PR 4394: fix(openai): finalize completion spans on early stream close
+
+    - PR 4393: fix(anthropic): instrument beta stream managers (fixes #4388)
+
+    - PR 4386: fix(langchain): handle early LangGraph stream closure
+
+    - PR 4377: fix(anthropic): stop double-counting output tokens on streamed messages
+
+    - PR 4334: fix: add missing [] defaults to 5 .get() calls in Bedrock span_utils
+
+    - PR 4320: fix(openai-agents): resolve GenerationSpanData missing response field
+
+    - PR 4316: fix(langchain): resolve request model from ls_model_name metadata for LangGraph tool spans
+
+    - PR 4270: fix(openai): suppress duplicate httpx spans during instrumented calls
+
+    - PR 4236: fix(anthropic): replace  guard with truthiness check to prevent NOT_G…
+
+    - PR 4104:  fix(langchain): handle non-copyable dataclass fields in JSON encoder
+
+    - PR 4097: fix(openai-agents): set handoff name
+
+    - PR 4000: fix(langchain): Use instance-level wrapping for AgentMiddleware hooks
+
+    - PR 3917: fix(langchain): set input/output attributes on LangGraph wrapper span
+
+    - PR 3694: fix(llamaindex): LlamaIndex Bedrock Converse token extraction
+
+    - PR 3324: fix(langchain): callback handler overwrites custom names for task and w…
+
+    - issue 4868: 🐛 Bug Report: Anthropic streaming double-counts gen_ai.usage.output_tokens (message_start count adde
+
+    - issue 4846: 🐛 Bug Report: OpenAI Agents tool spans don''t set gen_ai.tool.call.id (SDK 0.27.0 provides it)
+
+    - issue 4836: 🐛 Bug Report: LangChain callback handler overwrites @workflow/@task workflow name
+
+    - issue 4830: 🐛 Bug Report: OpenAI streaming overwrites response model/id with empty values from later chunks
+
+    - issue 4829: 🐛 Bug Report: OpenAI instrumentation records request headers (incl. Authorization) unredacted
+
+    - issue 4828: 🐛 Bug Report: openai-agents instrumentation creates metrics but never records them
+
+    - issue 4700: 🐛 Bug Report: Anthropic: since anthropic 1.14.0 each call reports its usage on two spans
+
+    - issue 4689: 🐛 Bug Report: opentelemetry-instrument silently skips langchain, llamaindex, writer and watsonx (wro
+
+    - issue 4660: 🐛 Bug Report: OpenAI instrumentation drops gen_ai.usage.reasoning_tokens on streamed chat completion
+
+    - issue 4637: 🐛 Bug Report: LangChain: two LangGraph sessions read interleaved end up in one trace; an abandoned a
+
+    - issue 4636: 🐛 Bug Report: LangChain: TraceloopCallbackHandler raises AttributeError at every LangGraph interrupt
+
+    - issue 4635: 🐛 Bug Report: OpenAI Agents: with two concurrent runs of the same agent, a handoff span is recorded
+
+    - issue 4634: 🐛 Bug Report: OpenAI Agents: uninstrument() leaves runs traced, and instrument() again records every
+
+    - issue 4628: 🐛 Bug Report: Langchain instrumentation adds empty create_agent graph nodes for every middleware hoo
+
+    - issue 4609: 🐛 Bug Report: openai-agents records every model call as two LLM spans (calls and tokens doubled)
+
+    - issue 4590: 🐛 Bug Report: failed calls are missing from gen_ai.client.operation.duration or recorded without err
+
+    - issue 4585: 🐛 Bug Report: OpenAI Responses API records no metrics (gen_ai.client.operation.duration, gen_ai.clie
+
+    - issue 4583: 🐛 Bug Report: OpenAI instrumentation drops gen_ai.usage.cache_read.input_tokens when usage.prompt_to
+
+    - issue 4577: 🐛 Bug Report: Bedrock instrumentation: uninstrument() does not remove tracing from clients created w
+
+    - issue 4576: 🐛 Bug Report: openai, anthropic, google-generativeai: a call cancelled while waiting for the respons
+
+    - issue 4558: 🐛 Bug Report: Bedrock invoke_model_with_response_stream records streamed tool-call arguments as {} (
+
+    - issue 4557: 🐛 Bug Report: Bedrock instrumentation does not record top_k / stop_sequences, and records no request
+
+    - issue 4556: 🐛 Bug Report: Bedrock instrumentation: converse_stream and invoke_model_with_response_stream spans a
+
+    - issue 4552: 🐛 Bug Report: OpenAI instrumentation uninstrument() is a no-op: unwrap() is called with "module", "C
+
+    - issue 4551: 🐛 Bug Report: async with_streaming_response records no response (parse() coroutine never awaited) in
+
+    - issue 4536: 🐛 Bug Report: Anthropic instrumentation: streaming spans are never ended on early exit (with-block,
+
+    - issue 4532: 🐛 Bug Report: OpenAI instrumentation: ChatStream does not end the span on close() (sync or async)
+
+    - issue 4505: fix(openai): @dont_throw is a no-op on Responses API wrappers, so tracing bugs crash host apps
+
+    - issue 4502: 🐛 Bug Report: Bedrock gen_ai.client.operation.duration measures time since the client was created, n
+
+    - issue 4501: 🐛 Bug Report: Bedrock profile IDs with a dot in the model name (us.openai.gpt-5.6-sol) are recorded
+
+    - issue 4499: 🐛 Bug Report: Bedrock converse reasoning blocks are recorded as JSON-dumped text (GPT-6 Sol/Luna/Ast
+
+    - issue 4497: 🐛 Bug Report: Bedrock converse token and duration metrics are labeled with no model or the previous
+
+    - issue 4495: 🐛 Bug Report: Bedrock invoke_model spans for OpenAI models (GPT-6 Sol/Luna/Astra, gpt-oss) have no t
+
+    - issue 4471: 🐛 Bug Report: gen_ai.bedrock.guardrail.activation counts every Bedrock call
+
+    - issue 4458: anthropic: reasoning-token subset not emitted — cross-provider reasoning cost invisible
+
+    - issue 4454: LangchainTool definition missing
+
+    - issue 4388: 🐛 Bug Report: Anthropic instrumentation fails to instrument beta async streams
+
+    - issue 4234: Bedrock: global. cross-region inference profile resolves to vendor "global", dropping span attributes
+
+    - issue 3214: 🐛 Bug Report: httpx and other instrumentations are not playing well with langchain instrumentation
+
+    - issue 3167: 🐛 Bug Report: LiteLLM tracing when not using openAI models not complete
+
+    - issue 3098: 🐛 Bug Report: `gen_ai.request.model` set to `unknown` for LangGraph/LangChain
+
+    - issue 2845: 🐛 Bug Report: Duplicate OpenAI chat completion traces when using httpx instrumentor
+
+    - issue 2166: Bug Report: LangChain Metrics issues
+
+    - issue 1543: 🐛 Bug Report: OpenAI spans are not always started as current span
+
+    - issue 1541: 🐛 Bug Report: Spans being detached from Langchain parent traces
+
+    - issue 1096: 🐛 Bug Report: Requirements for Langchain example
+
+    - issue 954: 🐛 Bug Report: LLM response tracing not working for the latest version of LangChain-OpenAI'
   acceptance:
   - A new test that fails on the base commit and passes with the fix
-  - The existing offline test suite still passes
+  - The existing test suites still pass
   max_budget_usd: 3
