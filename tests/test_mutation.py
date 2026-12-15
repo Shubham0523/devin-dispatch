@@ -140,3 +140,9 @@ def test_dupe_names_include_identifiers_on_added_lines(tmp_path):
     (r / "calc.py").write_text((r / "calc.py").read_text() + "\nkeep = dict(token_cost=golden.token_cost)\n")
     git("commit", "-qam", "more", cwd=r)
     assert "token_cost" in changed_symbols(r, base)[1]
+
+
+def test_hunk_names_skip_keywords():
+    from devin_dispatch.dupes import _HUNK_FN, _KEYWORDS
+    names = [n for n in _HUNK_FN.findall("@@ -1,4 +1,5 @@ from __future__ import annotations\n") if n not in _KEYWORDS]
+    assert names == []

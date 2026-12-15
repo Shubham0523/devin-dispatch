@@ -1,0 +1,63 @@
+{
+  "yc-edsl-audit": {
+    "files": [
+      "edsl/questions/question_multiple_choice.py"
+    ],
+    "names": [
+      "MultipleChoiceResponseValidator",
+      "response_text",
+      "question_options"
+    ],
+    "hits": [
+      {
+        "number": 2911,
+        "title": "Multiple-choice prompts show placeholders when question_options references a list-valued agent trait",
+        "url": "https://github.com/expectedparrot/edsl/issues/2911",
+        "kind": "issue",
+        "matched": "question_options"
+      },
+      {
+        "number": 2625,
+        "title": "Add display-only details for checkbox options",
+        "url": "https://github.com/expectedparrot/edsl/issues/2625",
+        "kind": "issue",
+        "matched": "question_options"
+      },
+      {
+        "number": 2843,
+        "title": "Preserve and enforce exclusive checkbox choices in native EDSL and QSF imports",
+        "url": "https://github.com/expectedparrot/edsl/issues/2843",
+        "kind": "issue",
+        "matched": "question_options"
+      },
+      {
+        "number": 2453,
+        "title": "Automatically handle `FileStore` images and other files passed as `question_options` elements",
+        "url": "https://github.com/expectedparrot/edsl/issues/2453",
+        "kind": "issue",
+        "matched": "question_options"
+      },
+      {
+        "number": 2844,
+        "title": "Support per-choice values and write-ins alongside native rank answers",
+        "url": "https://github.com/expectedparrot/edsl/issues/2844",
+        "kind": "issue",
+        "matched": "question_options"
+      },
+      {
+        "number": 2814,
+        "title": "Support optional matrix statements and preserve partial responses on QSF import and execution",
+        "url": "https://github.com/expectedparrot/edsl/issues/2814",
+        "kind": "issue",
+        "matched": "question_options"
+      },
+      {
+        "number": 2829,
+        "title": "Import QSF carry-forward predicates and retain per-interview choice display history",
+        "url": "https://github.com/expectedparrot/edsl/issues/2829",
+        "kind": "issue",
+        "matched": "question_options"
+      }
+    ]
+  }
+}

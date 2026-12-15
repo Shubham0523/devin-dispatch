@@ -1,0 +1,64 @@
+diff --git a/edsl/questions/question_multiple_choice.py b/edsl/questions/question_multiple_choice.py
+index 8b57bd50..f61d7a75 100644
+--- a/edsl/questions/question_multiple_choice.py
++++ b/edsl/questions/question_multiple_choice.py
+@@ -1,4 +1,5 @@
+ from __future__ import annotations
++import re
+ from enum import Enum
+ from typing import Union, Literal, Optional, List, Any
+ 
+@@ -274,7 +275,6 @@ class MultipleChoiceResponseValidator(ResponseValidatorABC):
+         enumeration = getattr(self, "enumeration", AnswerEnumeration.NONE)
+         if enumeration.is_enumerated:
+             answer = str(response.get("answer", ""))
+-            import re
+             valid_codes = enumeration.codes_for(len(self.question_options))
+             if valid_codes is None:
+                 from .exceptions import QuestionValueError
+@@ -314,6 +314,15 @@ class MultipleChoiceResponseValidator(ResponseValidatorABC):
+             print(f"Invalid response text: {response_text}")
+             print(f"Looking for options among: {self.question_options}")
+ 
++        # A bare number that is not itself an option (e.g. 12 or 2.5 on a 1-10
++        # scale) must not be repaired by digit substring/prefix matching, which
++        # would silently turn it into a different option ("12" -> 1).
++        if re.fullmatch(r"[-+]?\d+(?:\.\d+)?", response_text.strip()) and not any(
++            str(option).strip() == response_text.strip()
++            for option in self.question_options
++        ):
++            return response
++
+         # Strategy 1: Look for exact options in the text
+         matches = []
+         response_text_lower = response_text.lower()
+diff --git a/tests/questions/test_QuestionLinearScale.py b/tests/questions/test_QuestionLinearScale.py
+index 95319217..dd5b6bf5 100644
+--- a/tests/questions/test_QuestionLinearScale.py
++++ b/tests/questions/test_QuestionLinearScale.py
+@@ -203,3 +203,25 @@ def test_QuestionLinearScale_extras():
+     # assert isinstance(simulated_answer["answer"], int)
+     assert simulated_answer["answer"] in q.question_options
+     # form elements
++
++
++@pytest.mark.parametrize("bad_answer", [12, 15, 99, 100, 2.5])
++def test_QuestionLinearScale_out_of_range_number_is_not_repaired(bad_answer):
++    """A number outside the scale must be rejected, not digit-matched to
++    another option (e.g. 12 -> 1, 99 -> 9) by the repair heuristics."""
++    q = QuestionLinearScale(
++        question_name="rating",
++        question_text="Rate 1 to 10",
++        question_options=list(range(1, 11)),
++    )
++    with pytest.raises(QuestionAnswerValidationError):
++        q.response_validator.validate({"answer": bad_answer})
++
++
++def test_QuestionLinearScale_numeric_string_still_repaired():
++    q = QuestionLinearScale(
++        question_name="rating",
++        question_text="Rate 1 to 10",
++        question_options=list(range(1, 11)),
++    )
++    assert q.response_validator.validate({"answer": "7"})["answer"] == 7

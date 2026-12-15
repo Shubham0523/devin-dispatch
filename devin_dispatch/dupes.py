@@ -19,6 +19,8 @@ _HUNK_FN = re.compile(r"^@@[^@]*@@\s*(?:export\s+(?:default\s+)?)?(?:pub\s+)?(?:
                       r"\s*(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]{3,})", re.M)
 
 
+_KEYWORDS = {"from", "import", "return", "async", "await", "export", "default", "public", "private", "static",
+             "self", "this", "None", "null", "true", "false", "True", "False", "else", "elif", "with", "while"}
 _IDENT = re.compile(r"\b(?:[a-z]+_[a-z0-9_]+|[a-z]+[A-Z][A-Za-z0-9]+)\b")
 
 
@@ -28,7 +30,7 @@ def changed_symbols(cwd: Path, base_sha: str) -> tuple[list[str], list[str]]:
     if not files:
         return [], []
     diff = _git(["diff", "-U0", base_sha, "HEAD", "--", *files], cwd=cwd, strip=False)
-    names = list(dict.fromkeys(_HUNK_FN.findall(diff)))[:5]
+    names = [n for n in dict.fromkeys(_HUNK_FN.findall(diff)) if n not in _KEYWORDS][:5]
     # identifiers on the added lines (`token_cost=golden.token_cost`) often name the bug better than the enclosing
     # function, which in a big class can be shared by dozens of unrelated PRs
     added = "\n".join(line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++"))
