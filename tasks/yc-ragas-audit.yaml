@@ -1,0 +1,38 @@
+env:
+  RAGAS_DO_NOT_TRACK: 'true'
+setup:
+- uv venv -q --allow-existing --python 3.12 "$VENV" && uv pip install -q --python "$VENV/bin/python" -e ".[dev-minimal,test]"
+  pandas rapidfuzz sacrebleu rouge_score nltk datacompy "langchain-community<0.4" "numpy<2.4"
+verify:
+- '"$VENV/bin/python" -m pytest tests/unit -q -p no:cacheprovider 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Run tests with "$VENV/bin/python" -m pytest -q -p no:cacheprovider <file>. No network, no API keys, no real LLM calls:
+  use fakes like the existing tests do. Tests that download a model or tokenizer cannot run here.'
+- Work only in src/ragas and tests/unit.
+- Prefer a bug that an ordinary evaluate() or metric.score() user triggers, above all a wrong score. Say how common the
+  trigger is. The wrong number must follow from the documented definition of the metric, not from your own preference.
+- First run one existing test file. If you can't run tests at all, stop and say so straight away.
+- 'Review your own fix for regressions: list inputs that worked before and check they still give the same result.'
+- If the bug is a security issue, say so clearly at the start of your summary.
+tasks:
+- id: yc-ragas-audit
+  repo: vibrantlabsai/ragas
+  type: audit
+  title: 'Bug hunt: Ragas (YC W2024)'
+  description: >-
+    Ragas (YC W24): a Python library that scores RAG and LLM applications. Hunt for one real, provable bug in src/ragas, in metrics and metrics/collections (score arithmetic, empty inputs, ordering, precision and recall), dataset_schema, executor and async utilities (lost or misplaced results, errors), cost counting, backends (saving and loading datasets), prompt parsing, or testset graph transforms. A wrong score, results matched to the wrong row, lost data, or a crash on valid input are the kind of bug users hit.
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3
