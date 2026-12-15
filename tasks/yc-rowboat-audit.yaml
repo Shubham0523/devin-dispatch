@@ -1,0 +1,32 @@
+setup:
+- cd apps/harbor && pnpm install --frozen-lockfile --ignore-scripts --silent && pnpm build >/dev/null
+verify:
+- cd apps/harbor/packages/server && pnpm test 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow AGENTS.md, CLAUDE.md, apps/harbor/AGENTS.md and SPEC.md (it says which behaviour is Decided). No network or real
+  OAuth. Work in apps/harbor/packages/server; put the new test in packages/server/test.
+tasks:
+- id: yc-rowboat-audit
+  repo: rowboatlabs/rowboat
+  type: audit
+  title: 'Bug hunt: rowboat Harbor server'
+  description: 'Rowboat (YC S2024, team of 3): shared spaces where people and their AI agents work on files and a threaded
+    feed. Hunt for one real, provable bug in apps/harbor/packages/server: auth and agent keys, consent and membership checks,
+    CORS, mentions, merge of concurrent edits, activity sorting, blob storage paths, link previews, or migrations. A member
+    who can read a space they left, an agent key that outlives its revocation, or a merge that drops an edit are the kind
+    of bug that matters. Check SPEC.md: a behaviour marked Decided is intended.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

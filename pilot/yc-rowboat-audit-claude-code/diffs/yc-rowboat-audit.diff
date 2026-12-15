@@ -1,0 +1,139 @@
+diff --git a/apps/harbor/packages/server/src/apex.ts b/apps/harbor/packages/server/src/apex.ts
+index b6e1dee..4a2364a 100644
+--- a/apps/harbor/packages/server/src/apex.ts
++++ b/apps/harbor/packages/server/src/apex.ts
+@@ -3,7 +3,7 @@ import { siteAssociation } from './http.js';
+ import { Hono } from 'hono';
+ import { protectedResourceMetadata, wwwAuthenticate, type AuthDriver } from './auth.js';
+ import { consentPageHtml } from './consent.js';
+-import { webCors } from './cors.js';
++import { webCors, webOriginSet } from './cors.js';
+ import { routes } from '@rowboat/spaces-protocol';
+ import { clearedSessionCookie, sessionCookie, sessionToken, type SessionCookieConfig } from './session.js';
+ import type { OrgConfig, OrgDirectory } from './directory.js';
+@@ -69,7 +69,7 @@ export function buildApexApp(deps: ApexDeps): Hono {
+   app.use('*', webCors(deps.webOrigins ?? []));
+   // The web app's session (session.ts) is minted here, scoped to the apex
+   // domain, so one cookie covers the apex and every org beneath it.
+-  const session: SessionCookieConfig = { webOrigins: new Set(deps.webOrigins ?? []), domain: deps.apexDomain };
++  const session: SessionCookieConfig = { webOrigins: webOriginSet(deps.webOrigins ?? []), domain: deps.apexDomain };
+   /** The header, else the session cookie from a listed origin. */
+   const identityOf = (c: { req: { header(name: string): string | undefined } }) => {
+     const authorization = c.req.header('authorization');
+diff --git a/apps/harbor/packages/server/src/cors.ts b/apps/harbor/packages/server/src/cors.ts
+index 6bf0cb8..81ed180 100644
+--- a/apps/harbor/packages/server/src/cors.ts
++++ b/apps/harbor/packages/server/src/cors.ts
+@@ -10,8 +10,17 @@ import { cors } from 'hono/cors';
+ // instead of refused, and a 401 still carries the headers that let the page
+ // read it and refresh its token.
+ 
++/**
++ * The listed origins as a browser sends them (2026-12-15): HARBOR_WEB_ORIGINS
++ * is an operator's text, and a trailing slash must not make CORS and the
++ * session cookie (session.ts, ws.ts) disagree about the same origin.
++ */
++export function webOriginSet(origins: readonly string[]): Set<string> {
++  return new Set(origins.map((origin) => origin.replace(/\/$/, '')));
++}
++
+ export function webCors(origins: readonly string[]): MiddlewareHandler {
+-  const allowed = new Set(origins.map((origin) => origin.replace(/\/$/, '')));
++  const allowed = webOriginSet(origins);
+   if (allowed.size === 0) return async (_c, next) => next();
+   return cors({
+     origin: (origin) => (allowed.has(origin) ? origin : null),
+diff --git a/apps/harbor/packages/server/src/http.ts b/apps/harbor/packages/server/src/http.ts
+index b8e0c02..da97212 100644
+--- a/apps/harbor/packages/server/src/http.ts
++++ b/apps/harbor/packages/server/src/http.ts
+@@ -3,7 +3,7 @@ import { agentOnlyMcpToolNames, MAX_SLACK_ZIP_BYTES, routes } from '@rowboat/spa
+ import type { z } from 'zod';
+ import { authenticateRequest, protectedResourceMetadata, wwwAuthenticate, type AuthIdentity, type OrgAuth } from './auth.js';
+ import { consentPageHtml } from './consent.js';
+-import { webCors } from './cors.js';
++import { webCors, webOriginSet } from './cors.js';
+ import { clearedSessionCookie, sessionCookie, sessionToken, type SessionCookieConfig } from './session.js';
+ import { MAX_PROFILE_IMAGE_BYTES } from './core/images.js';
+ import { HarborError } from './errors.js';
+@@ -159,7 +159,7 @@ export function buildHttpApp(deps: {
+ 
+   app.use('*', webCors(deps.webOrigins ?? []));
+   const session: SessionCookieConfig = {
+-    webOrigins: new Set(deps.webOrigins ?? []),
++    webOrigins: webOriginSet(deps.webOrigins ?? []),
+     ...(deps.sessionCookieDomain ? { domain: deps.sessionCookieDomain } : {}),
+   };
+ 
+diff --git a/apps/harbor/packages/server/src/runtime.ts b/apps/harbor/packages/server/src/runtime.ts
+index b0a6a04..9c19af4 100644
+--- a/apps/harbor/packages/server/src/runtime.ts
++++ b/apps/harbor/packages/server/src/runtime.ts
+@@ -1,4 +1,5 @@
+ import type { GraphOptions } from './core/graph.js';
++import { webOriginSet } from './cors.js';
+ import { jevFromEnv, type JevApi } from './jev.js';
+ import type { IncomingMessage, ServerResponse } from 'node:http';
+ import { getRequestListener } from '@hono/node-server';
+@@ -243,7 +244,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
+       }
+       render(req, res);
+     },
+-    live: { service, hub, auth, webOrigins: new Set(input.webOrigins ?? []) },
++    live: { service, hub, auth, webOrigins: webOriginSet(input.webOrigins ?? []) },
+     close: async () => {
+       await service.stopImports();
+       service.closePresence();
+diff --git a/apps/harbor/packages/server/test/web-origins-slash.test.ts b/apps/harbor/packages/server/test/web-origins-slash.test.ts
+new file mode 100644
+index 0000000..dcfc79b
+--- /dev/null
++++ b/apps/harbor/packages/server/test/web-origins-slash.test.ts
+@@ -0,0 +1,47 @@
++import WebSocket from 'ws';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import type { RunningHarbor } from '../src/server.js';
++import { startTestHarbor } from './helpers.js';
++
++// HARBOR_WEB_ORIGINS is an operator's text, and a trailing slash is the usual
++// slip (2026-12-15). CORS has always dropped it (cors.ts), so the preflight
++// passes; the session cookie and the live socket must read the list the same
++// way, or the web app signs in, gets its cookie, and every cookie call is a 401.
++
++const WEB = 'https://web.test';
++
++describe('an origin listed with a trailing slash', () => {
++  let harbor: RunningHarbor;
++
++  beforeAll(async () => {
++    harbor = await startTestHarbor({ webOrigins: [`${WEB}/`], seedMembers: [{ id: 'ramnique', displayName: 'Ramnique' }] });
++  });
++
++  afterAll(async () => {
++    await harbor.close();
++  });
++
++  it('is answered by CORS', async () => {
++    const res = await fetch(`${harbor.url}/v1/spaces`, { method: 'OPTIONS', headers: { origin: WEB, 'access-control-request-method': 'GET' } });
++    expect(res.headers.get('access-control-allow-origin')).toBe(WEB);
++  });
++
++  it('may use the session cookie over REST', async () => {
++    const res = await fetch(`${harbor.url}/v1/spaces`, { headers: { cookie: 'harbor_session=dev-ramnique', origin: WEB } });
++    expect(res.status).toBe(200);
++  });
++
++  it('may use the session cookie on the live socket', async () => {
++    const url = harbor.url.replace(/^http/, 'ws') + '/v1/live';
++    const status = await new Promise<number>((resolve) => {
++      const ws = new WebSocket(url, { headers: { cookie: 'harbor_session=dev-ramnique', origin: WEB } });
++      ws.on('open', () => {
++        ws.close();
++        resolve(101);
++      });
++      ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
++      ws.on('error', () => resolve(0));
++    });
++    expect(status).toBe(101);
++  });
++});
