@@ -1,0 +1,65 @@
+diff --git a/libraries/python/mcp_use/client/connectors/http.py b/libraries/python/mcp_use/client/connectors/http.py
+index f41ebb4..18e3cc7 100644
+--- a/libraries/python/mcp_use/client/connectors/http.py
++++ b/libraries/python/mcp_use/client/connectors/http.py
+@@ -259,7 +259,7 @@ class HttpConnector(BaseConnector):
+             # Clean up the failed streamable HTTP connection manager
+             if connection_manager:
+                 try:
+-                    await connection_manager.close()
++                    await connection_manager.stop()
+                 except Exception:
+                     pass
+ 
+diff --git a/libraries/python/tests/unit/test_http_connector.py b/libraries/python/tests/unit/test_http_connector.py
+index 3d6aebb..b4459f7 100644
+--- a/libraries/python/tests/unit/test_http_connector.py
++++ b/libraries/python/tests/unit/test_http_connector.py
+@@ -12,7 +12,7 @@ from mcp.types import EmptyResult, ErrorData, Prompt, Resource, Tool
+ from mcp_use.client.auth.bearer import BearerAuth
+ from mcp_use.client.connectors.http import HttpConnector
+ from mcp_use.client.middleware.middleware import CallbackClientSession
+-from mcp_use.client.task_managers import SseConnectionManager
++from mcp_use.client.task_managers import SseConnectionManager, StreamableHttpConnectionManager
+ 
+ 
+ @patch("mcp_use.client.connectors.base.logger")
+@@ -161,6 +161,38 @@ class TestHttpConnectorConnection(IsolatedAsyncioTestCase):
+         self.assertTrue(self.connector._connected)
+         self.assertIsNotNone(self.connector.client_session)
+ 
++    @patch("mcp_use.client.connectors.http.SseConnectionManager")
++    @patch("mcp_use.client.connectors.http.StreamableHttpConnectionManager")
++    @patch("mcp_use.client.connectors.http.ClientSession")
++    async def test_sse_fallback_stops_failed_streamable_manager(
++        self, mock_client_session_class, mock_streamable_cm_class, mock_sse_cm_class, _
++    ):
++        """The failed streamable HTTP manager must be stopped before falling back to SSE."""
++        # spec'd mock: only methods that really exist on the manager are available
++        mock_streamable_cm = MagicMock(spec=StreamableHttpConnectionManager)
++        mock_streamable_cm.start = AsyncMock(return_value=("read_stream", "write_stream"))
++        mock_streamable_cm.stop = AsyncMock()
++        mock_streamable_cm_class.return_value = mock_streamable_cm
++
++        mock_sse_cm = MagicMock(spec=SseConnectionManager)
++        mock_sse_cm.start = AsyncMock(return_value=("sse_read_stream", "sse_write_stream"))
++        mock_sse_cm_class.return_value = mock_sse_cm
++
++        def session_factory(*args, **kwargs):
++            session = MagicMock()
++            session.__aenter__ = AsyncMock()
++            session.__aexit__ = AsyncMock()
++            if mock_client_session_class.call_count == 1:
++                session.initialize = AsyncMock(side_effect=McpError(ErrorData(code=1, message="405")))
++            return session
++
++        mock_client_session_class.side_effect = session_factory
++
++        await self.connector.connect()
++
++        mock_streamable_cm.stop.assert_awaited_once()
++        self.assertEqual(self.connector._connection_manager, mock_sse_cm)
++
+     @patch("mcp_use.client.connectors.http.StreamableHttpConnectionManager")
+     @patch("mcp_use.client.connectors.http.ClientSession")
+     async def test_connect_with_streamable_http(self, mock_client_session_class, mock_cm_class, _):

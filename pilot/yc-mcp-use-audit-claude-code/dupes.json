@@ -1,0 +1,67 @@
+{
+  "yc-mcp-use-audit": {
+    "files": [
+      "libraries/python/mcp_use/client/connectors/http.py"
+    ],
+    "names": [
+      "HttpConnector",
+      "connection_manager"
+    ],
+    "hits": [
+      {
+        "number": 3236,
+        "title": "fix(client): replace a custom Authorization header with authToken",
+        "url": "https://github.com/mcp-use/mcp-use/pull/3236",
+        "kind": "pr",
+        "matched": "HttpConnector",
+        "same_file": false
+      },
+      {
+        "number": 3155,
+        "title": "fix(client): start a new HTTP session when the server forgets it",
+        "url": "https://github.com/mcp-use/mcp-use/pull/3155",
+        "kind": "pr",
+        "matched": "HttpConnector",
+        "same_file": false
+      },
+      {
+        "number": 2963,
+        "title": "fix(client): report mixed-auth authenticated state from stored tokens",
+        "url": "https://github.com/mcp-use/mcp-use/pull/2963",
+        "kind": "pr",
+        "matched": "HttpConnector",
+        "same_file": false
+      },
+      {
+        "number": 2530,
+        "title": "fix(client): apply defaultRequestOptions to every helper request",
+        "url": "https://github.com/mcp-use/mcp-use/pull/2530",
+        "kind": "pr",
+        "matched": "HttpConnector",
+        "same_file": false
+      },
+      {
+        "number": 3279,
+        "title": "fix(client): send one bearer token when authToken overrides a header",
+        "url": "https://github.com/mcp-use/mcp-use/pull/3279",
+        "kind": "pr",
+        "matched": "#3013",
+        "same_file": false
+      },
+      {
+        "number": 3013,
+        "title": "TypeScript HTTP client can send two bearer tokens when authToken overrides a custom header",
+        "url": "https://github.com/mcp-use/mcp-use/issues/3013",
+        "kind": "issue",
+        "matched": "HttpConnector"
+      },
+      {
+        "number": 3154,
+        "title": "client: HTTP connector never starts a new session after a 404 on an expired Mcp-Session-Id, so every call fails while it still reports connected",
+        "url": "https://github.com/mcp-use/mcp-use/issues/3154",
+        "kind": "issue",
+        "matched": "HttpConnector"
+      }
+    ]
+  }
+}

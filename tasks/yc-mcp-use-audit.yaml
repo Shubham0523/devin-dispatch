@@ -1,0 +1,31 @@
+setup:
+- cd libraries/python && UV_PROJECT_ENVIRONMENT="$VENV" uv sync --quiet --python 3.12 --all-extras --dev
+verify:
+- cd libraries/python && "$VENV/bin/python" -m pytest tests/unit -q -p no:cacheprovider 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow AI_POLICY.md, CONTRIBUTING.md and AGENTS.md. Work only in libraries/python. No network or API keys. Put the new test
+  in the matching libraries/python/tests/unit file.
+tasks:
+- id: yc-mcp-use-audit
+  repo: mcp-use/mcp-use
+  type: audit
+  title: 'Bug hunt: mcp-use Python library'
+  description: 'mcp-use by Manufact (YC S2025): connect any LLM to any MCP server. Hunt for one real, provable bug in libraries/python/mcp_use:
+    config loading (JSON server configs, env substitution), the client and sessions, connectors (stdio, HTTP/SSE, websocket,
+    sandbox), timeouts and reconnects in the connection managers, tool search, or the LangChain adapter''s schema conversion.
+    A config value read wrong, a tool schema converted lossily, or a timeout that never fires are the kind of bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3
