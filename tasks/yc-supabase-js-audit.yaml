@@ -12,8 +12,8 @@ verify:
   2>&1
 - cd packages/core/auth-js && npx jest --runInBand --coverage=false --ci --testPathIgnorePatterns docker-tests e2e example
   GoTrueApi.test GoTrueClient.test GoTrueClient.browser lib/utils.test 2>&1
-- cd packages/core/postgrest-js && F=$(grep -rL "localhost\|REST_URL\|127.0.0.1\|advanced_rpc" test --include="*.test.ts"
-  | grep -v "openapi\|smoke") && npx jest --runInBand --coverage=false --ci $F 2>&1
+- cd packages/core/postgrest-js && npx jest --runInBand --coverage=false --ci test/prefer test/permission-hints test/version-and-constants
+  test/headers-serialization test/retry test/fetch-errors test/from-options test/timeout-and-url-length 2>&1
 - cd packages/core/storage-js && npx jest --runInBand --coverage=false --ci --testPathIgnorePatterns storageApi.test storageBucketApi.test
   storageFileApi.test storageFileApiNode.test 2>&1
 - cd packages/core/functions-js && npx jest --runInBand --coverage=false --ci --testPathIgnorePatterns test/spec/hello test/spec/hijack

@@ -1,0 +1,58 @@
+diff --git a/packages/core/postgrest-js/src/PostgrestTransformBuilder.ts b/packages/core/postgrest-js/src/PostgrestTransformBuilder.ts
+index 2643947..16295ef 100644
+--- a/packages/core/postgrest-js/src/PostgrestTransformBuilder.ts
++++ b/packages/core/postgrest-js/src/PostgrestTransformBuilder.ts
+@@ -117,7 +117,7 @@ export default class PostgrestTransformBuilder<
+       })
+       .join('')
+     this.url.searchParams.set('select', cleanedColumns)
+-    this.headers.append('Prefer', 'return=representation')
++    applyPreferences(this.headers, ['return=representation'])
+     return this as unknown as PostgrestFilterBuilder<
+       ClientOptions,
+       Schema,
+diff --git a/packages/core/postgrest-js/test/prefer.test.ts b/packages/core/postgrest-js/test/prefer.test.ts
+index 3de1400..c20e6ab 100644
+--- a/packages/core/postgrest-js/test/prefer.test.ts
++++ b/packages/core/postgrest-js/test/prefer.test.ts
+@@ -1,3 +1,4 @@
++import { PostgrestClient } from '../src/index'
+ import { applyPreferences } from '../src/prefer'
+ 
+ const prefer = (value?: string) => new Headers(value === undefined ? {} : { Prefer: value })
+@@ -61,3 +62,35 @@ describe('applyPreferences', () => {
+     expect(headers.get('Prefer')).toBe('tx=rollback, count=exact')
+   })
+ })
++
++describe('select() after a mutation', () => {
++  const run = async (clientPrefer?: string) => {
++    let prefer: string | null = null
++    const customFetch = jest.fn(async (_url: unknown, init?: RequestInit) => {
++      prefer = new Headers(init?.headers).get('Prefer')
++      return new Response('[{"id":1}]', {
++        status: 201,
++        headers: { 'Content-Type': 'application/json' },
++      })
++    })
++    const client = new PostgrestClient('http://localhost:54321/rest/v1', {
++      fetch: customFetch as unknown as typeof fetch,
++      headers: clientPrefer === undefined ? {} : { Prefer: clientPrefer },
++    })
++    const res = await client.from('messages').insert({ id: 1 }).select()
++    return { prefer, res }
++  }
++
++  test('asks for the representation when the client defaults to return=minimal', async () => {
++    const { prefer, res } = await run('return=minimal, timezone=UTC')
++    // PostgREST honours the first value of a repeated preference, so a leftover
++    // client `return=minimal` would make select() come back empty.
++    expect(prefer).toBe('timezone=UTC, return=representation')
++    expect(res.data).toEqual([{ id: 1 }])
++  })
++
++  test('sends return=representation alone when the client sets no Prefer', async () => {
++    const { prefer } = await run()
++    expect(prefer).toBe('return=representation')
++  })
++})

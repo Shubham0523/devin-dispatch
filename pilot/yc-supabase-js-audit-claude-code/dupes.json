@@ -1,0 +1,61 @@
+{
+  "yc-supabase-js-audit": {
+    "files": [
+      "packages/core/postgrest-js/src/PostgrestTransformBuilder.ts"
+    ],
+    "names": [
+      "PostgrestTransformBuilder",
+      "applyPreferences"
+    ],
+    "hits": [
+      {
+        "number": 2334,
+        "title": "perf(postgrest): optimize select column normalization",
+        "url": "https://github.com/supabase/supabase-js/pull/2334",
+        "kind": "pr",
+        "matched": "PostgrestTransformBuilder",
+        "same_file": true
+      },
+      {
+        "number": 2835,
+        "title": "fix(postgrest): roll back multi-row mutations rejected by maybeSingle",
+        "url": "https://github.com/supabase/supabase-js/pull/2835",
+        "kind": "pr",
+        "matched": "PostgrestTransformBuilder",
+        "same_file": true
+      },
+      {
+        "number": 2083,
+        "title": "feat(postgrest): based select() API to postgrest-js",
+        "url": "https://github.com/supabase/supabase-js/pull/2083",
+        "kind": "pr",
+        "matched": "PostgrestTransformBuilder",
+        "same_file": true
+      },
+      {
+        "number": 2445,
+        "title": "fix(postgrest): add typed column inference for order() with referencedTable",
+        "url": "https://github.com/supabase/supabase-js/pull/2445",
+        "kind": "pr",
+        "matched": "PostgrestTransformBuilder",
+        "same_file": true
+      },
+      {
+        "number": 2979,
+        "title": "feat(postgrest): add execute() returning one memoized response promise",
+        "url": "https://github.com/supabase/supabase-js/pull/2979",
+        "kind": "pr",
+        "matched": "PostgrestTransformBuilder",
+        "same_file": false
+      },
+      {
+        "number": 2826,
+        "title": "fix(postgrest-js): resolve RPC return table for embedded selects",
+        "url": "https://github.com/supabase/supabase-js/pull/2826",
+        "kind": "pr",
+        "matched": "PostgrestTransformBuilder",
+        "same_file": false
+      }
+    ]
+  }
+}
