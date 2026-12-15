@@ -1,0 +1,62 @@
+diff --git a/.changeset/markdown-task-list-checkbox.md b/.changeset/markdown-task-list-checkbox.md
+new file mode 100644
+index 0000000..b9af22d
+--- /dev/null
++++ b/.changeset/markdown-task-list-checkbox.md
+@@ -0,0 +1,5 @@
++---
++"react-email": patch
++---
++
++Fix `<Markdown>` dropping the checkbox of task list items (`- [x]`).
+diff --git a/packages/react-email/src/components/markdown/markdown.spec.tsx b/packages/react-email/src/components/markdown/markdown.spec.tsx
+index 8e06952..977a86f 100644
+--- a/packages/react-email/src/components/markdown/markdown.spec.tsx
++++ b/packages/react-email/src/components/markdown/markdown.spec.tsx
+@@ -180,6 +180,21 @@ console.log(\`Hello, $\{name}!\`);
+     `);
+   });
+ 
++  it('keeps the checkbox of task list items', async () => {
++    const actualOutput = await render(
++      <Markdown markdownCustomStyles={{ li: { color: 'red' } }}>
++        {`- [ ] todo
++- [x] done`}
++      </Markdown>,
++    );
++    expect(actualOutput).toContain(
++      '<li style="color:red"><input disabled="" type="checkbox"> todo</li>',
++    );
++    expect(actualOutput).toContain(
++      '<li style="color:red"><input checked="" disabled="" type="checkbox"> done</li>',
++    );
++  });
++
+   it('renders loose lists with paragraph continuations without crashing', async () => {
+     const actualOutput = await render(
+       <Markdown>
+diff --git a/packages/react-email/src/components/markdown/markdown.tsx b/packages/react-email/src/components/markdown/markdown.tsx
+index d64d584..05df6fa 100644
+--- a/packages/react-email/src/components/markdown/markdown.tsx
++++ b/packages/react-email/src/components/markdown/markdown.tsx
+@@ -119,14 +119,13 @@ export const Markdown = React.forwardRef<HTMLDivElement, MarkdownProps>(
+       }>${text}</a>`;
+     };
+ 
+-    renderer.listitem = ({ tokens, loose }) => {
+-      const text = renderer.parser.parse(tokens, !!loose);
++    renderer.listitem = (item) => {
++      const html = Renderer.prototype.listitem.call(renderer, item);
++      const style = parseCssInJsToInlineCss(finalStyles.li);
+ 
+-      return `<li${
+-        parseCssInJsToInlineCss(finalStyles.li) !== ''
+-          ? ` style="${parseCssInJsToInlineCss(finalStyles.li)}"`
+-          : ''
+-      }>${text}</li>\n`;
++      return style !== ''
++        ? html.replace('<li>', `<li style="${style}">`)
++        : html;
+     };
+ 
+     renderer.list = ({ items, ordered, start }) => {

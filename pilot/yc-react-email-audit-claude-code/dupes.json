@@ -1,0 +1,13 @@
+{
+  "yc-react-email-audit": {
+    "files": [
+      "packages/react-email/src/components/markdown/markdown.tsx"
+    ],
+    "names": [
+      "Markdown",
+      "parseCssInJsToInlineCss",
+      "finalStyles"
+    ],
+    "hits": []
+  }
+}
