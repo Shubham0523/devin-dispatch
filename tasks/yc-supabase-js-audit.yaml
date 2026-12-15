@@ -1,0 +1,57 @@
+env:
+  NX_DAEMON: 'false'
+  NX_NO_CLOUD: 'true'
+  NODE_OPTIONS: --no-experimental-webstorage
+  CI: '1'
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts --silent
+- pnpm nx run-many -t build >/dev/null 2>&1
+verify:
+- pnpm nx run-many -t build >/dev/null
+- cd packages/core/supabase-js && npx jest --runInBand --coverage=false --ci test/unit --testPathIgnorePatterns deprecation
+  2>&1
+- cd packages/core/auth-js && npx jest --runInBand --coverage=false --ci --testPathIgnorePatterns docker-tests e2e example
+  GoTrueApi.test GoTrueClient.test GoTrueClient.browser lib/utils.test 2>&1
+- cd packages/core/postgrest-js && F=$(grep -rL "localhost\|REST_URL\|127.0.0.1\|advanced_rpc" test --include="*.test.ts"
+  | grep -v "openapi\|smoke") && npx jest --runInBand --coverage=false --ci $F 2>&1
+- cd packages/core/storage-js && npx jest --runInBand --coverage=false --ci --testPathIgnorePatterns storageApi.test storageBucketApi.test
+  storageFileApi.test storageFileApiNode.test 2>&1
+- cd packages/core/functions-js && npx jest --runInBand --coverage=false --ci --testPathIgnorePatterns test/spec/hello test/spec/hijack
+  test/spec/params test/spec/timeout 2>&1
+- cd packages/core/realtime-js && npx vitest run 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Follow AGENTS.md and CONTRIBUTING.md. There is no Docker and no network. Run one test file from its package folder: `npx
+  jest --coverage=false <file>`, or `npx vitest run <file>` in realtime-js. Files that talk to a local server (docker-tests,
+  hello/hijack/params/timeout specs, GoTrueApi, GoTrueClient.test, storageApi and similar) always fail here; ignore them.'
+- 'Your new test must run with no server: use a mocked fetch or socket. Put it in an existing test file that already passes
+  without Docker, or a new file beside it.'
+- First run one existing test file. If you can't run tests at all, stop and say so straight away.
+- Prefer a bug that ordinary app code triggers over an unusual setting. Say how common the trigger is.
+- 'Review your own fix for regressions: list inputs that worked before and check they still give the same result. Do not change
+  public types or behaviour that apps may rely on.'
+- If the bug is a security issue, say so clearly at the start of your summary.
+tasks:
+- id: yc-supabase-js-audit
+  repo: supabase/supabase-js
+  type: audit
+  title: 'Bug hunt: supabase-js (YC S2020)'
+  description: 'supabase-js: the JavaScript client for Supabase, with auth, database queries, realtime, storage and functions.
+    Hunt for one real, provable bug in packages/core/*/src. Good places to look: postgrest-js filters and query building (quoting,
+    commas, nulls, empty arrays), realtime-js reconnects and channel state, auth-js session storage and token refresh, storage-js
+    paths and URLs, functions-js body and header handling. A query that silently returns the wrong rows, a lost session, a
+    missed realtime event or an error reported as success are the kind of bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3
