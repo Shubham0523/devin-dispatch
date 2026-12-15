@@ -1,0 +1,30 @@
+diff --git a/collector/__tests__/utils/url/index.test.js b/collector/__tests__/utils/url/index.test.js
+index a5e5923..ec2d615 100644
+--- a/collector/__tests__/utils/url/index.test.js
++++ b/collector/__tests__/utils/url/index.test.js
+@@ -61,6 +61,25 @@ describe("validURL", () => {
+     expect(validURL("http://0.0.0.0")).toBe(true);
+   });
+ 
++  it("should only block the private ranges of 172, 192 and 169, not public IPs sharing the first octet", () => {
++    mockRuntimeSettings.get.mockImplementation((key) => {
++      if (key === "allowAnyIp") return false;
++      if (key === "seenAnyIpWarning") return true; // silence the warning for tests
++      return false;
++    });
++
++    // Private: 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 (link-local)
++    expect(validURL("http://172.31.255.255")).toBe(false);
++    expect(validURL("http://169.254.169.254")).toBe(false);
++
++    // Public addresses (Google, DigitalOcean, a public 169.x host)
++    expect(validURL("http://172.217.14.206")).toBe(true);
++    expect(validURL("http://172.15.0.1")).toBe(true);
++    expect(validURL("http://172.32.0.1")).toBe(true);
++    expect(validURL("http://192.241.1.1")).toBe(true);
++    expect(validURL("http://169.150.1.1")).toBe(true);
++  });
++
+   it("should allow any IP when allowAnyIp is true", () => {
+     mockRuntimeSettings.get.mockImplementation((key) => {
+       if (key === "allowAnyIp") return true;

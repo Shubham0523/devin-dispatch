@@ -326,3 +326,10 @@ def test_task_env_reaches_setup_agent_and_verify(env):
         settings = json.loads(argv[argv.index("--settings") + 1])
         assert settings["env"]["NODE_OPTIONS"].endswith(f"venvs/{t.id}/x.cjs")
         assert ("sandbox" in settings) == bool(kw)  # adding env must not drop the sandbox
+
+
+def test_jest_failures_are_parsed():
+    from devin_dispatch.backends import failing_tests
+    out = ("PASS server/a.test.js\nFAIL server/pptx/images.test.js\n  ● Test suite failed to run\n\n"
+           "FAIL server/b.test.js (5.2 s)\n  ● FlowExecutor › finds a key\n\n    expect(received)\n")
+    assert failing_tests(out) == {"server/pptx/images.test.js", "server/b.test.js", "FlowExecutor › finds a key"}

@@ -123,7 +123,9 @@ def sandbox_settings(domains: list[str], allow_local: bool = False) -> dict[str,
 
 
 # Failing-test lines in common runners' output: pytest, vitest/jest, node --test, cargo test, go test, and "FAIL: name" scripts.
-_FAIL_LINE = re.compile(r"^(?:(?:FAILED|ERROR) (\S+)| FAIL  (.+?)\s*$|✖ (.+?)(?: \([\d.]+m?s\))?\s*$|FAIL: (.+?)\s*$|test (\S+) \.\.\. FAILED|--- FAIL: (\S+)|\(fail\) (.+?)(?: \[[\d.]+m?s\])?\s*$)", re.M)
+_FAIL_LINE = re.compile(r"^(?:(?:FAILED|ERROR) (\S+)| FAIL  (.+?)\s*$|✖ (.+?)(?: \([\d.]+m?s\))?\s*$|FAIL: (.+?)\s*$|test (\S+) \.\.\. FAILED|--- FAIL: (\S+)|\(fail\) (.+?)(?: \[[\d.]+m?s\])?\s*$"
+                        # jest: a failing file, and each failing test under its `●` heading
+                        r"|FAIL (\S+\.[cm]?[jt]sx?)\b.*$|  ● (.+ › .+?)\s*$)", re.M)
 
 
 def failing_tests(output: str) -> set[str]:

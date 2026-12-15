@@ -1,0 +1,41 @@
+diff --git a/server/__tests__/utils/agentFlows/executor.test.js b/server/__tests__/utils/agentFlows/executor.test.js
+index b6df7ca..9526a15 100644
+--- a/server/__tests__/utils/agentFlows/executor.test.js
++++ b/server/__tests__/utils/agentFlows/executor.test.js
+@@ -104,6 +104,22 @@ describe("FlowExecutor: getValueFromPath", () => {
+       executor.getValueFromPath(obj, "a.items[0]['my-long-key'][1].name")
+     ).toBe("answer2");
+   });
++
++  it("can find a value in an object by a numeric bracket key", () => {
++    // APIs often key objects by id: {"users": {"1042": {"name": "Ada"}}}
++    const obj = {
++      users: { 1042: { name: "Ada" } },
++      byYear: { 2024: "current" },
++      list: ["first", "second"],
++    };
++    expect(executor.getValueFromPath(obj, "users[1042].name")).toBe("Ada");
++    expect(executor.getValueFromPath(obj, "users['1042'].name")).toBe("Ada");
++    expect(executor.getValueFromPath(obj, "byYear[2024]")).toBe("current");
++    // Arrays still resolve by index, and a missing key stays undefined.
++    expect(executor.getValueFromPath(obj, "list[1]")).toBe("second");
++    expect(executor.getValueFromPath(obj, "users[7]")).toBeUndefined();
++    expect(executor.getValueFromPath(obj, "list[5]")).toBeUndefined();
++  });
+ });
+ 
+ describe("FlowExecutor: replaceVariables", () => {
+diff --git a/server/utils/agentFlows/executor.js b/server/utils/agentFlows/executor.js
+index 286edfd..606374b 100644
+--- a/server/utils/agentFlows/executor.js
++++ b/server/utils/agentFlows/executor.js
+@@ -131,8 +131,7 @@ class FlowExecutor {
+         const key = part.slice(1, -1);
+         const cleanKey = key.replace(/^['"]|['"]$/g, "");
+ 
+-        if (!isNaN(cleanKey)) {
+-          if (!Array.isArray(current)) return undefined;
++        if (!isNaN(cleanKey) && Array.isArray(current)) {
+           current = current[parseInt(cleanKey)];
+         } else {
+           if (!(cleanKey in current)) return undefined;

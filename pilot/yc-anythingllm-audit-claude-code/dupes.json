@@ -1,0 +1,22 @@
+{
+  "yc-anythingllm-audit": {
+    "files": [
+      "server/utils/agentFlows/executor.js"
+    ],
+    "names": [
+      "FlowExecutor",
+      "isNaN",
+      "cleanKey",
+      "isArray"
+    ],
+    "hits": [
+      {
+        "number": 5403,
+        "title": "[FEAT]: Embedder Config: add chunking strategy and embedder query/passage prefix",
+        "url": "https://github.com/Mintplex-Labs/anything-llm/issues/5403",
+        "kind": "issue",
+        "matched": "isArray"
+      }
+    ]
+  }
+}
