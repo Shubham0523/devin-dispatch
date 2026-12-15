@@ -1,9 +1,11 @@
 env:
   HAMILTON_TELEMETRY_ENABLED: 'false'
+  MLFLOW_DISABLE_AGENT_HINT: '1'
 setup:
 - uv venv -q --allow-existing --python 3.12 "$VENV" && uv pip install -q --python "$VENV/bin/python" -e . --group test
+  && uv pip uninstall -q --python "$VENV/bin/python" xgboost lightgbm
 verify:
-- '"$VENV/bin/python" -m pytest tests -q -p no:cacheprovider --ignore tests/integrations 2>&1'
+- '"$VENV/bin/python" -m pytest tests -q -p no:cacheprovider --ignore tests/integrations --ignore tests/plugins/test_lightgbm_extensions.py --ignore tests/plugins/test_xgboost_extensions.py 2>&1'
 rules:
 - Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
 - There is no outside network (localhost is allowed). Dependencies are already installed.

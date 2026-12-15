@@ -1,0 +1,62 @@
+diff --git a/hamilton/base.py b/hamilton/base.py
+index 0cdedaec..016b200b 100644
+--- a/hamilton/base.py
++++ b/hamilton/base.py
+@@ -356,6 +356,10 @@ class NumpyMatrixResult(ResultMixin):
+         numpy_matrix = dr.execute([...], inputs=...)
+     """
+ 
++    @staticmethod
++    def _is_scalar(val: Any) -> bool:
++        return isinstance(val, (int, float, np.number, np.bool_))
++
+     @staticmethod
+     def build_result(**outputs: dict[str, Any]) -> np.matrix:
+         """Builds a numpy matrix from the passed in, inputs.
+@@ -369,7 +373,7 @@ class NumpyMatrixResult(ResultMixin):
+         num_rows = -1
+         columns_with_lengths = collections.OrderedDict()
+         for col, val in outputs.items():  # assumption is fixed order
+-            if isinstance(val, (int, float)):  # TODO add more things here
++            if NumpyMatrixResult._is_scalar(val):
+                 columns_with_lengths[(col, 1)] = val
+             else:
+                 length = len(val)
+@@ -384,9 +388,11 @@ class NumpyMatrixResult(ResultMixin):
+                         f"Got {length} for {col} instead of {num_rows}."
+                     )
+                 columns_with_lengths[(col, num_rows)] = val
++        if num_rows == -1:
++            num_rows = 1  # only scalars: a single row
+         list_of_columns = []
+         for (col, length), val in columns_with_lengths.items():
+-            if length != num_rows and length == 1:
++            if NumpyMatrixResult._is_scalar(val):
+                 list_of_columns.append([val] * num_rows)  # expand single values into a full row
+             elif length == num_rows:
+                 list_of_columns.append(list(val))
+diff --git a/tests/test_base.py b/tests/test_base.py
+index 617cb838..507e7c7e 100644
+--- a/tests/test_base.py
++++ b/tests/test_base.py
+@@ -46,6 +46,20 @@ def test_numpymatrixresult_raise_length_mismatch():
+         base.NumpyMatrixResult().build_result(**outputs)
+ 
+ 
++def test_numpymatrixresult_numpy_integer_scalar():
++    """Numpy integer scalars (e.g. the result of `arr.sum()`) are scalars, not sequences."""
++    outputs = collections.OrderedDict(a=np.array([1, 2, 3]), b=np.int64(5))
++    actual = base.NumpyMatrixResult().build_result(**outputs)
++    testing.assert_array_equal(actual, np.array([[1, 5], [2, 5], [3, 5]]))
++
++
++def test_numpymatrixresult_scalars_only():
++    """If every output is a scalar we get a single row, rather than an empty matrix."""
++    outputs = collections.OrderedDict(a=1, b=2.5, c=3)
++    actual = base.NumpyMatrixResult().build_result(**outputs)
++    testing.assert_array_equal(actual, np.array([[1, 2.5, 3]]))
++
++
+ def test_SimplePythonGraphAdapter():
+     """Tests that it delegates as intended"""
+ 

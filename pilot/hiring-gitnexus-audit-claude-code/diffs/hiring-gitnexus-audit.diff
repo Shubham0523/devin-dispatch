@@ -1,0 +1,213 @@
+diff --git a/gitnexus/src/core/ingestion/languages/typescript/receiver-binding.ts b/gitnexus/src/core/ingestion/languages/typescript/receiver-binding.ts
+index 30164e416..f2d0f27f2 100644
+--- a/gitnexus/src/core/ingestion/languages/typescript/receiver-binding.ts
++++ b/gitnexus/src/core/ingestion/languages/typescript/receiver-binding.ts
+@@ -77,6 +77,14 @@ const CLASS_FIELD_FUNCTION_TYPES = new Set(['arrow_function', 'function_expressi
+  * of the scope function nodes the scope query emits.
+  */
+ export function synthesizeTsReceiverBinding(fnNode: SyntaxNode): CaptureMatch | null {
++  // Object-literal method: `this` is the literal, which a variable declarator
++  // names — type it under that name so `this.m()` resolves to `m` on the same
++  // literal instead of falling through to field-based dispatch.
++  const literalName = objectLiteralOwnerName(fnNode);
++  if (literalName !== null) {
++    return buildThisBinding(fnNode.childForFieldName('body') ?? fnNode, literalName);
++  }
++
+   // Classify the function's role.
+   const role = classifyFunctionRole(fnNode);
+   if (role === null) return null;
+@@ -107,6 +115,33 @@ export function synthesizeTsReceiverBinding(fnNode: SyntaxNode): CaptureMatch |
+   return buildThisBinding(anchorNode, typeName);
+ }
+ 
++/**
++ * Name of the variable an object-literal method's `this` denotes, or `null`.
++ *
++ * Only `const o = { m() {} }` and `const o = { m: function () {} }` qualify —
++ * the literal must be the direct initializer of an identifier declarator.
++ * Arrows are excluded: they inherit `this` lexically instead of binding it.
++ */
++function objectLiteralOwnerName(fnNode: SyntaxNode): string | null {
++  let obj: SyntaxNode | null = null;
++  if (fnNode.type === 'method_definition') {
++    obj = fnNode.parent;
++  } else if (fnNode.type === 'function_expression') {
++    const pair = fnNode.parent;
++    if (pair?.type !== 'pair') return null;
++    const value = pair.childForFieldName('value');
++    if (value === null || value.startIndex !== fnNode.startIndex) return null;
++    obj = pair.parent;
++  }
++  if (obj?.type !== 'object') return null;
++  const declarator = obj.parent;
++  if (declarator?.type !== 'variable_declarator') return null;
++  const init = declarator.childForFieldName('value');
++  if (init === null || init.startIndex !== obj.startIndex) return null;
++  const name = declarator.childForFieldName('name');
++  return name?.type === 'identifier' ? name.text : null;
++}
++
+ interface FunctionRole {
+   /** Node carrying the (possibly `static`) modifier. For method
+    *  definitions this is `fnNode` itself; for arrow-bodied fields
+diff --git a/gitnexus/src/core/ingestion/scope-resolution/passes/property-dispatch.ts b/gitnexus/src/core/ingestion/scope-resolution/passes/property-dispatch.ts
+index 05025df89..09f4c9ec6 100644
+--- a/gitnexus/src/core/ingestion/scope-resolution/passes/property-dispatch.ts
++++ b/gitnexus/src/core/ingestion/scope-resolution/passes/property-dispatch.ts
+@@ -50,6 +50,7 @@ import { EdgeConfidence } from 'gitnexus-shared';
+ import type { KnowledgeGraph } from '../../../graph/types.js';
+ import type { ScopeResolutionIndexes } from '../../model/scope-resolution-indexes.js';
+ import { tryEmitEdge, type CalleeIdCaptureCtx } from '../graph-bridge/edges.js';
++import { resolveCallerGraphId } from '../graph-bridge/ids.js';
+ import type { GraphNodeLookup } from '../graph-bridge/node-lookup.js';
+ import type { CalleeIdSink } from '../graph-bridge/callee-id-sink.js';
+ import {
+@@ -665,6 +666,44 @@ function collectHandledMemberCells(
+   for (const cell of indirect) handled.delete(cell);
+ }
+ 
++/**
++ * `<caller><position suffix>` of every CALLS edge a precise pass emitted. The
++ * edge id is `rel:CALLS:<caller>-><target><position>` (see `referenceEdgeKey`),
++ * so stripping the known prefix leaves the site position without parsing ids.
++ */
++function preciseCallSiteKeys(graph: KnowledgeGraph): Set<string> {
++  const keys = new Set<string>();
++  for (const rel of graph.iterRelationshipsByType('CALLS')) {
++    if (rel.reason === 'property-dispatch') continue;
++    const prefix = `rel:CALLS:${rel.sourceId}->${rel.targetId}`;
++    if (!rel.id.startsWith(prefix)) continue;
++    // A call that landed on a stored property (`registry.helper()` → the `helper`
++    // Property) is not an answer — dispatch still has to find the registered function.
++    const target = graph.getNode(rel.targetId);
++    if (target === undefined || !CALL_TARGET_TYPES.has(target.label)) continue;
++    keys.add(rel.sourceId + rel.id.slice(prefix.length));
++  }
++  return keys;
++}
++
++function hasPreciseCallEdge(
++  preciseSites: ReadonlySet<string>,
++  site: ReferenceSite,
++  scopes: ScopeResolutionIndexes,
++  nodeLookup: GraphNodeLookup,
++): boolean {
++  const caller = resolveCallerGraphId(
++    site.callerScope ?? site.inScope,
++    scopes,
++    nodeLookup,
++    site.atRange,
++  );
++  if (caller === undefined) return false;
++  const { startLine, startCol, endLine, endCol } = site.atRange;
++  const end = endLine === undefined && endCol === undefined ? '' : `:${endLine}:${endCol}`;
++  return preciseSites.has(`${caller}:${startLine}:${startCol}${end}`);
++}
++
+ function memberCell(scope: ScopeId, name: string): string {
+   return scope + '\0' + name;
+ }
+@@ -1045,6 +1084,7 @@ export function emitPropertyDispatchCalls(
+   // Sweep 2 — synthesize CALLS from member-call sites through registered keys.
+   let callsEmitted = 0;
+   if (registrations.size > 0 || ownedRegistrations.size > 0) {
++    const preciseSites = preciseCallSiteKeys(graph);
+     for (const parsed of parsedFiles) {
+       const calleeCapture: CalleeIdCaptureCtx | undefined =
+         calleeIdSink !== undefined ? { sink: calleeIdSink, filePath: parsed.filePath } : undefined;
+@@ -1053,6 +1093,12 @@ export function emitPropertyDispatchCalls(
+         const generic = registrations.get(site.name);
+         const byOwner = ownedRegistrations.get(site.name);
+         if (!generic && !byOwner) continue;
++        // Field-based dispatch is the fallback for receivers the precise passes
++        // could not resolve. A site they already resolved (`this.helper()` inside a
++        // class that defines `helper`) runs that target, not every function that
++        // happens to be registered under the same key elsewhere.
++        if (preciseSites.size > 0 && hasPreciseCallEdge(preciseSites, site, scopes, nodeLookup))
++          continue;
+         if (
+           isUnshadowedGlobalReceiver(
+             site,
+diff --git a/gitnexus/src/core/ingestion/scope-resolution/passes/receiver-bound-calls.ts b/gitnexus/src/core/ingestion/scope-resolution/passes/receiver-bound-calls.ts
+index f986e1264..22a5dad52 100644
+--- a/gitnexus/src/core/ingestion/scope-resolution/passes/receiver-bound-calls.ts
++++ b/gitnexus/src/core/ingestion/scope-resolution/passes/receiver-bound-calls.ts
+@@ -4035,7 +4035,14 @@ function emitReceiverBoundCallsInPass(
+       // directly — same dedup-key shape, collapse-flag honoring, and
+       // caller resolution as `tryEmitEdge`.
+       sourceBindingGrounded = true;
+-      const valueDef = findValueBindingInScope(site.inScope, receiverName, scopes);
++      // `this` inside an object-literal method is typed under the variable that
++      // holds the literal (`const svc = { run() { this.go(); } }` → `svc`), so the
++      // value to dispatch on is that variable, not the keyword.
++      const valueName =
++        receiverName === 'this' && typeRef !== undefined && !typeRef.rawName.includes('.')
++          ? typeRef.rawName
++          : receiverName;
++      const valueDef = findValueBindingInScope(site.inScope, valueName, scopes);
+       if (valueDef !== undefined) {
+         const ownerGraphId =
+           resolveDefGraphId(valueDef.filePath, valueDef, nodeLookup) ?? valueDef.nodeId;
+diff --git a/gitnexus/test/integration/resolvers/javascript-object-literal-this.test.ts b/gitnexus/test/integration/resolvers/javascript-object-literal-this.test.ts
+new file mode 100644
+index 000000000..b8f8ae71d
+--- /dev/null
++++ b/gitnexus/test/integration/resolvers/javascript-object-literal-this.test.ts
+@@ -0,0 +1,56 @@
++import { describe, expect, it } from 'vitest';
++import { useFixture } from './helpers.js';
++
++// `this` inside a method of `const o = { ... }` is `o` at runtime (node: `o.run()` calls
++// `o.helper`, never the unrelated `helper`-keyed function in registry.js).
++describe('JavaScript object-literal `this` calls', () => {
++  const result = useFixture(
++    'js-object-literal-this',
++    {
++      'registry.js': [
++        'function unrelated() {}',
++        'export const registry = { helper: unrelated };',
++        'registry.helper();',
++      ].join('\n'),
++      'service.js': [
++        'const service = {',
++        '  helper() {},',
++        '  fnHelper: function () {},',
++        '  run() { this.helper(); },',
++        '  runFn: function () { this.fnHelper(); },',
++        '  runArrow() { const go = () => this.helper(); go(); },',
++        '};',
++        'export function outside() { return service; }',
++      ].join('\n'),
++    },
++    { skipDerivedGraphPhases: true, workerPoolSize: 1 },
++  );
++
++  const edges = () =>
++    [...result().graph.iterRelationshipsByType('CALLS')]
++      .filter((edge) => edge.sourceId.includes('service.js:'))
++      .map((edge) => `${edge.sourceId} -> ${edge.targetId}`);
++
++  it('links this.method() in an object-literal method to the literal own method', () => {
++    expect(edges()).toContain(
++      'Method:service.js:service.run#0 -> Method:service.js:service.helper#0',
++    );
++  });
++
++  it('does not link this.method() to a same-named function registered on another object', () => {
++    expect(edges().filter((edge) => edge.includes('unrelated'))).toEqual([]);
++  });
++
++  it('keeps field-based dispatch for a call through a registered property', () => {
++    const registryEdges = [...result().graph.iterRelationshipsByType('CALLS')].map(
++      (edge) => `${edge.sourceId} -> ${edge.targetId}`,
++    );
++    expect(registryEdges).toContain('File:registry.js -> Function:registry.js:unrelated');
++  });
++
++  it('links this.method() from a function-expression property and a nested arrow', () => {
++    const all = edges();
++    expect(all.some((e) => e.includes('runFn') && e.includes('fnHelper'))).toBe(true);
++    expect(all.some((e) => e.includes('runArrow') && e.endsWith('service.helper#0'))).toBe(true);
++  });
++});

@@ -1,0 +1,38 @@
+setup:
+- cd gitnexus && npm ci --no-audit --no-fund && node scripts/prepare-tree-sitter-bundle.cjs && node scripts/build-tree-sitter-grammars.cjs && node scripts/build.js
+verify:
+- >-
+  set -o pipefail; cd gitnexus && npx tsc --noEmit && npx vitest run test/integration/resolvers/javascript
+  test/integration/resolvers/typescript test/integration/resolvers/python test/integration/resolvers/express
+  test/integration/resolvers/fastapi test/integration/resolvers/fetch 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed and built.
+- Read AGENTS.md, GUARDRAILS.md and CONTRIBUTING.md first and follow them. Language rules belong in the owning language
+  provider, not in shared code.
+- Find ONE real bug a user would hit. Not style, not a refactor, not a hypothetical.
+- 'Prove it first: write a vitest test that FAILS on the current code. Then make the smallest fix that makes it pass.'
+- 'The correct answer must come from running the real language (node, tsc or python3), never from your opinion. Put that
+  check in your summary.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- Open issues and open pull requests are being worked on by others. Skip anything they cover.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?) and look for valid code where
+  your fix now gives a wrong or missing edge. In your summary give: the bug, how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix(scope):).'
+- 'From gitnexus/ run npx vitest run <file> and npx tsc --noEmit. The whole suite is slow: run only files near your change.'
+- If the bug is a security issue, say so clearly at the start of your summary.
+tasks:
+- id: hiring-gitnexus-audit
+  repo: abhigyanpatwari/GitNexus
+  type: audit
+  title: 'Bug hunt: GitNexus'
+  description: >-
+    GitNexus: indexes a codebase into a graph of calls, imports and routes that coding agents query before changing code. Hunt
+    for one real, provable bug in how ordinary JavaScript, TypeScript or Python code is read: a call linked to the wrong
+    function, a missing call edge in a common pattern, or an Express, FastAPI or Next.js route with a wrong or missing path.
+    A common pattern beats an exotic one.
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The nearby existing tests and the typecheck still pass
+  max_budget_usd: 3
