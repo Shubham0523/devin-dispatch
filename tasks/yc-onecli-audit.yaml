@@ -1,0 +1,33 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts --silent
+- pnpm --filter @onecli/db exec prisma generate >/dev/null
+verify:
+- cd packages/api && pnpm exec vitest run 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow CONTRIBUTING.md and the repo's prettier/eslint style. No database or network. Work in packages/api; put the new test
+  in a *.test.ts file next to the code it covers.
+tasks:
+- id: yc-onecli-audit
+  repo: onecli/onecli
+  type: audit
+  title: 'Bug hunt: onecli/onecli API'
+  description: 'OneCLI (YC S2026): a vault for AI agents. Sandboxed agents get access without ever seeing a secret; keys are
+    added at a gateway on the way out, per-agent policies decide what is allowed, and every call is logged. Hunt for one real,
+    provable bug in packages/api: input validation, policy and permission checks, secret handling and redaction, provider
+    configs, route handlers, or licensing/edition logic. A policy that allows what it should deny, a secret that leaks into
+    a response or log, or validation that accepts bad input are the kind of bug that matters here.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3
