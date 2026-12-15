@@ -180,10 +180,13 @@ def dupes(log: Path = typer.Option(..., help="results.jsonl or verified.jsonl of
         found[r["task_id"]] = {"files": files, "names": names, "hits": hits}
         typer.echo(f"{r['task_id']}: searched {names or files}")
         for h in hits:
-            flag = "LIKELY DUPLICATE (edits the same file)" if h.get("same_file") else "read it"
+            if h.get("declined"):
+                flag = "CLOSED UNMERGED, same file: read why" if h.get("same_file") else "closed unmerged"
+            else:
+                flag = "LIKELY DUPLICATE (edits the same file)" if h.get("same_file") else "read it"
             typer.echo(f"  {h['kind']} {h['url']}  {h['title'][:70]}  [{flag}]")
         if not hits:
-            typer.echo("  no open PR or issue mentions these names")
+            typer.echo("  no PR or open issue mentions these names")
     (log.parent / "dupes.json").write_text(json.dumps(found, indent=2) + "\n")
 
 

@@ -1,0 +1,108 @@
+diff --git a/src/python/txtai/database/sql/base.py b/src/python/txtai/database/sql/base.py
+index 111fcd4..1a43557 100644
+--- a/src/python/txtai/database/sql/base.py
++++ b/src/python/txtai/database/sql/base.py
+@@ -147,7 +147,7 @@ class SQL:
+         tokens = shlex(StringIO(query), punctuation_chars="=!<>|")
+         tokens.wordchars = tokens.wordchars.translate(str.maketrans("", "", "-*/")) + ":@#"
+         tokens.commenters = ""
+-        tokens = list(tokens)
++        tokens = self.rejoin(query, list(tokens))
+ 
+         # Rejoin signed exponents split on punctuation (1e-3 is tokenized as 1e, -, 3)
+         x = 0
+@@ -167,6 +167,36 @@ class SQL:
+ 
+         return (tokens, positions)
+ 
++    def rejoin(self, query, tokens):
++        """
++        Rejoins quoted tokens split on an escaped quote. A doubled quote inside a quoted
++        value ('O''Brien') is lexed as two adjacent quoted tokens.
++
++        Args:
++            query: input query
++            tokens: lexed tokens
++
++        Returns:
++            tokens with escaped quotes rejoined
++        """
++
++        joined, pos, end = [], 0, None
++        for token in tokens:
++            # Tokens are raw query text separated only by whitespace
++            start = query.index(token, pos)
++            pos = start + len(token)
++
++            # Merge when this token directly follows a complete quoted token with the same quote
++            quote = token[0]
++            if joined and start == end and quote in "'\"" and len(joined[-1]) > 1 and joined[-1][0] == quote and joined[-1][-1] == quote:
++                joined[-1] += token
++            else:
++                joined.append(token)
++
++            end = pos
++
++        return joined
++
+     def parse(self, tokens, positions, name, offset=1, alias=False, aliases=None, similar=None):
+         """
+         Runs query column name to database column name mappings for clauses. This method will also
+diff --git a/src/python/txtai/database/sql/expression.py b/src/python/txtai/database/sql/expression.py
+index 5ea3964..1c3c7f6 100644
+--- a/src/python/txtai/database/sql/expression.py
++++ b/src/python/txtai/database/sql/expression.py
+@@ -270,8 +270,9 @@ class Expression:
+         while token and token != ")":
+             x, token = self.readtoken(iterator)
+             if token and token not in ["(", ",", ")"]:
+-                # Strip enclosing quotes and accumulate tokens
+-                params.append(token[1:-1] if token.startswith(("'", '"')) and token.endswith(token[0]) else token)
++                # Strip enclosing quotes, unescape doubled quotes and accumulate tokens
++                quoted = token.startswith(("'", '"')) and token.endswith(token[0])
++                params.append(token[1:-1].replace(token[0] * 2, token[0]) if quoted else token)
+ 
+             # Clear token from stream
+             tokens[x] = None
+diff --git a/test/python/testdatabase/testsql.py b/test/python/testdatabase/testsql.py
+index 7cc39eb..c63fcd1 100644
+--- a/test/python/testdatabase/testsql.py
++++ b/test/python/testdatabase/testsql.py
+@@ -5,6 +5,7 @@ SQL module tests
+ import unittest
+ 
+ from txtai.database import DatabaseFactory, SQL, SQLError
++from txtai.embeddings import Embeddings
+ from txtai.database.sql import Aggregate
+ 
+ 
+@@ -492,6 +493,29 @@ class TestSQL(unittest.TestCase):
+         self.assertSql("select", "select distinct a/1 from txtai", "distinct json_extract(data, '$.a') / 1 as \"a / 1\"")
+         self.assertSql("select", "select distinct(a/1) from txtai", "distinct(json_extract(data, '$.a') / 1) as \"distinct(a / 1)\"")
+ 
++    def testEscapedQuote(self):
++        """
++        Test doubled quotes inside quoted values are kept as a single escaped value
++        """
++
++        prefix = "select id from txtai "
++
++        self.assertSql("where", prefix + "where name = 'O''Brien'", "json_extract(data, '$.name') = 'O''Brien'")
++        self.assertSql("where", prefix + "where name = 'a''' and b = 'c'", "json_extract(data, '$.name') = 'a''' and json_extract(data, '$.b') = 'c'")
++        self.assertSql("where", prefix + "where name = ''''", "json_extract(data, '$.name') = ''''")
++
++        # Separate quoted values are not merged
++        self.assertSql("where", prefix + "where name in ('a', 'b')", "json_extract(data, '$.name') in ('a', 'b')")
++
++        # Similar parameters are unescaped
++        self.assertSql("similar", prefix + "where similar('it''s')", [["it's"]])
++
++        # Run search with escaped quote
++        embeddings = Embeddings(keyword=True, content=True)
++        embeddings.index([(0, {"text": "first", "name": "O'Brien"}, None), (1, {"text": "second", "name": "Smith"}, None)])
++
++        self.assertEqual(embeddings.search("select id from txtai where name = 'O''Brien'"), [{"id": "0"}])
++
+     def testGroupby(self):
+         """
+         Test group by clauses

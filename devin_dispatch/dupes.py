@@ -3,6 +3,8 @@
 The agent works offline, so it cannot know someone already fixed the bug. From the diff we take the changed source
 files and the functions the hunks sit in, then search the repo's open PRs and issues for those names. A PR that also
 edits one of the same files is a likely duplicate; a name match alone is a lead to read.
+
+PRs closed without merging count too: the maintainers may have already said no to the same fix.
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ _KEYWORDS = {"impl", "from", "import", "return", "async", "await", "export", "de
              "self", "this", "None", "null", "true", "false", "True", "False", "else", "elif", "with", "while"}
 # nearly every PR edits the changelog, so sharing it says nothing
 _DOCS = re.compile(r"\.(md|mdx|rst)$|(^|/)(changelogs?|\.changeset|\.release-intents)/", re.I)
+_FIX = re.compile(r"\b(fix|bug|correct|preserve|handle|reject|prevent|support|keep|escape)", re.I)
 _IDENT = re.compile(r"\b(?:[a-z]+_[a-z0-9_]+|[a-z]+[A-Z][A-Za-z0-9]+)\b")
 
 
@@ -57,6 +60,9 @@ def find_dupes(repo: str, files: list[str], names: list[str],
             for hit in gh(["search", kind, "--repo", repo, "--state", "open", name, "--limit", "10",
                            "--json", "number,title,url"]):
                 seen.setdefault(hit["url"], {**hit, "kind": kind[:-1], "matched": name})
+        for hit in gh(["search", "prs", "--repo", repo, "--state", "closed", name, "is:unmerged", "--limit", "10",
+                       "--json", "number,title,url"]):
+            seen.setdefault(hit["url"], {**hit, "kind": "pr", "matched": name, "declined": True})
     for issue in [h for h in seen.values() if h["kind"] == "issue"]:
         for hit in gh(["search", "prs", "--repo", repo, "--state", "open", f"#{issue['number']}", "--limit", "5",
                        "--json", "number,title,url"]):
@@ -81,12 +87,21 @@ def known_work(repo: str, limit: int = 200, max_chars: int = 30000,
         for item in gh([kind, "list", "--repo", repo, "--state", "open", "--limit", str(1000 if kind == "pr" else limit),
                         "--json", "number,title"]):
             # busy repos have hundreds open: keep bug reports and fixes, drop dependency bumps, features, docs
-            if kind == "pr" and not re.search(r"\b(fix|bug|correct|preserve|handle|reject|prevent)", item["title"], re.I):
+            if kind == "pr" and not _FIX.search(item["title"]):
                 continue
             titles.append(f"#{item['number']} {item['title']}")
+    # a fix the maintainers closed unmerged was often declined on purpose; newest first, kept to a quarter of the space
+    declined: list[str] = []
+    for item in gh(["pr", "list", "--repo", repo, "--state", "closed", "--search", "is:unmerged", "--limit", "200",
+                    "--json", "number,title"]):
+        if _FIX.search(item["title"]) and len(" | ".join(declined)) + len(item["title"]) < max_chars // 4:
+            declined.append(f"#{item['number']} {item['title']}")
+    refused = ("These fixes were closed without merging, often because the maintainers declined them. Do not propose "
+               "them again: " + " | ".join(declined)) if declined else ""
     if not titles:
-        return None
+        return refused or None
     while len(" | ".join(titles)) > max_chars:  # newest of each kind come first, so the oldest go
         titles.pop()
     return ("These bugs are already reported or being fixed upstream (open PRs and issues). Do not pick one of "
-            "them, or anything in the same function they touch; find a different bug: " + " | ".join(titles))
+            "them, or anything in the same function they touch; find a different bug: " + " | ".join(titles)
+            + (". " + refused if refused else ""))

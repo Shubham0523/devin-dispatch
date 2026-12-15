@@ -13,7 +13,7 @@ setup:
   pytest pytest-timeout pytest-xdist black==24.10.0 pylint==3.3.1
 verify:
 - >-
-  cd test/python && PYTHONPATH=../../src/python:. "$VENV/bin/python" -m pytest testdatabase testgraph.py testserialize.py
+  cd test/python && PYTHONPATH=../../src/python:. "$VENV/bin/python" -m pytest -o python_files='test*.py' testdatabase testgraph.py testserialize.py
   testscoring testworkflow.py testpipeline/testdata testarchive.py testapi/testcluster.py testann testembeddings.py
   testagent.py -q -p no:cacheprovider --timeout 40 -n 4 2>&1
 rules:

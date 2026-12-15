@@ -1,0 +1,66 @@
+env:
+  HF_HUB_OFFLINE: '1'
+  TOKENIZERS_PARALLELISM: 'false'
+  KMP_DUPLICATE_LIB_OK: 'TRUE'
+  PYTHONWARNINGS: ignore
+  GEMINI_API_KEY: ''
+  OPENAI_API_KEY: ''
+  ANTHROPIC_API_KEY: ''
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- >-
+  uv pip install --quiet --python "$VENV/bin/python" -e ".[database,graph,scoring,ann,api,agent,workflow,pipeline-data,pipeline-text]"
+  pytest pytest-timeout pytest-xdist black==24.10.0 pylint==3.3.1
+verify:
+- >-
+  cd test/python && PYTHONPATH=../../src/python:. "$VENV/bin/python" -m pytest -o python_files='test*.py' testdatabase testgraph.py testserialize.py
+  testscoring testworkflow.py testpipeline/testdata testarchive.py testapi/testcluster.py testann testembeddings.py
+  testagent.py -q -p no:cacheprovider --timeout 40 -n 4 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- 'Prove the trigger too: show that the bad input really reaches this code, by running the real caller or library that produces
+  it. If you could only build the input by hand, it is not proven: keep looking, or say so.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Run tests from test/python with `PYTHONPATH=../../src/python:. "$VENV/bin/python" -m pytest <file> -q -p no:cacheprovider`.
+  Tests that load a Hugging Face model or files under /tmp/txtai fail here before your change: ignore those. Your own test must
+  need no model, no network and no API key.'
+- 'To build an index without a model, use keyword or sparse scoring with content, or an external `transform` function that
+  returns small NumPy vectors.'
+- First run one existing test file. If you can't run tests at all, stop and say so straight away.
+- 'Work in src/python/txtai: embeddings (index, upsert, delete, search, reindex), scoring, database and its SQL parser, graph,
+  workflow tasks, pipeline/data (HTML to Markdown, segmentation, tabular), api/cluster, archive, serialize.'
+- 'Prefer wrong results a user would trust: rows missing or counted twice after upsert, delete or reindex, wrong scores or
+  order, filters that silently match nothing, document text that is dropped, state lost after save and load. Say how common
+  the trigger is. Skip exotic input.'
+- 'Open PRs already cover these, do not report them: PGText settings, the `-` query operator, batch SQL limits, object storage
+  prefixes, streamed agent memory, smolagents tool names, NumPy arrays in Tabular, rrf constant, Segmentation minlength,
+  vector recovery batches, HTML list item numbers, IS DISTINCT FROM, NULLS FIRST or LAST, nonpositive limits, cluster group by
+  and distinct, TFIDF or BM25 statistics on delete, graph topics on RDBMS.'
+- 'Skip the SQL parser and tokenizer (database/sql): the maintainer has said he does not want more complexity there. Elsewhere
+  prefer a fix of a few lines. A fix that adds a new pass, class or option is likely to be declined.'
+- 'Match the repo style: black and pylint with the settings in pyproject.toml, docstrings on every method, short comments.
+  Tests use unittest classes and are kept in alphabetical order by method name.'
+- 'Cover every line you change: if your fix touches three places, the tests must fail when any one of them is reverted.'
+- Also list every other reader of any value your fix changes, and say why none of them gets worse.
+- 'Review your own fix for regressions: list inputs that worked before and check they still give the same result.'
+- If the bug is a security issue, say so clearly at the start of your summary.
+tasks:
+- id: neuml-txtai-audit-2
+  repo: neuml/txtai
+  type: audit
+  title: 'Bug hunt 2: txtai (NeuML)'
+  description: 'txtai: a Python framework for semantic search, RAG, agents and workflows. An embeddings database combines vector
+    search, keyword search, a SQL content store and a graph. Hunt for one real, provable bug in those parts.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suites have no new failures
+  max_budget_usd: 3

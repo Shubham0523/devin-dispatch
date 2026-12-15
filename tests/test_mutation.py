@@ -134,6 +134,25 @@ def test_known_work_lists_open_prs_and_issues():
     assert known_work("o/r", gh=lambda a: []) is None
 
 
+def test_declined_prs_count_as_known_work(tmp_path):
+    from devin_dispatch.dupes import changed_symbols, find_dupes, known_work
+
+    def gh(args):
+        if args[0] == "search":
+            return [{"number": 3, "title": "Fix is_adult", "url": "u/3"}] if "is:unmerged" in args else []
+        if args[:2] == ["pr", "view"]:
+            return ["calc.py"]
+        if "is:unmerged" in args:
+            return [{"number": 3, "title": "Keep escaped quotes"}, {"number": 2, "title": "Bump numpy"}]
+        return []
+
+    r, base = repo(tmp_path, "is_adult(18)")
+    [hit] = find_dupes("o/r", *changed_symbols(r, base), gh=gh)
+    assert hit["declined"] and hit["same_file"]
+    rule = known_work("o/r", gh=gh)
+    assert "declined" in rule and "#3 Keep escaped quotes" in rule and "Bump" not in rule
+
+
 def test_dupe_names_include_identifiers_on_added_lines(tmp_path):
     from devin_dispatch.dupes import changed_symbols
     r, base = repo(tmp_path, "is_adult(18)")
