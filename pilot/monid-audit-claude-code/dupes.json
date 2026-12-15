@@ -1,0 +1,22 @@
+{
+  "monid-audit": {
+    "files": [
+      "scripts/webhook.ts"
+    ],
+    "names": [
+      "renderPayload",
+      "replaceAll",
+      "rawBody"
+    ],
+    "hits": [
+      {
+        "number": 193,
+        "title": "feat(connectors): add prova connector (funding-stages)",
+        "url": "https://github.com/monid-ai/monid/pull/193",
+        "kind": "pr",
+        "matched": "rawBody",
+        "same_file": false
+      }
+    ]
+  }
+}
