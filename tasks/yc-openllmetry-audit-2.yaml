@@ -1,0 +1,54 @@
+setup:
+- cd packages/opentelemetry-instrumentation-anthropic && UV_PROJECT_ENVIRONMENT="$VENV/anthropic" uv sync --frozen -q --python
+  3.12 --all-groups
+- cd packages/opentelemetry-instrumentation-openai && UV_PROJECT_ENVIRONMENT="$VENV/openai" uv sync --frozen -q --python 3.12
+  --all-groups
+- cd packages/opentelemetry-instrumentation-langchain && UV_PROJECT_ENVIRONMENT="$VENV/langchain" uv sync --frozen -q --python
+  3.12 --all-groups
+- cd packages/opentelemetry-instrumentation-bedrock && UV_PROJECT_ENVIRONMENT="$VENV/bedrock" uv sync --frozen -q --python
+  3.12 --all-groups
+verify:
+- cd packages/opentelemetry-instrumentation-anthropic && "$VENV/anthropic/bin/python" -m pytest -q -p no:cacheprovider -p
+  no:sugar tests 2>&1
+- cd packages/opentelemetry-instrumentation-openai && "$VENV/openai/bin/python" -m pytest -q -p no:cacheprovider -p no:sugar
+  tests 2>&1
+- cd packages/opentelemetry-instrumentation-langchain && "$VENV/langchain/bin/python" -m pytest -q -p no:cacheprovider -p
+  no:sugar tests 2>&1
+- cd packages/opentelemetry-instrumentation-bedrock && "$VENV/bedrock/bin/python" -m pytest -q -p no:cacheprovider -p no:sugar
+  tests 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow AGENTS.md. Work only in packages/opentelemetry-instrumentation-anthropic, packages/opentelemetry-instrumentation-openai,
+  packages/opentelemetry-instrumentation-langchain, packages/opentelemetry-instrumentation-bedrock. From a package folder
+  run `"$VENV/<name>/bin/python" -m pytest -q -p no:cacheprovider -p no:sugar tests/<file>`, where <name> is anthropic, openai,
+  langchain, bedrock. All of them take under 30 seconds together.
+- 'Tests replay recorded HTTP cassettes. No network, no API keys, so do not record new ones: use a mocked client or response,
+  or an existing cassette. Do not edit uv.lock or version files.'
+- First run one existing test file. If you can't run tests at all, stop and say so straight away.
+- Prefer a bug that an ordinary call to the SDK triggers (streaming, async, tool calls, errors, images, caching). Say how
+  common the trigger is.
+- 'Review your own fix for regressions: list inputs that worked before and check they still give the same result.'
+- If the bug is a security issue, say so clearly at the start of your summary.
+tasks:
+- id: yc-openllmetry-audit-2
+  repo: traceloop/openllmetry
+  type: audit
+  title: 'Bug hunt: OpenLLMetry by Traceloop (YC W2023)'
+  description: 'OpenLLMetry: OpenTelemetry tracing for AI apps. It wraps the OpenAI, Anthropic, LangChain and Bedrock SDKs
+    and records each call. Hunt for one real, provable bug. Tracing that breaks the user''s own call, a swallowed error, a
+    stream that loses a chunk, a span that never ends, or wrong token counts, model, tool call or finish reason are the kind
+    of bug users hit. Comparing how the sync, async and streaming paths handle the same thing is a good way to find one.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suites still pass
+  max_budget_usd: 3

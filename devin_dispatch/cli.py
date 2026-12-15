@@ -12,7 +12,7 @@ import yaml
 from .backends import ClaudeCodeBackend, DevinBackend, GeminiBackend, claim_check, run_verify
 from .client import DEFAULT_BASE_URL, DevinClient
 from .report import head_to_head, load_results, pr_table, refresh_prs, summarise, to_markdown, track_logs
-from .runner import run_all
+from .runner import already_done, run_all
 from .tasks import AGENT_NAMES, load_tasks
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -74,6 +74,9 @@ def run(
     def show(r: dict) -> None:
         typer.echo(f"{r['task_id']}: {r['outcome']} ({r.get('cost', 0)} {r.get('cost_unit', '')})")
 
+    for t in tasks:
+        if t.id in already_done(log):
+            typer.echo(f"{t.id}: SKIPPED, {log} already has a result for it. Use a new task id to run it again.")
     run_all(backend, tasks, log, concurrency=concurrency, on_result=show)
 
 
@@ -84,7 +87,7 @@ def verify(tasks_file: Path = typer.Argument(...),
            mutate: int = typer.Option(0, help="Mutation-check each proven fix with up to N mutants (0 = off)")) -> None:
     """Re-check a finished run with the task file's verify commands. Writes verified.jsonl next to the log."""
     tasks = {t.id: t for t in load_tasks(tasks_file)}
-    rows = []
+    rows, missing = [], []
     for r in load_results(log):
         t = tasks.get(r["task_id"])
         wt = (workdir / r["repo"].replace("/", "__") / r["task_id"]).resolve()
@@ -96,8 +99,14 @@ def verify(tasks_file: Path = typer.Argument(...),
             r = {**r, "agent_outcome": r["outcome"], "verification": v,
                  "outcome": "verified" if v["passed"] else "verify_failed",
                  "claim": claim_check(r.get("self_report"), v)}
+        elif t and t.verify and r.get("diff_path"):
+            missing.append(r["task_id"])
+            typer.echo(f"{r['task_id']}: NOT CHECKED, its worktree is gone: {wt}", err=True)
+            continue
         rows.append(r)
         typer.echo(f"{r['task_id']}: {r['outcome']} (claim: {r.get('claim')})")
+    if missing:  # never write an old result out as if it had just been re-checked
+        raise typer.Exit(1)
     (log.parent / "verified.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
 
 
