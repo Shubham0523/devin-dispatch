@@ -1,0 +1,31 @@
+diff --git a/skyvern/utils/url_validators.py b/skyvern/utils/url_validators.py
+index 7d0043767..16aded303 100644
+--- a/skyvern/utils/url_validators.py
++++ b/skyvern/utils/url_validators.py
+@@ -564,7 +564,8 @@ def encode_url(url: str) -> str:
+     parts = list(urlsplit(url))
+     # Encode the path while preserving "/" and "%"
+     parts[2] = quote(parts[2], safe="/%")
+-    parts[3] = quote(parts[3], safe="=&/%")
++    # "+" stays literal: in a query it is a form-encoded space, and %2B would turn it into a plus sign.
++    parts[3] = quote(parts[3], safe="=&/%+")
+     return urlunsplit(parts)
+ 
+ 
+diff --git a/tests/unit/test_url_validators.py b/tests/unit/test_url_validators.py
+index 84eba23fd..b586a365d 100644
+--- a/tests/unit/test_url_validators.py
++++ b/tests/unit/test_url_validators.py
+@@ -199,6 +199,12 @@ def test_encode_url_with_pre_encoded_chars():
+     assert encode_url(url) == expected
+ 
+ 
++def test_encode_url_preserves_plus_in_query():
++    """A literal '+' in the query is form-encoded space; rewriting it to %2B changes what the server reads."""
++    url = "https://example.com/download?name=my+file.pdf&sig=a+b"
++    assert encode_url(url) == url
++
++
+ @pytest.mark.parametrize(
+     ("url", "expected"),
+     [

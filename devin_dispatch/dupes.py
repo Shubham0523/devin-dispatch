@@ -1,0 +1,49 @@
+"""Before calling a bug new: look for open PRs and issues upstream that already touch the same code.
+
+The agent works offline, so it cannot know someone already fixed the bug. From the diff we take the changed source
+files and the functions the hunks sit in, then search the repo's open PRs and issues for those names. A PR that also
+edits one of the same files is a likely duplicate; a name match alone is a lead to read.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from pathlib import Path
+from typing import Any, Callable
+
+from .backends import _TEST_PATH, _git
+
+_HUNK_FN = re.compile(r"^@@[^@]*@@\s*(?:async\s+)?(?:def|function|func|fn|class|const|let|var|pub fn|export function)?"
+                      r"\s*(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]{3,})", re.M)
+
+
+def changed_symbols(cwd: Path, base_sha: str) -> tuple[list[str], list[str]]:
+    """(source files changed, function/class names the changed hunks sit in)."""
+    files = [f for f in _git(["diff", "--name-only", base_sha, "HEAD"], cwd=cwd).split() if not _TEST_PATH.search(f)]
+    if not files:
+        return [], []
+    diff = _git(["diff", "-U0", base_sha, "HEAD", "--", *files], cwd=cwd, strip=False)
+    names = list(dict.fromkeys(_HUNK_FN.findall(diff)))
+    return files, names[:5]
+
+
+def _gh(args: list[str]) -> list[dict[str, Any]]:
+    r = subprocess.run(["gh", *args], capture_output=True, text=True)
+    return json.loads(r.stdout or "[]") if r.returncode == 0 else []
+
+
+def find_dupes(repo: str, files: list[str], names: list[str],
+               gh: Callable[[list[str]], list[dict[str, Any]]] = _gh) -> list[dict[str, Any]]:
+    """Open PRs/issues in repo that mention a changed name; PRs editing a changed file are flagged `same_file`."""
+    seen: dict[str, dict[str, Any]] = {}
+    for name in names:
+        for kind in ("prs", "issues"):
+            for hit in gh(["search", kind, "--repo", repo, "--state", "open", name, "--limit", "10",
+                           "--json", "number,title,url"]):
+                seen.setdefault(hit["url"], {**hit, "kind": kind[:-1], "matched": name})
+    for hit in seen.values():
+        if hit["kind"] == "pr":
+            pr_files = gh(["pr", "view", hit["url"], "--json", "files", "--jq", "[.files[].path]"])
+            hit["same_file"] = bool(set(pr_files) & set(files)) if isinstance(pr_files, list) else False
+    return sorted(seen.values(), key=lambda h: (not h.get("same_file"), h["kind"] != "pr"))

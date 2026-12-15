@@ -1,0 +1,31 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync --quiet --python 3.12 --all-extras --dev
+verify:
+- '"$VENV/bin/python" -m pytest tests/ci -q -p no:cacheprovider -m "not chrome" 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Follow AGENTS.md (CLAUDE.md has the same content): one regression test per bug in tests/ci, failing before the fix; never
+  call paid APIs or cloud browsers, use the scripted FunctionModel and mock HTTP.'
+tasks:
+- id: yc-browser-use-audit
+  repo: browser-use/browser-use
+  type: audit
+  title: 'Bug hunt: browser-use/browser-use'
+  description: 'Browser Use (YC W25): lets AI agents control a browser. Hunt for one real, provable bug that does not need
+    Chrome: allowed-domain / URL matching, secret and sensitive-data handling, message compaction, model-string resolution,
+    config/env parsing, or the CLI. Security-relevant bugs (an agent reaching a domain it should not, a secret leaking into
+    a prompt or log) are the most valuable.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

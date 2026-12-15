@@ -1,0 +1,20 @@
+{
+  "yc-skyvern-audit": {
+    "files": [
+      "skyvern/utils/url_validators.py"
+    ],
+    "names": [
+      "encode_url"
+    ],
+    "hits": [
+      {
+        "number": 8651,
+        "title": "Keep + and other reserved characters in guarded download URLs",
+        "url": "https://github.com/Skyvern-AI/skyvern/pull/8651",
+        "kind": "pr",
+        "matched": "encode_url",
+        "same_file": true
+      }
+    ]
+  }
+}

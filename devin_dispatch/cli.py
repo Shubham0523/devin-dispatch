@@ -150,6 +150,28 @@ def proof_summary(v: dict) -> str:
 
 
 @app.command()
+def dupes(log: Path = typer.Option(..., help="results.jsonl or verified.jsonl of a finished run"),
+          workdir: Path = typer.Option(..., help="--workdir that run used")) -> None:
+    """Search upstream for open PRs/issues that already touch the code each change edits. Saves dupes.json."""
+    from .dupes import changed_symbols, find_dupes
+    found = {}
+    for r in load_results(log):
+        wt = (workdir / r["repo"].replace("/", "__") / r["task_id"]).resolve()
+        if not (r.get("diff_path") and r.get("base_sha") and wt.exists()):
+            continue
+        files, names = changed_symbols(wt, r["base_sha"])
+        hits = find_dupes(r["repo"], files, names)
+        found[r["task_id"]] = {"files": files, "names": names, "hits": hits}
+        typer.echo(f"{r['task_id']}: searched {names or files}")
+        for h in hits:
+            flag = "LIKELY DUPLICATE (edits the same file)" if h.get("same_file") else "read it"
+            typer.echo(f"  {h['kind']} {h['url']}  {h['title'][:70]}  [{flag}]")
+        if not hits:
+            typer.echo("  no open PR or issue mentions these names")
+    (log.parent / "dupes.json").write_text(json.dumps(found, indent=2) + "\n")
+
+
+@app.command()
 def dashboard(root: Path = typer.Option(Path("pilot"), help="Folder of pilot runs"),
               out: Path = typer.Option(Path("dashboard/index.html"), help="Where to write the page"),
               serve: bool = typer.Option(False, help="Also serve it on localhost"),

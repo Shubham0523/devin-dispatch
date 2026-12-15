@@ -82,3 +82,22 @@ def test_prove_pr_gates_on_proof(tmp_path, monkeypatch):
     # a change with a green suite but no proving test fails the gate
     res = CliRunner().invoke(app, ["prove-pr", "--base", "HEAD", "--cmd", "true"])
     assert res.exit_code == 1 and "Proof: no" in res.output
+
+
+def test_dupe_check_flags_open_prs_on_the_same_code(tmp_path):
+    from devin_dispatch.dupes import changed_symbols, find_dupes
+    r, base = repo(tmp_path, "is_adult(18)")
+    files, names = changed_symbols(r, base)
+    assert files == ["calc.py"] and names == ["is_adult"]
+
+    def gh(args):
+        if args[:2] == ["search", "prs"]:
+            return [{"number": 5, "title": "Fix is_adult at 18", "url": "u/5"},
+                    {"number": 6, "title": "Mention is_adult in docs", "url": "u/6"}]
+        if args[:2] == ["search", "issues"]:
+            return [{"number": 4, "title": "is_adult wrong", "url": "u/4"}]
+        return ["calc.py"] if args[2] == "u/5" else ["README.md"]
+
+    hits = find_dupes("o/r", files, names, gh=gh)
+    assert [(h["url"], h["kind"], h.get("same_file")) for h in hits] == [
+        ("u/5", "pr", True), ("u/6", "pr", False), ("u/4", "issue", None)]
