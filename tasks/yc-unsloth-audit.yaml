@@ -29,7 +29,7 @@ rules:
 - 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
   how a user hits it, the failing test name.'
 - 'Commit message: Conventional Commit (fix:).'
-- Unsloth has no AGENTS.md. Keep the diff small and match the style of nearby code. Commit title style is "Studio: plain sentence".
+- 'Unsloth has no AGENTS.md. Keep the diff small and match the style of nearby code. Commit title style is "Studio: plain sentence".'
 - 'Run tests from studio/backend with `"$VENV/bin/python" -m pytest tests/<file> -q -p no:cacheprovider --timeout 60`. Your own
   test needs no network, no API key, no GPU and no model download.'
 - First run one existing test file. If you can't run tests at all, stop and say so straight away.
