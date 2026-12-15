@@ -216,6 +216,9 @@ _MUTATIONS = [
     (r"\bTrue\b", "False"), (r"\bFalse\b", "True"), (r"\btrue\b", "false"), (r"\bfalse\b", "true"),
     (r"\band\b", "or"), (r"\bor\b", "and"), (r"&&", "||"), (r"\|\|", "&&"),
     (r"\+ 1\b", "- 1"), (r"- 1\b", "+ 1"),
+    (r"\bmax\(", "min("), (r"\bmin\(", "max("), (r"\bis not None\b", "is None"), (r"\bis None\b", "is not None"),
+    (r"\bnot in\b", "in"), (r"(?<!not )\bin (?=[A-Za-z_(\[])", "not in "), (r"\bif not ", "if "),
+    (r"\bisinstance\(", "not isinstance("), (r"\.startswith\(", ".endswith("), (r"\.endswith\(", ".startswith("),
 ]
 _COMMENT = re.compile(r"^\s*(#|//|/?\*)")
 # Built or vendored output: mutating it says nothing about the tests.

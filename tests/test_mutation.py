@@ -101,3 +101,17 @@ def test_dupe_check_flags_open_prs_on_the_same_code(tmp_path):
     hits = find_dupes("o/r", files, names, gh=gh)
     assert [(h["url"], h["kind"], h.get("same_file")) for h in hits] == [
         ("u/5", "pr", True), ("u/6", "pr", False), ("u/4", "issue", None)]
+
+
+def test_mutants_cover_builtin_and_membership_edits(tmp_path):
+    r = tmp_path / "m"
+    r.mkdir()
+    (r / "a.py").write_text("x = 1\n")
+    git("init", "-q", "-b", "main", cwd=r)
+    git("add", "-A", cwd=r)
+    git("commit", "-qm", "base", cwd=r)
+    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=r, capture_output=True, text=True).stdout.strip()
+    (r / "a.py").write_text("x = 1\ny = max(a, b)\nif k in seen and v is None:\n    pass\n")
+    git("commit", "-qam", "change", cwd=r)
+    got = {(m["from"].strip(), m["to"].strip()) for m in mutants(r, base, limit=20)}
+    assert {("max(", "min("), ("in", "not in"), ("is None", "is not None"), ("and", "or")} <= got

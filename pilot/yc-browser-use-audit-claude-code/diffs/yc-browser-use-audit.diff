@@ -1,0 +1,32 @@
+diff --git a/browser_use/llm/__init__.py b/browser_use/llm/__init__.py
+index 78709822d..bdc48e2d8 100644
+--- a/browser_use/llm/__init__.py
++++ b/browser_use/llm/__init__.py
+@@ -416,7 +416,8 @@ def extra_hint(extra: str) -> str:
+ 
+ def model_ref(llm: Any) -> Any:
+ 	"""'openai/gpt-5.6-luna' (bu-pi style) -> 'openai-responses:gpt-5.6-luna'. Pydantic AI strings and models pass through."""
+-	if not isinstance(llm, str) or ':' in llm or '/' not in llm:
++	# a ':' after the first '/' is part of the model name ('...:free'), not a provider prefix
++	if not isinstance(llm, str) or '/' not in llm or ':' in llm.split('/', 1)[0]:
+ 		return llm
+ 	provider, name = llm.split('/', 1)
+ 	return f'{"openai-responses" if provider == "openai" else provider}:{name}'
+diff --git a/tests/ci/test_llm.py b/tests/ci/test_llm.py
+index 06841fd80..4dfd2dbcb 100644
+--- a/tests/ci/test_llm.py
++++ b/tests/ci/test_llm.py
+@@ -957,6 +957,13 @@ async def test_gateway_errors_are_one_actionable_line():
+ 	assert 'ChatOpenAI' in llm.explain_error(ModelHTTPError(403, 'bu-ultrafast'))  # no body: a generic hint
+ 
+ 
++def test_model_ref_slash_string_with_colon_in_model_name():
++	"""'openrouter/<model>:free' and 'ollama/llama3:8b' are bu-pi style: the ':' belongs to the model name."""
++	assert model_ref('openrouter/meta-llama/llama-3.3-70b:free') == 'openrouter:meta-llama/llama-3.3-70b:free'
++	assert model_ref('ollama/llama3:8b') == 'ollama:llama3:8b'
++	assert model_ref('openrouter:meta-llama/llama-3.3-70b:free') == 'openrouter:meta-llama/llama-3.3-70b:free'
++
++
+ def test_model_strings_pass_through(monkeypatch):
+ 	monkeypatch.setenv('OPENAI_API_KEY', 'sk-test')
+ 	assert model_ref('openai/gpt-5.6-luna') == 'openai-responses:gpt-5.6-luna'

@@ -1,0 +1,11 @@
+{
+  "yc-cog-audit": {
+    "files": [
+      "python/cog/_adt.py"
+    ],
+    "names": [
+      "FieldType"
+    ],
+    "hits": []
+  }
+}

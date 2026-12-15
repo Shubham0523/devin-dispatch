@@ -1,0 +1,36 @@
+diff --git a/src/chonkie/chef/markdown.py b/src/chonkie/chef/markdown.py
+index bc15f1a..bdc799e 100644
+--- a/src/chonkie/chef/markdown.py
++++ b/src/chonkie/chef/markdown.py
+@@ -175,7 +175,8 @@ class MarkdownChef(BaseChef):
+         for index in occupied_indices:
+             if index[0] > current_index:
+                 remaining_indices.append((current_index, index[0]))
+-            current_index = index[1]
++            # Spans may nest (e.g. an image inside a code block); never move backwards
++            current_index = max(current_index, index[1])
+         if current_index < len(markdown):
+             remaining_indices.append((current_index, len(markdown)))
+ 
+diff --git a/tests/chef/test_markdown_chef.py b/tests/chef/test_markdown_chef.py
+index 4bba2ed..9468308 100644
+--- a/tests/chef/test_markdown_chef.py
++++ b/tests/chef/test_markdown_chef.py
+@@ -507,3 +507,17 @@ MIT License
+         assert len(result.code) >= 2
+         assert len(result.images) >= 1
+         assert len(result.chunks) >= 1
++
++    def test_image_inside_code_block_does_not_leak_code_into_chunks(
++        self, markdown_chef: MarkdownChef,
++    ) -> None:
++        """Text after a nested image must not be re-emitted as a prose chunk."""
++        markdown = "Intro\n\n```md\n![a](b.png)\nmore code line\n```\n\nOutro\n"
++
++        result = markdown_chef.parse(markdown)
++
++        assert len(result.code) == 1
++        code = result.code[0]
++        for chunk in result.chunks:
++            assert chunk.start_index >= code.end_index or chunk.end_index <= code.start_index
++            assert "more code line" not in chunk.text

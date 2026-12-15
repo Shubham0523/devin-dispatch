@@ -1,0 +1,33 @@
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e ".[dev]"
+verify:
+- '"$VENV/bin/python" -m pytest tests/chef tests/porters tests/types tests/fetcher tests/test_utils.py tests/test_table_converter.py
+  tests/test_cli.py -q -p no:cacheprovider 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow CONTRIBUTING.md. Model downloads are blocked, so stay in code that runs offline. Put the new test next to the matching
+  existing tests (tests/chef, tests/porters, tests/types, tests/fetcher or tests/test_utils.py).
+tasks:
+- id: yc-chonkie-audit
+  repo: feyninc/chonkie
+  type: audit
+  title: 'Bug hunt: feyninc/chonkie'
+  description: 'Chonkie (YC X25, team of 2): an open-source chunking library for RAG. Hunt for one real, provable bug in code
+    that runs offline: the chefs (text/markdown/table parsing), porters (JSON/JSONL/dataset export), the types (Chunk, Document,
+    serialisation round-trips), fetchers, or utils. Off-by-one chunk indices, lost or duplicated text, and broken to_dict/from_dict
+    round-trips are the kind of bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

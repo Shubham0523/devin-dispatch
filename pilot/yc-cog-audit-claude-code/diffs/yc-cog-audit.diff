@@ -1,0 +1,54 @@
+diff --git a/python/cog/_adt.py b/python/cog/_adt.py
+index 3fea80cc..598d53dd 100644
+--- a/python/cog/_adt.py
++++ b/python/cog/_adt.py
+@@ -526,13 +526,18 @@ class FieldType:
+         elif self.repetition is Repetition.OPTIONAL:
+             return None if value is None else self.primitive.normalize(value)
+         elif self.repetition is Repetition.REPEATED:
+-            return [self.primitive.normalize(v) for v in value]
++            return self._normalize_list(value)
+         elif self.repetition is Repetition.OPTIONAL_REPEATED:
+-            return (
+-                None if value is None else [self.primitive.normalize(v) for v in value]
+-            )
++            return None if value is None else self._normalize_list(value)
+         return value
+ 
++    def _normalize_list(self, value: Any) -> List[Any]:
++        # Only accept real sequences: iterating a str would silently split it
++        # into characters and other types would raise an unhandled TypeError.
++        if not isinstance(value, (list, tuple)):
++            raise ValueError(f"failed to normalize value as {self.python_type_name()}")
++        return [self.primitive.normalize(v) for v in value]
++
+     def json_type(self) -> Dict[str, Any]:
+         """Get the JSON Schema type for this field."""
+         if self.union_variants is not None:
+diff --git a/python/tests/test_inspector.py b/python/tests/test_inspector.py
+index bf1307aa..c47f1824 100644
+--- a/python/tests/test_inspector.py
++++ b/python/tests/test_inspector.py
+@@ -451,3 +451,22 @@ def test_inspector_rejects_predict_with_none_return_annotation_and_future_annota
+ 
+     with pytest.raises(ValueError, match="return type annotation"):
+         create_predictor(module_name, "Runner")
++
++
++class TestRepeatedInputNormalization:
++    """List inputs must reject non-list values instead of iterating them."""
++
++    @pytest.mark.parametrize("value", ["abc", 5, {"a": 1}, None])
++    def test_repeated_rejects_non_list(self, value):
++        ft = adt.FieldType.from_type(List[str])
++        with pytest.raises(ValueError, match="failed to normalize value"):
++            ft.normalize(value)
++
++    def test_optional_repeated_rejects_string(self):
++        ft = adt.FieldType.from_type(Optional[List[str]])
++        with pytest.raises(ValueError, match="failed to normalize value"):
++            ft.normalize("abc")
++
++    def test_repeated_accepts_list(self):
++        ft = adt.FieldType.from_type(List[int])
++        assert ft.normalize([1, "2"]) == [1, 2]

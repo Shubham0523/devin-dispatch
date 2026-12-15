@@ -1,0 +1,20 @@
+{
+  "yc-browser-use-audit": {
+    "files": [
+      "browser_use/llm/__init__.py"
+    ],
+    "names": [
+      "model_ref"
+    ],
+    "hits": [
+      {
+        "number": 6393,
+        "title": "use openrouter's reported cost and add result.request_costs",
+        "url": "https://github.com/browser-use/browser-use/pull/6393",
+        "kind": "pr",
+        "matched": "model_ref",
+        "same_file": false
+      }
+    ]
+  }
+}

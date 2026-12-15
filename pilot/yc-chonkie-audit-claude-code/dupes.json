@@ -1,0 +1,11 @@
+{
+  "yc-chonkie-audit": {
+    "files": [
+      "src/chonkie/chef/markdown.py"
+    ],
+    "names": [
+      "MarkdownChef"
+    ],
+    "hits": []
+  }
+}
