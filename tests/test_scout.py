@@ -76,3 +76,5 @@ def test_open_to_prs():
     # one insider working from a fork, or docs and dependency bumps only, is not an open door
     assert not open_to_prs({}, "", [pr("insider")] * 16)[0]
     assert not open_to_prs({}, "", [pr(w, title="docs: add plugin") for w in "abcdefghijkl"])[0]
+    # a good merge rate can hide a long queue, so it is shown
+    assert open_to_prs({}, "", good, waiting=120)[1].endswith("; 120 outside PRs waiting")

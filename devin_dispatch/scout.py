@@ -90,10 +90,11 @@ _NO_CODE_PRS = re.compile(
     r"(pull requests|PRs|contributions)\b(?! (without|that|unless|which|if|with|for|to|from|where))", re.I)
 
 
+QUEUE_CAP = 300  # how many open PRs we list
 _NOT_A_FIX = re.compile(r"(docs?|chore|build|ci)(\([^)]*\))?!?:|bump |update readme", re.I)
 
 
-def open_to_prs(meta: dict, contributing: str, closed_prs: list[dict]) -> tuple[bool, str]:
+def open_to_prs(meta: dict, contributing: str, closed_prs: list[dict], waiting: int = 0) -> tuple[bool, str]:
     """Can an outsider's fix land here? (yes/no, why). Asked before a run, so no money is spent on a closed door."""
     outside = [p for p in closed_prs if p.get("isCrossRepository")]
     landed = [p for p in outside if p.get("mergedAt")]
@@ -103,6 +104,8 @@ def open_to_prs(meta: dict, contributing: str, closed_prs: list[dict]) -> tuple[
     people = {(p.get("author") or {}).get("login") for p in code}
     rate = (f"{merged} of the last {len(outside)} closed outside PRs merged; "
             f"{len(code)} were code, from {len(people)} people")
+    if waiting:
+        rate += f"; {waiting}{'+' if waiting >= QUEUE_CAP else ''} outside PRs waiting"
     if meta.get("archived"):
         return False, "archived"
     if meta.get("pull_request_creation_policy") == "collaborators_only":
@@ -132,4 +135,6 @@ def check_repo(repo: str) -> tuple[bool, str]:
             break
     prs = gh("pr", "list", "-R", repo, "--state", "closed", "--limit", "100", "--json",
              "isCrossRepository,mergedAt,title,author")
-    return open_to_prs(meta, contributing, json.loads(prs or "[]"))
+    queue = gh("pr", "list", "-R", repo, "--state", "open", "--limit", str(QUEUE_CAP), "--json", "isCrossRepository",
+               "--jq", "[.[]|select(.isCrossRepository)]|length")
+    return open_to_prs(meta, contributing, json.loads(prs or "[]"), int(queue or 0))
