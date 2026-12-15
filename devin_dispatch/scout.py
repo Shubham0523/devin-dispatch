@@ -90,11 +90,19 @@ _NO_CODE_PRS = re.compile(
     r"(pull requests|PRs|contributions)\b(?! (without|that|unless|which|if|with|for|to|from|where))", re.I)
 
 
+_NOT_A_FIX = re.compile(r"(docs?|chore|build|ci)(\([^)]*\))?!?:|bump |update readme", re.I)
+
+
 def open_to_prs(meta: dict, contributing: str, closed_prs: list[dict]) -> tuple[bool, str]:
     """Can an outsider's fix land here? (yes/no, why). Asked before a run, so no money is spent on a closed door."""
     outside = [p for p in closed_prs if p.get("isCrossRepository")]
-    merged = sum(1 for p in outside if p.get("mergedAt"))
-    rate = f"{merged} of the last {len(outside)} closed outside PRs merged"
+    landed = [p for p in outside if p.get("mergedAt")]
+    merged = len(landed)
+    # dependency bumps and docs say nothing about whether a stranger's bug fix gets in
+    code = [p for p in landed if not _NOT_A_FIX.match(p.get("title") or "")]
+    people = {(p.get("author") or {}).get("login") for p in code}
+    rate = (f"{merged} of the last {len(outside)} closed outside PRs merged; "
+            f"{len(code)} were code, from {len(people)} people")
     if meta.get("archived"):
         return False, "archived"
     if meta.get("pull_request_creation_policy") == "collaborators_only":
@@ -103,6 +111,8 @@ def open_to_prs(meta: dict, contributing: str, closed_prs: list[dict]) -> tuple[
     if said_no:
         return False, f'CONTRIBUTING says "{said_no.group(0)}"'
     if len(outside) >= 10 and merged / len(outside) < 0.2:
+        return False, rate
+    if len(outside) >= 10 and len(people) < 3:
         return False, rate
     return True, rate
 
@@ -120,5 +130,6 @@ def check_repo(repo: str) -> tuple[bool, str]:
         if text and not text.startswith('{"message"'):
             contributing = text
             break
-    prs = gh("pr", "list", "-R", repo, "--state", "closed", "--limit", "100", "--json", "isCrossRepository,mergedAt")
+    prs = gh("pr", "list", "-R", repo, "--state", "closed", "--limit", "100", "--json",
+             "isCrossRepository,mergedAt,title,author")
     return open_to_prs(meta, contributing, json.loads(prs or "[]"))

@@ -59,12 +59,20 @@ def test_author_offering_a_pr_in_the_body_counts_as_a_claim():
 
 def test_open_to_prs():
     from devin_dispatch.scout import open_to_prs
-    merged, refused = {"isCrossRepository": True, "mergedAt": "2026-12-01"}, {"isCrossRepository": True, "mergedAt": None}
-    inside = {"isCrossRepository": False, "mergedAt": "2026-12-01"}
-    assert open_to_prs({}, "Send us a PR!", [merged] * 9 + [refused]) == (True, "9 of the last 10 closed outside PRs merged")
-    assert open_to_prs({"pull_request_creation_policy": "collaborators_only"}, "", [merged]) == (
+
+    def pr(who, merged=True, title="fix: x", fork=True):
+        return {"isCrossRepository": fork, "mergedAt": "2026-12-01" if merged else None, "title": title,
+                "author": {"login": who}}
+
+    good, refused = [pr(w) for w in "abcabcabc"], pr("z", merged=False)
+    assert open_to_prs({}, "Send us a PR!", [*good, refused]) == (
+        True, "9 of the last 10 closed outside PRs merged; 9 were code, from 3 people")
+    assert open_to_prs({"pull_request_creation_policy": "collaborators_only"}, "", good) == (
         False, "only collaborators can open PRs")
-    assert not open_to_prs({}, "**We are not accepting code pull requests at this time.**", [merged])[0]
-    assert not open_to_prs({}, "", [refused] * 27 + [merged] + [inside] * 50)[0]
+    assert not open_to_prs({}, "**We are not accepting code pull requests at this time.**", good)[0]
+    assert not open_to_prs({}, "", [refused] * 27 + [pr("a")] + [pr("a", fork=False)] * 50)[0]
     assert open_to_prs({}, "", [refused] * 3)[0]  # too few to judge
-    assert open_to_prs({}, "We do not accept PRs without tests.", [merged])[0]
+    assert open_to_prs({}, "We do not accept PRs without tests.", good)[0]
+    # one insider working from a fork, or docs and dependency bumps only, is not an open door
+    assert not open_to_prs({}, "", [pr("insider")] * 16)[0]
+    assert not open_to_prs({}, "", [pr(w, title="docs: add plugin") for w in "abcdefghijkl"])[0]
