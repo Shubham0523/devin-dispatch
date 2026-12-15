@@ -1,0 +1,45 @@
+env:
+  LANCE_BUILD: /private/tmp/claude-501/s/005430250388/scratchpad/probe
+setup:
+- uv venv -q --allow-existing --python 3.12 "$VENV" && uv pip install -q --python "$VENV/bin/python" --prerelease allow
+  --index-strategy unsafe-best-match --extra-index-url https://pypi.fury.io/lancedb/ --extra-index-url
+  https://pypi.fury.io/lance-format/ "lancedb[tests]==0.43.0b10" pytest-xdist ruff
+  && uv pip uninstall -q --python "$VENV/bin/python" lancedb
+  && cp "$LANCE_BUILD"/lancedb/python/python/lancedb/_lancedb*.so python/python/lancedb/
+  && echo "$PWD/python/python" > "$VENV/lib/python3.12/site-packages/lancedb_src.pth"
+verify:
+- cd python && "$VENV/bin/python" -m pytest python/tests -q -n 6 -m "not slow and not s3_test" -p no:cacheprovider 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Read AGENTS.md and REVIEW.md first and follow them.
+- The Rust extension is prebuilt and cannot be rebuilt here. Find and fix a bug in the Python code only
+  (python/python/lancedb). Never commit the .so file.
+- Find ONE real bug a user would hit. Not style, not a refactor, not a hypothetical. Wrong results and lost or changed data
+  beat crashes; a common call beats a rare one.
+- 'Prove it first: write a pytest test that FAILS on the current code. Then make the smallest fix that makes it pass.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- Open issues and open pull requests are being worked on by others. Skip anything they cover, including list_versions time
+  zones, dictionary fields dropped in later rows, all-null columns in the first batch, map columns in update(), aliased nested
+  models, Jina URL strings, OAuth refresh, Decimal, UUID and enum pydantic fields, and order_by on async hybrid queries.
+- Not a breaking change. If the fix changes documented behavior, pick another bug.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?) and check inputs that worked
+  before still give the same result. In your summary give: the bug, how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix(python):). Run "$VENV/bin/ruff" format and check on changed files.'
+- 'Run tests from python/ with "$VENV/bin/python" -m pytest -q -p no:cacheprovider python/tests/<file>.'
+- If the bug is a security issue, say so clearly at the start of your summary.
+tasks:
+- id: hiring-lancedb-audit
+  repo: lancedb/lancedb
+  type: audit
+  title: 'Bug hunt: LanceDB Python'
+  description: >-
+    LanceDB: an open-source vector database. Hunt for one real, provable bug in its Python package. Good places: rerankers
+    (score merging, ties, missing ids, empty results), hybrid search, pydantic model and schema conversion, query builder
+    options that are silently ignored, sync and async versions that disagree, embedding functions applied to the wrong rows
+    or columns, merge and update helpers, SQL value quoting, and the streaming and permutation dataloaders.
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing Python test suite still passes
+  max_budget_usd: 3
