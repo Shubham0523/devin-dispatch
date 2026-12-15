@@ -1,0 +1,133 @@
+{
+  "yc-graphiti-audit": {
+    "files": [
+      "graphiti_core/helpers.py"
+    ],
+    "names": [
+      "validate_group_id",
+      "validate_node_labels"
+    ],
+    "hits": [
+      {
+        "number": 1633,
+        "title": "fix(search): apply property_filters and validate group_id on write path",
+        "url": "https://github.com/getzep/graphiti/pull/1633",
+        "kind": "pr",
+        "matched": "validate_group_id",
+        "same_file": true
+      },
+      {
+        "number": 2302,
+        "title": "Reject trailing newlines in Graphiti identifiers",
+        "url": "https://github.com/getzep/graphiti/pull/2302",
+        "kind": "pr",
+        "matched": "#2301",
+        "same_file": true
+      },
+      {
+        "number": 1652,
+        "title": "fix(falkordb): guard clone() against empty graph names",
+        "url": "https://github.com/getzep/graphiti/pull/1652",
+        "kind": "pr",
+        "matched": "validate_group_id",
+        "same_file": false
+      },
+      {
+        "number": 1791,
+        "title": "feat(mcp): read across every group with '*', and echo the scope read",
+        "url": "https://github.com/getzep/graphiti/pull/1791",
+        "kind": "pr",
+        "matched": "validate_group_id",
+        "same_file": false
+      },
+      {
+        "number": 1960,
+        "title": "fix(falkordb): route empty database names to the configured graph",
+        "url": "https://github.com/getzep/graphiti/pull/1960",
+        "kind": "pr",
+        "matched": "#1650",
+        "same_file": false
+      },
+      {
+        "number": 2130,
+        "title": "make the group_id validation error actionable",
+        "url": "https://github.com/getzep/graphiti/pull/2130",
+        "kind": "pr",
+        "matched": "#1319",
+        "same_file": false
+      },
+      {
+        "number": 1539,
+        "title": "fix: normalize NeptuneDriver params and AOSS bulk actions",
+        "url": "https://github.com/getzep/graphiti/pull/1539",
+        "kind": "pr",
+        "matched": "#1529",
+        "same_file": false
+      },
+      {
+        "number": 1568,
+        "title": "fix: filter Neptune query params",
+        "url": "https://github.com/getzep/graphiti/pull/1568",
+        "kind": "pr",
+        "matched": "#1529",
+        "same_file": false
+      },
+      {
+        "number": 2301,
+        "title": "[Bug] validate_group_id and validate_node_labels accept a trailing newline",
+        "url": "https://github.com/getzep/graphiti/issues/2301",
+        "kind": "issue",
+        "matched": "validate_group_id"
+      },
+      {
+        "number": 1465,
+        "title": "FalkorDriver rejects `group_id` values containing escaped underscores (\\\\_) that Neo4jDriver accepts \u2014 backend portability gap in 0.29.0",
+        "url": "https://github.com/getzep/graphiti/issues/1465",
+        "kind": "issue",
+        "matched": "validate_group_id"
+      },
+      {
+        "number": 1650,
+        "title": "FalkorDriver: empty group_id crashes with misleading TypeError \"Expected a string parameter, but received <class 'str'>\"",
+        "url": "https://github.com/getzep/graphiti/issues/1650",
+        "kind": "issue",
+        "matched": "validate_group_id"
+      },
+      {
+        "number": 1319,
+        "title": "[BUG] Basic FalkorDB usage fails with GroupIdValidationError",
+        "url": "https://github.com/getzep/graphiti/issues/1319",
+        "kind": "issue",
+        "matched": "validate_group_id"
+      },
+      {
+        "number": 1529,
+        "title": "[Bug]: NeptuneDriver connects/builds indices but Graphiti.add_episode fails on Neptune + AOSS",
+        "url": "https://github.com/getzep/graphiti/issues/1529",
+        "kind": "issue",
+        "matched": "validate_group_id"
+      },
+      {
+        "number": 1919,
+        "title": "[Feature] MCP server: explicit '*' to read across every group, and report the scope searched",
+        "url": "https://github.com/getzep/graphiti/issues/1919",
+        "kind": "issue",
+        "matched": "validate_group_id"
+      },
+      {
+        "number": 1840,
+        "title": "\ud83d\udd34 FalkorDB Critical Issue Triage & Action Plan",
+        "url": "https://github.com/getzep/graphiti/issues/1840",
+        "kind": "issue",
+        "matched": "validate_group_id"
+      },
+      {
+        "number": 1483,
+        "title": "[BUG] FalkorDriver.build_fulltext_query fails on hyphens in group_id (RediSearch syntax error)",
+        "url": "https://github.com/getzep/graphiti/issues/1483",
+        "kind": "issue",
+        "matched": "validate_group_id"
+      }
+    ]
+  }
+}

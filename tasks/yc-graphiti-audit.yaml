@@ -1,0 +1,34 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync --quiet --python 3.12 --all-extras --dev
+verify:
+- DISABLE_FALKORDB=1 DISABLE_NEPTUNE=1 DISABLE_NEO4J=1 "$VENV/bin/python" -m pytest tests/llm_client tests/prompts tests/utils
+  tests/test_helpers.py tests/test_group_id_validation.py tests/test_entity_edge_reserved_keys.py -m "not integration" -q
+  -p no:cacheprovider 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow AGENTS.md and CLAUDE.md. No database is running and the network is blocked, so stay in code that runs without them.
+  Put the new test under tests/utils, tests/llm_client, tests/prompts or tests/test_helpers.py, named test_<behavior>.
+tasks:
+- id: yc-graphiti-audit
+  repo: getzep/graphiti
+  type: audit
+  title: 'Bug hunt: getzep/graphiti'
+  description: 'Graphiti by Zep (YC W24): temporal knowledge graphs for AI agents. Hunt for one real, provable bug in code
+    that runs without a database: helpers (datetime handling, group-id validation, lucene/query sanitising), search utilities
+    (rankers, reciprocal-rank fusion, MMR), dedup and maintenance helpers, prompt rendering, or the LLM clients'' response
+    parsing. Wrong time-zone handling, wrong ranking, and validation that lets bad input through are the kind of bug users
+    hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

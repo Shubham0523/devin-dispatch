@@ -43,6 +43,10 @@ def find_dupes(repo: str, files: list[str], names: list[str],
             for hit in gh(["search", kind, "--repo", repo, "--state", "open", name, "--limit", "10",
                            "--json", "number,title,url"]):
                 seen.setdefault(hit["url"], {**hit, "kind": kind[:-1], "matched": name})
+    for issue in [h for h in seen.values() if h["kind"] == "issue"]:
+        for hit in gh(["search", "prs", "--repo", repo, "--state", "open", f"#{issue['number']}", "--limit", "5",
+                       "--json", "number,title,url"]):
+            seen.setdefault(hit["url"], {**hit, "kind": "pr", "matched": f"#{issue['number']}"})
     for hit in seen.values():
         if hit["kind"] == "pr":
             pr_files = gh(["pr", "view", hit["url"], "--json", "files", "--jq", "[.files[].path]"])

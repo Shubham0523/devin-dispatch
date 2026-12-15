@@ -91,16 +91,18 @@ def test_dupe_check_flags_open_prs_on_the_same_code(tmp_path):
     assert files == ["calc.py"] and names == ["is_adult"]
 
     def gh(args):
+        if args[:2] == ["search", "prs"] and args[6] == "#4":
+            return [{"number": 7, "title": "Reject 18", "url": "u/7"}]
         if args[:2] == ["search", "prs"]:
             return [{"number": 5, "title": "Fix is_adult at 18", "url": "u/5"},
                     {"number": 6, "title": "Mention is_adult in docs", "url": "u/6"}]
         if args[:2] == ["search", "issues"]:
             return [{"number": 4, "title": "is_adult wrong", "url": "u/4"}]
-        return ["calc.py"] if args[2] == "u/5" else ["README.md"]
+        return ["calc.py"] if args[2] in ("u/5", "u/7") else ["README.md"]
 
     hits = find_dupes("o/r", files, names, gh=gh)
     assert [(h["url"], h["kind"], h.get("same_file")) for h in hits] == [
-        ("u/5", "pr", True), ("u/6", "pr", False), ("u/4", "issue", None)]
+        ("u/5", "pr", True), ("u/7", "pr", True), ("u/6", "pr", False), ("u/4", "issue", None)]
 
 
 def test_mutants_cover_builtin_and_membership_edits(tmp_path):
