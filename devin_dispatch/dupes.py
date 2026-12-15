@@ -21,12 +21,15 @@ _HUNK_FN = re.compile(r"^@@[^@]*@@\s*(?:export\s+(?:default\s+)?)?(?:pub\s+)?(?:
 
 _KEYWORDS = {"impl", "from", "import", "return", "async", "await", "export", "default", "public", "private", "static",
              "self", "this", "None", "null", "true", "false", "True", "False", "else", "elif", "with", "while"}
+# nearly every PR edits the changelog, so sharing it says nothing
+_DOCS = re.compile(r"\.(md|mdx|rst)$|(^|/)(changelogs?|\.changeset|\.release-intents)/", re.I)
 _IDENT = re.compile(r"\b(?:[a-z]+_[a-z0-9_]+|[a-z]+[A-Z][A-Za-z0-9]+)\b")
 
 
 def changed_symbols(cwd: Path, base_sha: str) -> tuple[list[str], list[str]]:
     """(source files changed, function/class names the changed hunks sit in)."""
-    files = [f for f in _git(["diff", "--name-only", base_sha, "HEAD"], cwd=cwd).split() if not _TEST_PATH.search(f)]
+    files = [f for f in _git(["diff", "--name-only", base_sha, "HEAD"], cwd=cwd).split()
+             if not _TEST_PATH.search(f) and not _DOCS.search(f)]
     if not files:
         return [], []
     diff = _git(["diff", "-U0", base_sha, "HEAD", "--", *files], cwd=cwd, strip=False)

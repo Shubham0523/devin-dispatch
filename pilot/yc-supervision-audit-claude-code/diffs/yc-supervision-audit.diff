@@ -1,0 +1,62 @@
+diff --git a/docs/changelog.md b/docs/changelog.md
+index 4e18a2c..fc0ec9a 100644
+--- a/docs/changelog.md
++++ b/docs/changelog.md
+@@ -17,6 +17,8 @@ Unreleased changes are listed below. Released changes are grouped by topic, newe
+ 
+ <!-- Add one bullet per change, starting with a bold topic label: `**Detections**`, `**Masks and key points**`, `**Annotators**`, `**Video and utilities**`, `**Datasets and metrics**`. The release owner moves each entry to its topic page. See AGENTS.md. -->
+ 
++- **Datasets and metrics**: `ClassificationDataset.as_folder_structure` raises `ValueError` for a class name that starts with `.`. `from_folder_structure` skips hidden directories, so such a class was exported but its images were dropped and later class ids shifted on reload.
++
+ - **Annotators**: Without OpenCV, thick polyline outlines on contiguous uint8 BGR frames can use smaller per-segment masks when the edges cover a small part of their bounding box. ([#3289](https://github.com/roboflow/supervision/pull/3289))
+ 
+ - **Annotators**: Without OpenCV, `sv.MaskAnnotator` can blend sparse masks within their individual crops on large uint8 BGR regions. ([#3288](https://github.com/roboflow/supervision/pull/3288))
+diff --git a/src/supervision/dataset/core.py b/src/supervision/dataset/core.py
+index a4078af..408e53e 100644
+--- a/src/supervision/dataset/core.py
++++ b/src/supervision/dataset/core.py
+@@ -2544,8 +2544,8 @@ class ClassificationDataset(BaseDataset):
+             ValueError: If a file-backed export could overwrite another source
+                 or two in-memory images have existing destinations on the
+                 same device without inode IDs.
+-            ValueError: If a class name is not a single path component or an output
+-                path resolves outside `root_directory_path`.
++            ValueError: If a class name is not a single path component, starts with
++                `.`, or an output path resolves outside `root_directory_path`.
+             ValueError: If class directory IDs collide or the fallback check fails.
+             OSError: If a file or directory cannot be inspected or written.
+         """
+@@ -2562,9 +2562,12 @@ class ClassificationDataset(BaseDataset):
+                 or Path(class_name).name != class_name
+                 # Windows separator or drive prefix, which POSIX accepts in a name.
+                 or PureWindowsPath(class_name).name != class_name
++                # Hidden folder: `from_folder_structure` skips it and drops its images.
++                or class_name.startswith(".")
+             ):
+                 raise ValueError(
+-                    f"Class names must be single path components, got {class_name!r}."
++                    "Class names must be single path components that do not start "
++                    f"with '.', got {class_name!r}."
+                 )
+             resolved_class_directory = (root_directory / class_name).resolve()
+             class_directories.append(resolved_class_directory)
+diff --git a/tests/dataset/test_core.py b/tests/dataset/test_core.py
+index 7062121..55d20d4 100644
+--- a/tests/dataset/test_core.py
++++ b/tests/dataset/test_core.py
+@@ -1794,12 +1794,11 @@ class TestClassificationDatasetExportCollisions:
+             pytest.param(r"..\escaped", id="windows-parent-directory"),
+             pytest.param("<absolute>", id="absolute-path"),
+             pytest.param(r"C:\escaped", id="windows-drive-path"),
++            pytest.param(".hidden", id="hidden-directory"),
+         ],
+     )
+-    def test_rejects_class_names_that_escape_output_root(
+-        self, tmp_path: Path, class_name: str
+-    ) -> None:
+-        """Reject path-like class names before creating any export files."""
++    def test_rejects_unsafe_class_names(self, tmp_path: Path, class_name: str) -> None:
++        """Reject class names that escape the root or that loading would skip."""
+         if class_name == "<absolute>":
+             class_name = str(tmp_path / "absolute-class")
+         source = tmp_path / "source.png"

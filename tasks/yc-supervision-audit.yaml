@@ -1,0 +1,33 @@
+setup:
+- uv venv --quiet --python 3.12 "$VENV"
+- uv pip install --quiet --python "$VENV/bin/python" -e ".[metrics]" --group dev pytest-xdist
+verify:
+- '"$VENV/bin/python" -m pytest tests -q -p no:cacheprovider --color=no -n 6 --ignore=tests/video --ignore=tests/cv2 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Follow AGENTS.md and .github/CONTRIBUTING.md, especially the test structure rules (AAA, extend or parametrize an existing
+  test first). Do not touch src/supervision/video or src/supervision/_cv2: their tests do not run here. No network.'
+- 'Review your own fix for regressions: list the inputs that worked before and check they still give the same result.'
+tasks:
+- id: yc-supervision-audit
+  repo: roboflow/supervision
+  type: audit
+  title: 'Bug hunt: Roboflow supervision'
+  description: 'supervision by Roboflow (YC S2020): widely used computer vision toolkit. Hunt for one real, provable bug in
+    src/supervision: dataset loading and export round-trips (COCO, YOLO, Pascal VOC), Detections slicing, merging and filtering,
+    VLM output parsing, metrics (mAP, precision, recall, confusion matrix), line and polygon zone counting, or mask and polygon
+    conversion. Boxes or labels lost on a round-trip, a wrong metric, or objects counted twice are the kind of bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

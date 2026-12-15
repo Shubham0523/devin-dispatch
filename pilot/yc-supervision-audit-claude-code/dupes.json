@@ -1,0 +1,51 @@
+{
+  "yc-supervision-audit": {
+    "files": [
+      "src/supervision/dataset/core.py"
+    ],
+    "names": [
+      "ClassificationDataset",
+      "root_directory_path",
+      "from_folder_structure",
+      "class_name"
+    ],
+    "hits": [
+      {
+        "number": 3173,
+        "title": "feat(annotators): add `BackgroundBlurAnnotator`",
+        "url": "https://github.com/roboflow/supervision/pull/3173",
+        "kind": "pr",
+        "matched": "#1778",
+        "same_file": false
+      },
+      {
+        "number": 291,
+        "title": "[DetectionDataset] - migrate field from `List[str]` to `Dict[int, str]`",
+        "url": "https://github.com/roboflow/supervision/issues/291",
+        "kind": "issue",
+        "matched": "ClassificationDataset"
+      },
+      {
+        "number": 316,
+        "title": "[DetectionDataset] - enable lazy dataset loading",
+        "url": "https://github.com/roboflow/supervision/issues/316",
+        "kind": "issue",
+        "matched": "ClassificationDataset"
+      },
+      {
+        "number": 632,
+        "title": "Add a thresholding API.",
+        "url": "https://github.com/roboflow/supervision/issues/632",
+        "kind": "issue",
+        "matched": "class_name"
+      },
+      {
+        "number": 1778,
+        "title": "Improving object detection benchmarking process for unrelated datasets",
+        "url": "https://github.com/roboflow/supervision/issues/1778",
+        "kind": "issue",
+        "matched": "class_name"
+      }
+    ]
+  }
+}

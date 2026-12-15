@@ -153,3 +153,15 @@ def test_mutants_skip_string_literals(tmp_path):
     (r / "calc.py").write_text((r / "calc.py").read_text() + "\nraise ValueError('use create or overwrite')\n")
     git("commit", "-qam", "msg", cwd=r)
     assert not [m for m in mutants(r, base, limit=20) if "overwrite" in m["text"] and m["from"].strip() == "or"]
+
+
+def test_docs_and_docstrings_are_ignored(tmp_path):
+    from devin_dispatch.dupes import changed_symbols
+    r, base = repo(tmp_path, "is_adult(18)")
+    (r / "calc.py").write_text('def is_adult(age):\n    """True or False.\n\n    Old or young, age >= 18.\n    """\n'
+                               '    return age >= 18\n')
+    (r / "changelog.md").write_text("- fixed\n")
+    git("add", "-A", cwd=r)
+    git("commit", "-qm", "document", cwd=r)
+    assert {m["line"] for m in mutants(r, base)} == {6}
+    assert changed_symbols(r, base)[0] == ["calc.py"]

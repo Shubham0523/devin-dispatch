@@ -8,6 +8,7 @@ The agent never pushes or talks to GitHub. Its work stays on a local branch unti
 """
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -229,20 +230,36 @@ _GENERATED = re.compile(r"(^|/)(dist|build|vendor|node_modules|__generated__)/|\
 _STRING = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|`(?:[^`\\]|\\.)*`")
 
 
+def _docstring_lines(path: Path) -> set[int]:
+    """Lines of a Python file inside docstrings: changing their words can't change behaviour."""
+    if path.suffix != ".py":
+        return set()
+    try:
+        tree = ast.parse(path.read_text())
+    except (OSError, SyntaxError, ValueError):
+        return set()
+    lines: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            lines.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+    return lines
+
+
 def mutants(cwd: Path, base_sha: str, limit: int = 8) -> list[dict[str, Any]]:
     """Mutants of the lines the change added to source (not test) files: one per line first, then the rest."""
     per_line: list[list[dict[str, Any]]] = []
-    path, line_no = None, 0
+    path, line_no, docs = None, 0, set()
     for line in _git(["diff", "-U0", "--no-renames", base_sha, "HEAD"], cwd=cwd, strip=False).splitlines():
         if line.startswith("+++ "):
             path = line[6:] if line.startswith("+++ b/") else None
             if path and (_TEST_PATH.search(path) or _GENERATED.search(path)):
                 path = None
+            docs = _docstring_lines(cwd / path) if path else set()
         elif line.startswith("@@"):
             line_no = int(re.search(r"\+(\d+)", line).group(1))
         elif line.startswith("+") and path:
             text = line[1:]
-            if not _COMMENT.match(text) and len(text) <= 250:  # longer lines are minified bundles
+            if line_no not in docs and not _COMMENT.match(text) and len(text) <= 250:  # longer lines are minified bundles
                 found = []
                 # string literals blanked out (same length), so "create or overwrite" in a message isn't mutated
                 code = _STRING.sub(lambda q: q.group(0)[0] + " " * (len(q.group(0)) - 2) + q.group(0)[-1], text)
