@@ -298,6 +298,16 @@ def scout(
             typer.echo(f"{c.url}\t{c.created}\t{c.author}\t{c.comments}\t{','.join(c.labels)}\t{c.title[:80]}")
 
 
+@app.command("open-to-prs")
+def open_to_prs_cmd(repos: list[str] = typer.Argument(..., help="owner/name repos to check")) -> None:
+    """Can an outsider's fix land in these repos? Check before spending on a run. Read-only; needs `gh`."""
+    from .scout import check_repo
+
+    for repo in repos:
+        ok, why = check_repo(repo)
+        typer.echo(f"{'yes' if ok else 'NO '}\t{repo}\t{why}")
+
+
 replay_app = typer.Typer(no_args_is_help=True, help="Historical replay: score agents on issues the project already fixed.")
 app.add_typer(replay_app, name="replay")
 

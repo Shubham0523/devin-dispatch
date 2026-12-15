@@ -55,3 +55,16 @@ def test_issue_closed_to_contributors():
 
 def test_author_offering_a_pr_in_the_body_counts_as_a_claim():
     assert r(issue(body="Repro...\n\nHappy to send a PR once you pick an option.")) == "claimed"
+
+
+def test_open_to_prs():
+    from devin_dispatch.scout import open_to_prs
+    merged, refused = {"isCrossRepository": True, "mergedAt": "2026-12-01"}, {"isCrossRepository": True, "mergedAt": None}
+    inside = {"isCrossRepository": False, "mergedAt": "2026-12-01"}
+    assert open_to_prs({}, "Send us a PR!", [merged] * 9 + [refused]) == (True, "9 of the last 10 closed outside PRs merged")
+    assert open_to_prs({"pull_request_creation_policy": "collaborators_only"}, "", [merged]) == (
+        False, "only collaborators can open PRs")
+    assert not open_to_prs({}, "**We are not accepting code pull requests at this time.**", [merged])[0]
+    assert not open_to_prs({}, "", [refused] * 27 + [merged] + [inside] * 50)[0]
+    assert open_to_prs({}, "", [refused] * 3)[0]  # too few to judge
+    assert open_to_prs({}, "We do not accept PRs without tests.", [merged])[0]

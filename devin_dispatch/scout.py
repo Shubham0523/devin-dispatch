@@ -82,3 +82,43 @@ def scout_repo(repo: str, since: str, max_comments: int, team_only: bool) -> tup
                                i["createdAt"][:10], i["comments"]["totalCount"],
                                [lb["name"] for lb in i["labels"]["nodes"]]))
     return found, rejected
+
+
+# "we do not accept PRs without tests" is a condition, not a closed door
+_NO_CODE_PRS = re.compile(
+    r"(not (yet |currently )?(accepting|taking)|(do not|don't) accept) (any )?(external |outside |code )*"
+    r"(pull requests|PRs|contributions)\b(?! (without|that|unless|which|if|with|for|to|from|where))", re.I)
+
+
+def open_to_prs(meta: dict, contributing: str, closed_prs: list[dict]) -> tuple[bool, str]:
+    """Can an outsider's fix land here? (yes/no, why). Asked before a run, so no money is spent on a closed door."""
+    outside = [p for p in closed_prs if p.get("isCrossRepository")]
+    merged = sum(1 for p in outside if p.get("mergedAt"))
+    rate = f"{merged} of the last {len(outside)} closed outside PRs merged"
+    if meta.get("archived"):
+        return False, "archived"
+    if meta.get("pull_request_creation_policy") == "collaborators_only":
+        return False, "only collaborators can open PRs"
+    said_no = _NO_CODE_PRS.search(re.sub(r"[*_\s]+", " ", contributing))
+    if said_no:
+        return False, f'CONTRIBUTING says "{said_no.group(0)}"'
+    if len(outside) >= 10 and merged / len(outside) < 0.2:
+        return False, rate
+    return True, rate
+
+
+def check_repo(repo: str) -> tuple[bool, str]:
+    def gh(*args: str) -> str:
+        return subprocess.run(["gh", *args], capture_output=True, text=True).stdout
+
+    meta = json.loads(gh("api", f"repos/{repo}") or "{}")
+    if "full_name" not in meta:
+        return False, "repo not found"
+    contributing = ""
+    for path in ("CONTRIBUTING.md", ".github/CONTRIBUTING.md", "docs/CONTRIBUTING.md"):
+        text = gh("api", f"repos/{repo}/contents/{path}", "-H", "Accept: application/vnd.github.raw")
+        if text and not text.startswith('{"message"'):
+            contributing = text
+            break
+    prs = gh("pr", "list", "-R", repo, "--state", "closed", "--limit", "100", "--json", "isCrossRepository,mergedAt")
+    return open_to_prs(meta, contributing, json.loads(prs or "[]"))
