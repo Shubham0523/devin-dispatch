@@ -314,3 +314,15 @@ def test_failing_tests_reads_bun_test_output():
     from devin_dispatch.backends import failing_tests
     out = "(pass) ok one [2.00ms]\n(fail) starting at the exact due time skips today [3393.55ms]\n(fail) no timing\n"
     assert failing_tests(out) == {"starting at the exact due time skips today", "no timing"}
+
+
+def test_task_env_reaches_setup_agent_and_verify(env):
+    t = task(env={"NODE_OPTIONS": "--require $VENV/x.cjs"}, verify=['test "$NODE_OPTIONS" = "--require $VENV/x.cjs"'])
+    for kw in ({}, {"sandbox_domains": []}):
+        t.id = f"env{len(kw)}"
+        r = env["make"]("success", setup=['test "$NODE_OPTIONS" = "--require $VENV/x.cjs"'], **kw).run(t)
+        assert r["outcome"] == "verified"
+        argv = json.loads(env["argv"].read_text())["argv"]
+        settings = json.loads(argv[argv.index("--settings") + 1])
+        assert settings["env"]["NODE_OPTIONS"].endswith(f"venvs/{t.id}/x.cjs")
+        assert ("sandbox" in settings) == bool(kw)  # adding env must not drop the sandbox

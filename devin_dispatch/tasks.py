@@ -49,6 +49,11 @@ class Task:
     # commands the harness itself runs in the worktree after the agent finishes; their exit codes, not the agent's
     # report, decide `verified` / `verify_failed`. Set per task or from the file's top-level `verify:`.
     verify: list[str] = field(default_factory=list)
+    # environment variables for setup, the agent's shell and verify (top-level `env:`); `$VENV` is filled in
+    env: dict[str, str] = field(default_factory=dict)
+
+    def env_for(self, venv: str | Path) -> dict[str, str]:
+        return {k: v.replace("$VENV", str(venv)) for k, v in self.env.items()}
 
     def __post_init__(self) -> None:
         if self.type not in TASK_TYPES:
@@ -93,7 +98,10 @@ def load_tasks(path: str | Path) -> list[Task]:
     for cmds in [verify, *(i.get("verify", []) for i in items)]:
         if not isinstance(cmds, list) or not all(isinstance(c, str) for c in cmds):
             raise ValueError("verify must be a list of shell commands (strings)")
-    tasks = [Task(**{"extra_rules": rules, "verify": verify, **item}) for item in items]
+    env = data.get("env", {}) if isinstance(data, dict) else {}
+    if not isinstance(env, dict) or not all(isinstance(v, str) for v in env.values()):
+        raise ValueError("env must map names to strings; quote numbers")
+    tasks = [Task(**{"extra_rules": rules, "verify": verify, "env": env, **item}) for item in items]
     ids = [t.id for t in tasks]
     dupes = {i for i in ids if ids.count(i) > 1}
     if dupes:

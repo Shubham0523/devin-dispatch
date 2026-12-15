@@ -37,7 +37,7 @@ You need [uv](https://docs.astral.sh/uv/) and a logged-in [Claude Code](https://
 
 ```bash
 uv sync
-uv run pytest    # 108 tests, no network needed
+uv run pytest    # 109 tests, no network needed
 
 # Preview the instructions the agent would get
 uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code --dry-run

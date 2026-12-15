@@ -1,0 +1,42 @@
+env:
+  NODE_OPTIONS: --no-experimental-webstorage --require "$VENV/slowbuffer.cjs"
+setup:
+- mkdir -p "$VENV" && echo 'const b=require("buffer"); if(!b.SlowBuffer) b.SlowBuffer=b.Buffer;' > "$VENV/slowbuffer.cjs"
+- export PUPPETEER_SKIP_DOWNLOAD=1; npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --silent --non-interactive
+  && (cd server && npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --silent --non-interactive && ./node_modules/.bin/prisma
+  generate >/dev/null) && (cd collector && npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --silent --non-interactive)
+verify:
+- npx jest 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow CONTRIBUTING.md. Run tests from the repo root with plain `npx jest <path>`; the environment is already set, so never
+  prefix it with variables. Two pptx test files fail here because sharp has no native build; ignore them. No network, no LLM
+  calls, no dependency changes, no new features. Put the new test under the matching __tests__ folder.
+- Prefer a bug that ordinary input triggers over one that needs an unusual name or setting. Say how common the trigger is.
+- 'Review your own fix for regressions: list the inputs that worked before and check they still give the same result.'
+- If the bug is a security issue, say so clearly at the start of your summary.
+- First run one existing test file. If you can't run tests at all, stop and say so straight away.
+tasks:
+- id: yc-anythingllm-audit
+  repo: Mintplex-Labs/anything-llm
+  type: audit
+  title: 'Bug hunt: AnythingLLM server and collector'
+  description: 'AnythingLLM (YC S2022): self-hosted AI chat over your own documents. Hunt for one real, provable bug in server/utils,
+    server/models or collector/utils: chat history and context window compaction, the OpenAI-compatible API, streaming response
+    handling, text splitting, agent flows, chat export, document moves and file names, URL and website handling, or number
+    and setting parsing. Messages or documents lost, a setting silently ignored, or a wrong answer sent to an API client are
+    the kind of bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

@@ -478,9 +478,15 @@ class ClaudeCodeBackend:
                         usage[k] = usage.get(k, 0) + v
         return result, usage
 
-    def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float):
+    def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float, task_env: dict[str, str]):
         argv = self._argv()
         argv[argv.index("--max-budget-usd") + 1] = str(budget)
+        if task_env:
+            # As a setting, because Claude Code refuses commands that set e.g. NODE_OPTIONS inline
+            if "--settings" not in argv:
+                argv += ["--settings", "{}"]
+            i = argv.index("--settings") + 1
+            argv[i] = json.dumps({**json.loads(argv[i]), "env": task_env})
         proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, start_new_session=True)
         timed_out = False
@@ -526,16 +532,17 @@ class ClaudeCodeBackend:
         except Exception as exc:
             return {**result, "outcome": "dispatch_failed", "error": str(exc), "finished_at": _now()}
         result["branch"] = None if task.replay else f"agent/{task.id}"
-        env = self._env(venv)
+        env, task_env = self._env(venv), task.env_for(venv)
+        shell_env = {**env, **task_env}  # for setup and verify; the agent gets task_env separately
 
         for cmd in self.setup:
-            r = subprocess.run(cmd, shell=True, cwd=worktree, env=env, capture_output=True, text=True, timeout=1800)
+            r = subprocess.run(cmd, shell=True, cwd=worktree, env=shell_env, capture_output=True, text=True, timeout=1800)
             if r.returncode != 0:
                 return {**result, "outcome": "setup_failed", "error": f"{cmd}: {r.stderr[-1500:]}", "finished_at": _now()}
         setup_dirt = self._ignore_setup_artifacts(worktree)
 
         out, timed_out, err, usage = self._run_claude(task.to_prompt(agent=self.name), worktree, env,
-                                               task.max_budget_usd or self.budget_usd)
+                                               task.max_budget_usd or self.budget_usd, task_env)
 
         if _git(["status", "--porcelain"], cwd=worktree):
             _git(["add", "-A"], cwd=worktree)
@@ -553,7 +560,7 @@ class ClaudeCodeBackend:
         out = out or {}
         verification = None
         if diff and task.verify:
-            verification = run_verify(task.verify, worktree, env, base_sha=base_sha)
+            verification = run_verify(task.verify, worktree, shell_env, base_sha=base_sha)
             outcome = "verified" if verification["passed"] else "verify_failed"
         cost = out.get("total_cost_usd")
         return {
@@ -647,8 +654,8 @@ class GeminiBackend(ClaudeCodeBackend):
             result["outcome"] = "billing_limit"
         return result
 
-    def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float):
-        proc = subprocess.Popen(self._argv(prompt), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+    def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float, task_env: dict[str, str]):
+        proc = subprocess.Popen(self._argv(prompt), cwd=cwd, env={**env, **task_env}, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         timed_out = False
         try:
