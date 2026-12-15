@@ -1,0 +1,488 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync --frozen -q --python 3.12 --group dev --extra aic --extra anthropic --extra aws --extra
+  aws-nova-sonic --extra azure --extra cli --extra cloudflare --extra daily --extra deepgram --extra google --extra langchain
+  --extra livekit --extra mcp --extra moq --extra openai --extra pgmq --extra piper --extra redis --extra resampy --extra
+  rime --extra runner --extra sagemaker --extra sarvam --extra sip --extra soxr --extra speechmatics --extra tracing --extra
+  typesafe --extra webrtc --extra websocket
+verify:
+- '"$VENV/bin/python" -m pytest -n 8 -q -p no:cacheprovider 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- Follow AGENTS.md. Run tests with "$VENV/bin/python" -m pytest -n 0 -p no:cacheprovider <file>; the full suite takes about
+  3 minutes with -n 8. Tests that open local sockets may fail in your sandbox; ignore those. No network, no API keys.
+- Reproduce the bug with run_test() from pipecat.tests.utils or a direct call. Do not add a changelog fragment (its name needs
+  a PR number).
+- First run one existing test file. If you can't run tests at all, stop and say so straight away.
+- Prefer a bug that an ordinary voice bot triggers over one that needs an unusual setting. Say how common the trigger is.
+- 'Review your own fix for regressions: list inputs that worked before and check they still give the same result.'
+- If the bug is a security issue, say so clearly at the start of your summary.
+tasks:
+- id: yc-pipecat-audit
+  repo: pipecat-ai/pipecat
+  type: audit
+  title: 'Bug hunt: Pipecat by Daily (YC W2016)'
+  description: 'Pipecat: a Python framework for real-time voice AI agents. Hunt for one real, provable bug in src/pipecat/processors,
+    src/pipecat/utils (text aggregation, sentence splitting, markdown filters), src/pipecat/audio, src/pipecat/turns, src/pipecat/serializers,
+    src/pipecat/pipeline or src/pipecat/adapters. Words dropped or spoken twice, a sentence split in the wrong place, a lost
+    tool call or message, broken audio, or a pipeline that hangs are the kind of bug users hit.
+
+
+    These are already reported or being fixed, so find something different:
+
+    - PR 7445: Fix MCPClient tool discovery across paginated responses
+
+    - PR 7443: fix(elevenlabs): close open contexts before close_socket to avoid 2s disconnect stall
+
+    - PR 7437: Follow-ups to Flux interrupt correction: fixes, flush hold, eval
+
+    - PR 7431: Fix flaky test: Give the chained LLM failover test time for two failovers
+
+    - PR 7417: fix(audio): downmix multi-channel mixer sound files
+
+    - PR 7403: fix(cli): open dial-in and dial-out starter evals with a user turn
+
+    - PR 7397: Fix repository-root commands in the voice examples guide
+
+    - PR 7392: fix(turns): wait for pending speech transcript before ending the turn
+
+    - PR 7391: fix(aggregators): push deferred tool result context after user stops speaking
+
+    - PR 7390: fix(gemini-live): process all parts in model_turn responses
+
+    - PR 7389: fix(aggregators): avoid triggering LLM inference on realtime flushes
+
+    - PR 7386: fix(stt): resample input audio in SegmentedSTTService before buffering
+
+    - PR 7382: fix(sarvam): report server error messages in SarvamSTTService
+
+    - PR 7379: Fix SmallWebRTC stereo output framing
+
+    - PR 7375: fix(adapters): treat empty tool call arguments as no arguments
+
+    - PR 7365: Fix single-client websocket adoption: opt-in gate + identity-safe teardown
+
+    - PR 7346: fix: honor empty MCP tool filters
+
+    - PR 7345: fix: preserve assistant text alongside Anthropic tool calls
+
+    - PR 7344: Fix PCM channel layout in LiveKit, Daily, and local audio output
+
+    - PR 7342: fix(evals): stop the harness worker when the suite is cancelled
+
+    - PR 7332: fix(mcp): release MCPClient session when start() is cancelled after ready resolves
+
+    - PR 7330: fix(pipeline): keep protected parallel input from stalling on interruption
+
+    - PR 7326: fix: lazy-import Pillow for audio-only pipelines and use stdlib datac…
+
+    - PR 7312: fix(openai-live): preserve input audio continuity during user mute
+
+    - PR 7310: fix: cancel TTFB on interruption instead of reporting it
+
+    - PR 7301: fix(transports): protect buffered Twilio speech from interruption
+
+    - PR 7300: fix(tts): omit untimed text after synthesis errors
+
+    - PR 7299: fix(processor): always resume frame queues if pause watcher fails
+
+    - PR 7298: fix(bus): make RedisBus and PgmqBus start() idempotent and roll back on failure
+
+    - PR 7297: fix(turns): match Korean wake phrases followed by a particle
+
+    - PR 7296: fix(text): read MM and L after an amount, and keep units off prices
+
+    - PR 7293: fix(workers): let WorkerRunner.end() drain queued output before teardown
+
+    - PR 7291: fix(resembleai): don''t add per-character timestamps as words to the context
+
+    - PR 7290: fix(transports): send interruptions from the websocket client output transport
+
+    - PR 7288: fix(aggregators): keep text after a sentence end out of SentenceAggregator''s sentence
+
+    - PR 7273: fix(text): read Indian-grouped numbers in lakh and crore
+
+    - PR 7272: fix(cli): reap Context Hub refresh on interrupted init
+
+    - PR 7270: fix(transforms): make numeric date order configurable
+
+    - PR 7267: fix(sarvam): send input_audio_codec as a connection parameter in SarvamSTTService
+
+    - PR 7264: fix(text): keep leading zeros of an identifier in expand_numbers
+
+    - PR 7258: fix(text): leave amounts in other number formats whole
+
+    - PR 7228: fix(aws): set toolConfig in Bedrock run_inference when the context has tool blocks
+
+    - PR 7227: fix(openai): apply deprecated params in OpenAI compatible LLM services
+
+    - PR 7221: Fix SentenceAggregator pushing the start of the next sentence
+
+    - PR 7215: fix(expressive): keep a follow-up phrase''s audio reading in PerceptionReader
+
+    - PR 7207: fix(azure): label TTS audio with the Azure synthesis sample rate
+
+    - PR 7206: fix(aggregators): preserve text after sentence boundary
+
+    - PR 7203: fix(camb): label TTS audio with the model''s native sample rate
+
+    - PR 7181: fix(text): keep content markers and intra-word underscores in StripMarkdown
+
+    - PR 7179: fix(soniox): send buffered final tokens when the STT connection drops
+
+    - PR 7173: Fix Flows transitions that wait on other function calls, and node changes made during an entry
+
+    - PR 7167: fix(text): keep a same-delimiter KEEP pattern''s end whole in PatternPairAggregator TOKEN mode
+
+    - PR 7165: fix(text): keep a same-delimiter end tag whole in SkipTagsAggregator TOKEN mode
+
+    - PR 7161: fix(text): pair phone area-code parens and skip spaced or Rs currency amounts
+
+    - PR 7157: fix(worker): do not start a job whose cancel arrived first
+
+    - PR 7148: fix(text): read negative and leading-dot percentage ranges in expand_percentages
+
+    - PR 7145: fix(google-stt): preserve and replay audio across stream reconnections
+
+    - PR 7144: fix(evals): reject an unknown event name and unknown scenario keys
+
+    - PR 7139: fix(groq): report TTS usage metrics from GroqTTSService
+
+    - PR 7138: fix(turns): re-arm UserIdleController after silent function call results
+
+    - PR 7136: fix(bedrock): emit Converse text blocks for empty and merged string content
+
+    - PR 7125: fix(smallest): mark the reply to a finalize request as finalized
+
+    - PR 7124: Fix registered Pydantic adapters on the JSON bus
+
+    - PR 7121: fix(ui-worker): do not empty an input on a fill with no value
+
+    - PR 7119: fix: avoid deadlock between event handlers during cleanup
+
+    - PR 7110: fix: prevent stale LLM inference after interruption
+
+    - PR 7109: fix(openai-live): report token usage for incomplete and failed delegated responses
+
+    - PR 7108: fix(workers): keep WorkerRunner alive while root workers are pending
+
+    - PR 7107: fix(inworld): complete untimed text through the base TTSService
+
+    - PR 7088: fix(assemblyai): confirm finalize for final turns when format_turns is disabled
+
+    - PR 7087: fix(websocket): upmix mono PCM to stereo when audio_out_channels=2
+
+    - PR 7070: fix(recording): keep recording when an audio source changes sample rate
+
+    - PR 7069: fix(flows): retry context summarization after a temporary failure
+
+    - PR 7063: fix(turns): compare combining marks in NormalizedMatch
+
+    - PR 7062: fix(transports): preserve stereo channels during output resampling
+
+    - PR 7061: fix(transports): send complete ending silence to each audio destination
+
+    - PR 7057: fix(dtmf): isolate sequences during timeout delivery
+
+    - PR 7056: fix(turns): keep user muted through tool progress updates
+
+    - PR 7055: fix(tts,stt): close SDK clients during cleanup
+
+    - PR 7054: fix(anthropic): close LLM client during cleanup
+
+    - PR 7043: fix(workers): do not defer frames from tasks spawned by completed @tool calls
+
+    - PR 7042: fix(aggregators): do not block sync tool result on async sibling in same group
+
+    - PR 7038: fix(whatsapp): process every event in a batched webhook delivery
+
+    - PR 7026: fix(aws): honor tool_choice="required" in AWSBedrockLLMService
+
+    - PR 7004: Fix force-completed word context attribution
+
+    - PR 6997: fix(keenable): expose only the web search and fetch tools
+
+    - PR 6986: fix(transports): resample output audio that arrives at a second sample rate
+
+    - PR 6958: fix(tracing): record tools on the Gemini Live llm_setup span
+
+    - PR 6957: fix(workers): remove WorkerRunner signal handlers on exit and unsubscribe on cleanup
+
+    - PR 6952: fix(xai): handle client_controlled turn_detection in realtime sessions
+
+    - PR 6950: fix: preserve the user waiting timer when another tool starts
+
+    - PR 6948: Fix TypeError in extract_openai_gpt4o_probability for GPT transcription logprobs
+
+    - PR 6938: Fix RTVI client negotiation on reconnect
+
+    - PR 6932: fix(tracing): record the sent session on the OpenAI Realtime llm_setup span
+
+    - PR 6922: Fix stray Flux audio in tool-only replies
+
+    - PR 6921: fix(assemblyai): accept base STTSettings updates
+
+    - PR 6858: fix(rtvi): send speech-to-speech transcripts as whole sentences of bot output
+
+    - PR 6855: fix(context): preserve original text when force-completing transformed TTS
+
+    - PR 6844: fix(tts): reconnect off the interruption path for InterruptibleTTSService
+
+    - PR 6837: fix: mark speech-to-speech transcript frames as spoken
+
+    - PR 6830: fix(transports): drop abandoned audio when playback never started
+
+    - PR 6820: fix(tts): keep the LLM''s text when a transformed sentence is force-completed
+
+    - PR 6818: fix(summarization): keep a running async tool call out of the summary
+
+    - PR 6807: fix(transports): discard resampler state when interrupting audio that never played
+
+    - PR 6803: fix(runner): keep only the exact host''s ICE candidates in ESP32 SDP munging
+
+    - PR 6802: fix(text): match a pattern that closes right after a removed one in PatternPairAggregator
+
+    - PR 6784: Fix BusMessageQueue.put() wrapping each message twice
+
+    - PR 6783: Fix the voicemail TTSGate playing a reply the user interrupted
+
+    - PR 6782: Fix frame filters dropping StopFrame and worker frames, so the worker never finished
+
+    - PR 6775: Deepgram STT: Flux force_end_turn and Configure events, Nova finalize and on_connected fix; Cart
+
+    - PR 6767: Fix LLMSummarizeContextFrame config override being ignored when applying the summary
+
+    - PR 6749: fix(anthropic): pass tool_choice through to Anthropic API
+
+    - PR 6748: fix(smart-turn): pass event loop to HTTP prediction thread
+
+    - PR 6746: fix(openai): report a reply cut short by the content filter
+
+    - PR 6745: fix(azure): drop late SDK events of interrupted AzureTTSService syntheses
+
+    - PR 6739: fix(direct-functions): honour pydantic and dataclass field defaults in schemas
+
+    - PR 6737: fix: proper JSON schemas for Enum and Literal direct function params
+
+    - PR 6734: fix(evals): apply the absent-reply continuation check in text modality
+
+    - PR 6706: fix(assemblyai): clear language steering when language_codes is updated to None
+
+    - PR 6648: fix(turns): keep the turn analyzer verdict when a transcript starts the turn late
+
+    - PR 6630: fix(summarization): keep running async tool calls out of the summary
+
+    - PR 6624: fix(processors): bound final cleanup and retain task ownership
+
+    - PR 6617: fix(events): await results from callable event handlers
+
+    - PR 6580: fix(flows): preserve action frames across interruptions during node actions
+
+    - PR 6570: Fix the latency breakdown measuring from the connection when a turn starts after VAD stop
+
+    - PR 6534: Fix LLMTextProcessor adding speech-to-speech replies to the context twice
+
+    - PR 6510: Fix premature persona replies before tool execution in text evals
+
+    - PR 6506: fix(pipeline): finish a worker cancelled together with its own tasks
+
+    - PR 6498: fix(smallwebrtc): pace RawAudioTrack from the first recv and avoid bursts
+
+    - PR 6474: fix(anthropic): forward LLMContext.tool_choice (Fixes #6404)
+
+    - PR 6473: fix(kokoro): stream long texts as phoneme chunks so the first audio isn''t a full-text inference
+
+    - PR 6465: fix(moq): default the serve bind to IPv4 on Windows
+
+    - PR 6464: fix(serializers): ignore valid-JSON messages of an unexpected shape in deserialize()
+
+    - PR 6443: fix: deliver serializer shutdown frames after websocket disconnect
+
+    - PR 6417: fix(transports): keep reading the FastAPI websocket after EndFrame
+
+    - PR 6408: fix(tracing): Record only a service''s own TTFB on its TTS and STT spans
+
+    - PR 6393: fix(xai): follow the Voice Agent API on interruptions and parallel function calls
+
+    - PR 6390: fix(aggregators): don''t hold a function call result for a user muted during their turn
+
+    - PR 6378: fix(metrics): do not report a negative processing duration
+
+    - PR 6369: Fix HttpSmartTurnAnalyzer never sending its request
+
+    - PR 6357: fix(aws): stop disabling the websocket keepalive in AWSTranscribeSTTService
+
+    - PR 6343: fix: preserve TypedDict field requiredness in direct-function schemas
+
+    - PR 6338: fix(gemini): handle toolCallCancellation and goAway, preserve state on reconnect
+
+    - PR 6326: fix(gemini-live): preserve completed tool call bookkeeping across resumed reconnects
+
+    - PR 6320: Fix mixer playback across sound file boundaries
+
+    - PR 6316: fix(openai): report Responses WebSocket usage that carries null counts
+
+    - PR 6276: fix(cartesia): retain settings for in-flight speech contexts
+
+    - PR 6260: fix(transports): fade in-flight playout audio on interruption and prevent shutdown hangs
+
+    - PR 6240: fix(gemini-live): close the bot turn on a tool call so EndFrame isn''t held for 30s
+
+    - PR 6155: fix(turns): keep frames queued behind a turn-opening transcript
+
+    - PR 6150: fix: keep user idle detection suppressed while tools are pending
+
+    - PR 6098: fix(runner): treat blank PIPECAT_WEBSOCKET_AUTH as unconfigured
+
+    - PR 6052: fix(pipeline): let a cancel overtake a stuck EndFrame or StopFrame
+
+    - PR 6050: fix(aggregators): hold a mid-turn LLM run until the user turn ends
+
+    - PR 6044: fix(evals): resample user audio to the transport''s input rate
+
+    - PR 6037: fix(gemini-live): end active reply on disconnect
+
+    - PR 6028: fix(sarvam): reconnect SarvamSTTService when its websocket drops
+
+    - PR 5994: fix(tracing): count cached tokens in gen_ai.usage.input_tokens
+
+    - PR 5947: fix(transports): report websocket client connect timeouts and failed sends
+
+    - PR 5930: fix(transports): an interruption no longer cancels in-flight uninterruptible output or loses the
+
+    - PR 5929: fix(openai): bound stalled Responses WebSocket streams
+
+    - PR 5926: fix: retain STT events before VAD stop
+
+    - PR 5925: fix: deliver RTVI send-text to realtime LLMs
+
+    - PR 5924: fix: suppress stale turn completion replies
+
+    - PR 5915: fix(mistral): keep parallel tool results together
+
+    - PR 5888: fix(elevenlabs): close idle context before disconnect
+
+    - PR 5858: fix(mistral): treat a closed connection as disconnected
+
+    - PR 5855: fix(perplexity): keep tool calls when merging consecutive assistant messages
+
+    - PR 5801: fix(openai): forward Responses refusal deltas
+
+    - PR 5728: fix(utils): handle identical pattern-pair delimiters
+
+    - PR 5721: fix(workers): cancel jobs when interrupted during context exit
+
+    - PR 5651: fix(openai): preserve Responses WebSocket failure metadata
+
+    - PR 5650: fix(workers): remove readiness watches when the wait ends
+
+    - PR 5644: fix(openai): send the context''s tool_choice to the Responses API
+
+    - PR 5619: fix(openai): skip unfinished function calls after a terminal WebSocket stream error
+
+    - PR 5573: fix(tts): don''t hold upstream frames behind the speaking pause
+
+    - PR 5506: fix(smallwebrtc): fade queued audio on interruption
+
+    - PR 5500: Fix SyncParallelPipeline system frame duplication
+
+    - PR 5497: fix(gemini-live): answer a tool call that outlived its session
+
+    - PR 5486: fix(vad): evaluate the VAD thresholds per analysis frame and honor speech_activity_period
+
+    - PR 5467: fix(openai): scope Responses reasoning context
+
+    - PR 5453: fix(turns): clear speaking state on muted stop frames
+
+    - PR 5355: fix: gate OpenAI Realtime audio until session ready
+
+    - PR 5342: fix(openai): accumulate streamed tool calls by index
+
+    - PR 5336: fix(utils): honor every configured tag pair in parse_start_end_tags
+
+    - PR 5323: fix(tts): don''t append un-rendered force-complete text to the LLM context
+
+    - PR 5310: fix(inworld): configure interruption text fallback
+
+    - PR 5300: fix: resume paused processing after interruption
+
+    - PR 5286: fix(observers): cancel stale end-of-turn timer when a new turn starts
+
+    - PR 5238: fix(aggregators): do not start LLM run from incomplete-turn markers
+
+    - PR 5212: fix(text): read numbers with a leading zero digit-by-digit
+
+    - PR 5211: fix: bound PipelineWorker._wait_for_pipeline_end for EndFrame/StopFrame
+
+    - PR 5175: fix(aggregators): don''t carry a closed turn''s aggregation into the next user turn
+
+    - PR 5167: fix: remove default model from AzureLLMSettings
+
+    - PR 5160: fix: lifecycle frames (EndFrame, CancelFrame) bypass frame-processing pause on teardown
+
+    - PR 5071: fix(audio-buffer-processor): stop double-counting stall+burst gaps
+
+    - PR 5033: fix(simli): don''t gate video consumer on the audio resampler event
+
+    - PR 5008: Fix: forward already-spoken TTS text before interruption discards it
+
+    - PR 4965: fix(pipeline): fix ParallelPipeline lifecycle sync corrupted by internally-pushed lifecycle fram
+
+    - PR 4959: fix(flows/actions): set _ongoing_actions_finished_event at ActionManager init
+
+    - PR 4957: Fix race condition in LLMAssistantAggregator
+
+    - PR 4945: fix(aggregators): fix double LLM run on parallel tool calls with a lagging sibling
+
+    - PR 4943: fix(bus): buffer BusBridgeProcessor frames received before StartFrame
+
+    - PR 4931: fix(gemini-live): trigger greeting when initial context has only a system instruction
+
+    - PR 4798: fix: DeepgramSageMaker STT/TTS silently ignored runtime settings updates (#4737, #4739)
+
+    - PR 4797: fix: GladiaSTTService silently ignores runtime settings updates (#4719)
+
+    - PR 4771: fix(llm_service): refresh _base_system_instruction on delta-declared system_instruction
+
+    - PR 4754: fix(sarvam): recompute TTS config on model update_settings
+
+    - PR 4745: Fix GeminiLiveLLMService ignoring runtime settings updates
+
+    - PR 4740: Fix DeepgramSageMakerTTSService ignoring runtime settings updates
+
+    - PR 4720: Fix GladiaSTTService silently ignoring runtime settings updates
+
+    - PR 4625: mistral/adapter: don''t pad trailing tool or prefix empty trailing assistant
+
+    - PR 4595: fix: check all tag pairs in parse_start_end_tags
+
+    - PR 4566: fix: avoid tracing-context AttributeError in service decorators
+
+    - PR 4508: Fix TaskManager.cancel_task silently suppressing self-cancellation
+
+    - PR 4437: fix(whatsapp): tolerate Meta terminate-error payload variants
+
+    - PR 4366: fix: send realtime input after tool_result so Gemini 3.x runs inference
+
+    - issue 6613: [BUG] test_a_dropped_connection_is_replaced_before_the_next_turn fails deterministically on W
+
+    - issue 6336: [Bug] Gemini Live missing toolCallCancellation and goAway handlers, plus reconnect state loss
+
+    - issue 6100: Rename RTVI pipeline text messages as debug messages, off by default in 2.0
+
+    - issue 5843: Feature request: expose provider response/request ids (OpenAI Responses, Deepgram, ElevenLabs
+
+    - issue 4829: [Detail Bug] Pipeline can deadlock on interruption while paused and processing an Uninterrupt'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3
