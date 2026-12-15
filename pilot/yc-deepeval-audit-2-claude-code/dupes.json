@@ -1,0 +1,195 @@
+{
+  "yc-deepeval-audit-2": {
+    "files": [
+      "deepeval/benchmarks/mmlu/mmlu.py"
+    ],
+    "names": [
+      "MMLU",
+      "shots_dataset"
+    ],
+    "hits": [
+      {
+        "number": 3939,
+        "title": "fix(benchmarks): compare batch_predict lengths with != instead of is not",
+        "url": "https://github.com/confident-ai/deepeval/pull/3939",
+        "kind": "pr",
+        "matched": "MMLU",
+        "same_file": true
+      },
+      {
+        "number": 3073,
+        "title": "feat: add optional logprob scoring to the MMLU benchmark",
+        "url": "https://github.com/confident-ai/deepeval/pull/3073",
+        "kind": "pr",
+        "matched": "MMLU",
+        "same_file": true
+      },
+      {
+        "number": 3236,
+        "title": "fix(mmlu): use per-task few-shot examples",
+        "url": "https://github.com/confident-ai/deepeval/pull/3236",
+        "kind": "pr",
+        "matched": "MMLU",
+        "same_file": true
+      },
+      {
+        "number": 2887,
+        "title": "fix(mmlu): improve custom model response handling",
+        "url": "https://github.com/confident-ai/deepeval/pull/2887",
+        "kind": "pr",
+        "matched": "MMLU",
+        "same_file": true
+      },
+      {
+        "number": 2983,
+        "title": "fix: use != instead of is not for length comparisons in batch_predict",
+        "url": "https://github.com/confident-ai/deepeval/pull/2983",
+        "kind": "pr",
+        "matched": "MMLU",
+        "same_file": true
+      },
+      {
+        "number": 3095,
+        "title": "fix: benchmark batch prediction length comparisons",
+        "url": "https://github.com/confident-ai/deepeval/pull/3095",
+        "kind": "pr",
+        "matched": "#2982",
+        "same_file": true
+      },
+      {
+        "number": 3880,
+        "title": "fix(benchmarks): validate batch sizes before evaluation",
+        "url": "https://github.com/confident-ai/deepeval/pull/3880",
+        "kind": "pr",
+        "matched": "MMLU",
+        "same_file": false
+      },
+      {
+        "number": 3988,
+        "title": "fix(benchmarks): separate BBQ few-shot examples in the prompt",
+        "url": "https://github.com/confident-ai/deepeval/pull/3988",
+        "kind": "pr",
+        "matched": "MMLU",
+        "same_file": false
+      },
+      {
+        "number": 2980,
+        "title": "feat(benchmarks): add MMLU-Pro benchmark",
+        "url": "https://github.com/confident-ai/deepeval/pull/2980",
+        "kind": "pr",
+        "matched": "MMLU",
+        "same_file": false
+      },
+      {
+        "number": 3152,
+        "title": "fix(models/llms): resolve batch_generate issue in OllamaModel",
+        "url": "https://github.com/confident-ai/deepeval/pull/3152",
+        "kind": "pr",
+        "matched": "MMLU",
+        "same_file": false
+      },
+      {
+        "number": 3529,
+        "title": "fix(benchmarks): score EquityMedQA without inverting BiasMetric and over all goldens",
+        "url": "https://github.com/confident-ai/deepeval/pull/3529",
+        "kind": "pr",
+        "matched": "MMLU",
+        "same_file": false
+      },
+      {
+        "number": 2772,
+        "title": "fix: use `is not None` for shots_dataset checks in GSM8K and HellaSwag benchmarks",
+        "url": "https://github.com/confident-ai/deepeval/pull/2772",
+        "kind": "pr",
+        "matched": "shots_dataset",
+        "same_file": false
+      },
+      {
+        "number": 3345,
+        "title": "fix(benchmarks): evaluate ARC on the test split",
+        "url": "https://github.com/confident-ai/deepeval/pull/3345",
+        "kind": "pr",
+        "matched": "#3344",
+        "same_file": false
+      },
+      {
+        "number": 2427,
+        "title": "docs: fix incorrect import path for MMLUTask in benchmarks docs",
+        "url": "https://github.com/confident-ai/deepeval/pull/2427",
+        "kind": "pr",
+        "matched": "#1284",
+        "same_file": false
+      },
+      {
+        "number": 838,
+        "title": "MMLU stopped working",
+        "url": "https://github.com/confident-ai/deepeval/issues/838",
+        "kind": "issue",
+        "matched": "MMLU"
+      },
+      {
+        "number": 3987,
+        "title": "BBQ few-shot examples run together in the prompt",
+        "url": "https://github.com/confident-ai/deepeval/issues/3987",
+        "kind": "issue",
+        "matched": "MMLU"
+      },
+      {
+        "number": 3235,
+        "title": "MMLU reuses the first task's few-shot examples across subjects",
+        "url": "https://github.com/confident-ai/deepeval/issues/3235",
+        "kind": "issue",
+        "matched": "MMLU"
+      },
+      {
+        "number": 702,
+        "title": "Support batching for custom models",
+        "url": "https://github.com/confident-ai/deepeval/issues/702",
+        "kind": "issue",
+        "matched": "MMLU"
+      },
+      {
+        "number": 2982,
+        "title": "Six benchmarks use 'is not' instead of '!=' for length comparison in batch_predict",
+        "url": "https://github.com/confident-ai/deepeval/issues/2982",
+        "kind": "issue",
+        "matched": "MMLU"
+      },
+      {
+        "number": 3344,
+        "title": "`ARC()` at its defaults evaluates the `train` split, and all five hardcoded few-shot exemplars are items in it",
+        "url": "https://github.com/confident-ai/deepeval/issues/3344",
+        "kind": "issue",
+        "matched": "MMLU"
+      },
+      {
+        "number": 2311,
+        "title": "Supporting logprobs in benchmarks",
+        "url": "https://github.com/confident-ai/deepeval/issues/2311",
+        "kind": "issue",
+        "matched": "MMLU"
+      },
+      {
+        "number": 508,
+        "title": "Support popular benchmarks",
+        "url": "https://github.com/confident-ai/deepeval/issues/508",
+        "kind": "issue",
+        "matched": "MMLU"
+      },
+      {
+        "number": 1284,
+        "title": "Benchmarks introduction does setup wrong",
+        "url": "https://github.com/confident-ai/deepeval/issues/1284",
+        "kind": "issue",
+        "matched": "MMLU"
+      },
+      {
+        "number": 819,
+        "title": "accuracy always comes 0, might be a bug in my code i am unable to find.",
+        "url": "https://github.com/confident-ai/deepeval/issues/819",
+        "kind": "issue",
+        "matched": "MMLU"
+      }
+    ]
+  }
+}

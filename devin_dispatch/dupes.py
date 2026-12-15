@@ -63,7 +63,7 @@ def find_dupes(repo: str, files: list[str], names: list[str],
     return sorted(seen.values(), key=lambda h: (not h.get("same_file"), h["kind"] != "pr"))
 
 
-def known_work(repo: str, limit: int = 400, max_chars: int = 30000,
+def known_work(repo: str, limit: int = 200, max_chars: int = 30000,
                gh: Callable[[list[str]], list[dict[str, Any]]] = _gh) -> str | None:
     """A prompt rule listing the repo's open PRs and issues, so a bug hunt skips bugs someone already reported.
 
@@ -72,7 +72,8 @@ def known_work(repo: str, limit: int = 400, max_chars: int = 30000,
     """
     titles = []
     for kind in ("pr", "issue"):
-        for item in gh([kind, "list", "--repo", repo, "--state", "open", "--limit", str(limit),
+        # every open PR (only fix-like titles are kept, so this stays small); the newest issues
+        for item in gh([kind, "list", "--repo", repo, "--state", "open", "--limit", str(1000 if kind == "pr" else limit),
                         "--json", "number,title"]):
             # busy repos have hundreds open: keep bug reports and fixes, drop dependency bumps, features, docs
             if kind == "pr" and not re.search(r"\b(fix|bug|correct|preserve|handle|reject|prevent)", item["title"], re.I):

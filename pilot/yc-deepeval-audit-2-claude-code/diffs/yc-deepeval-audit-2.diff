@@ -1,0 +1,73 @@
+diff --git a/deepeval/benchmarks/mmlu/mmlu.py b/deepeval/benchmarks/mmlu/mmlu.py
+index 3b385c2..5356a76 100644
+--- a/deepeval/benchmarks/mmlu/mmlu.py
++++ b/deepeval/benchmarks/mmlu/mmlu.py
+@@ -264,14 +264,10 @@ class MMLU(DeepEvalBaseBenchmark):
+         )
+         self.dataset = dataset
+ 
+-        # If dataset has not been previously loaded, construct
+-        # dataset of examples and save as instance var (to save time)
+-        if not self.shots_dataset:
+-            train_set = dataset["dev"]
+-            shots_set = []
+-            for data in train_set:
+-                shots_set.append(data)
+-            self.shots_dataset = shots_set
++        # Few-shot examples come from this task's own dev split. They must be
++        # rebuilt for every task, otherwise later tasks would be prompted with
++        # the first task's examples under their own subject heading.
++        self.shots_dataset = [data for data in dataset["dev"]]
+ 
+         # Construct test set
+         goldens: List[Golden] = []
+diff --git a/tests/test_core/test_mmlu_shots.py b/tests/test_core/test_mmlu_shots.py
+new file mode 100644
+index 0000000..c22d71a
+--- /dev/null
++++ b/tests/test_core/test_mmlu_shots.py
+@@ -0,0 +1,44 @@
++import sys
++import types
++
++from deepeval.benchmarks import MMLU
++from deepeval.benchmarks.mmlu.task import MMLUTask
++from deepeval.benchmarks.mmlu.template import MMLUTemplate
++
++
++def _subject_dataset(subject: str) -> dict:
++    row = lambda tag: {
++        "question": f"{subject} {tag}?",
++        "choices": ["a", "b", "c", "d"],
++        "answer": 0,
++    }
++    return {"dev": [row(f"dev{i}") for i in range(5)], "test": [row("test")]}
++
++
++def test_mmlu_few_shots_come_from_the_task_being_evaluated(monkeypatch):
++    subjects = {
++        MMLUTask.ABSTRACT_ALGEBRA.value: _subject_dataset("algebra"),
++        MMLUTask.ANATOMY.value: _subject_dataset("anatomy"),
++    }
++    fake_datasets = types.SimpleNamespace(
++        load_dataset=lambda _name, subject: subjects[subject]
++    )
++    monkeypatch.setitem(sys.modules, "datasets", fake_datasets)
++
++    # Skip __init__ (it needs pandas); only the shot bookkeeping is under test.
++    benchmark = object.__new__(MMLU)
++    benchmark.shots_dataset = None
++    benchmark.n_shots = 1
++
++    prompts = {}
++    for task in (MMLUTask.ABSTRACT_ALGEBRA, MMLUTask.ANATOMY):
++        golden = benchmark.load_benchmark_dataset(task)[0]
++        prompts[task] = MMLUTemplate.generate_output(
++            input=golden.input,
++            train_set=benchmark.shots_dataset,
++            task=task,
++            n_shots=benchmark.n_shots,
++        )
++
++    assert "anatomy dev0?" in prompts[MMLUTask.ANATOMY]
++    assert "algebra" not in prompts[MMLUTask.ANATOMY]
