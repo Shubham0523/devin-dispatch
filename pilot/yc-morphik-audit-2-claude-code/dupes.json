@@ -1,0 +1,11 @@
+{
+  "yc-morphik-audit-2": {
+    "files": [
+      "core/utils/typed_metadata.py"
+    ],
+    "names": [
+      "_coerce_decimal"
+    ],
+    "hits": []
+  }
+}

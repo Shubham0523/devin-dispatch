@@ -31,7 +31,18 @@ tasks:
     (dates, numbers, booleans), document projection, document download/content-type handling, local storage paths, or the
     XML/text/email parsers. A filter that matches the wrong documents, lossy type coercion, or a path that escapes its storage
     root are the kind of bug users hit.'
-  acceptance:
+  acceptance: &id001
   - A new test that fails on the base commit and passes with the fix
   - The existing test suite still passes
+  max_budget_usd: 3
+- id: yc-morphik-audit-2
+  repo: morphik-org/morphik-core
+  type: audit
+  title: 'Bug hunt: morphik-org/morphik-core (second pass, told about open PRs/issues)'
+  description: 'Morphik (YC X25): multimodal RAG for documents. Hunt for one real, provable bug in code that runs without
+    a database: metadata filter parsing and SQL building (core/services or core/database filter code), typed metadata coercion
+    (dates, numbers, booleans), document projection, document download/content-type handling, local storage paths, or the
+    XML/text/email parsers. A filter that matches the wrong documents, lossy type coercion, or a path that escapes its storage
+    root are the kind of bug users hit.'
+  acceptance: *id001
   max_budget_usd: 3

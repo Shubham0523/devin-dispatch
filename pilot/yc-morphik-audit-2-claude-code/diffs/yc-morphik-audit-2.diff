@@ -1,0 +1,34 @@
+diff --git a/core/tests/unit/test_typed_metadata.py b/core/tests/unit/test_typed_metadata.py
+index 198c339..4cb84b9 100644
+--- a/core/tests/unit/test_typed_metadata.py
++++ b/core/tests/unit/test_typed_metadata.py
+@@ -175,6 +175,15 @@ class TestNormalizeMetadata:
+         assert normalized["from_decimal"] == "777.77"
+         assert all(t == "decimal" for t in types.values())
+ 
++    def test_decimal_preserves_digits_beyond_default_precision(self):
++        """Decimals with more than 28 significant digits must not be rounded."""
++        text = "12345678901234567890123456789012345.123456789"
++        normalized, _ = _normalize_values({"value": text}, {"value": "decimal"})
++        assert normalized["value"] == text
++
++        normalized, _ = _normalize_values({"value": "1234.5600"}, {"value": "decimal"})
++        assert normalized["value"] == "1234.56"
++
+     def test_decimal_normalization(self):
+         """Test that decimals are normalized (trailing zeros removed)."""
+         metadata = {"value": "1234.5600"}
+diff --git a/core/utils/typed_metadata.py b/core/utils/typed_metadata.py
+index 307dc82..b49a859 100644
+--- a/core/utils/typed_metadata.py
++++ b/core/utils/typed_metadata.py
+@@ -258,7 +258,8 @@ def _coerce_decimal(value: Any, field: str) -> str:
+     except (InvalidOperation, ValueError) as exc:  # noqa: BLE001
+         raise TypedMetadataError(f"Metadata field '{field}' expects a decimal-compatible value.") from exc
+ 
+-    decimal_text = format(decimal_value.normalize(), "f")
++    # Avoid Decimal.normalize(): it rounds to the context precision (28 digits) and corrupts longer values.
++    decimal_text = format(decimal_value, "f")
+     if "." in decimal_text:
+         decimal_text = decimal_text.rstrip("0").rstrip(".")
+     return decimal_text or "0"
