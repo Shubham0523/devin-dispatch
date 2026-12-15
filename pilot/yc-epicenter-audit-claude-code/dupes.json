@@ -1,0 +1,13 @@
+{
+  "yc-epicenter-audit": {
+    "files": [
+      "packages/core/src/disk.ts"
+    ],
+    "names": [
+      "replaceFile",
+      "realpathSync",
+      "unlessMissing"
+    ],
+    "hits": []
+  }
+}

@@ -1,0 +1,92 @@
+diff --git a/packages/core/src/data.test.ts b/packages/core/src/data.test.ts
+index 6926640..64a2bda 100644
+--- a/packages/core/src/data.test.ts
++++ b/packages/core/src/data.test.ts
+@@ -1,5 +1,5 @@
+ import { afterEach, expect, test } from 'bun:test';
+-import { existsSync } from 'node:fs';
++import { existsSync, lstatSync, symlinkSync } from 'node:fs';
+ import {
+ 	mkdir,
+ 	mkdtemp,
+@@ -243,3 +243,19 @@ test('a key or field name that cannot be a folder or a front matter line is refu
+ 		}),
+ 	).toThrow('reserves the field "id"');
+ });
++
++test('a patch writes through a linked record and keeps the link', async () => {
++	const home = await tempHome();
++	const { watches } = defineData(home, data);
++	await mkdir(join(home, 'data/watches'), { recursive: true });
++	await mkdir(join(home, 'elsewhere'));
++	const target = join(home, 'elsewhere/tokyo.md');
++	const link = join(home, 'data/watches/tokyo.md');
++	await writeFile(target, '---\nto: "Tokyo"\n---\nnotes\n');
++	symlinkSync(target, link);
++	expectOk(await watches.patch('tokyo', { nights: 4 }));
++	expect(lstatSync(link).isSymbolicLink()).toBe(true);
++	expect(await readFile(target, 'utf8')).toBe(
++		'---\nto: "Tokyo"\nnights: 4\n---\nnotes\n',
++	);
++});
+diff --git a/packages/core/src/disk.test.ts b/packages/core/src/disk.test.ts
+index 5cfb257..928bf43 100644
+--- a/packages/core/src/disk.test.ts
++++ b/packages/core/src/disk.test.ts
+@@ -1,5 +1,11 @@
+ import { afterEach, expect, test } from 'bun:test';
+-import { chmodSync, mkdirSync, statSync } from 'node:fs';
++import {
++	chmodSync,
++	lstatSync,
++	mkdirSync,
++	statSync,
++	symlinkSync,
++} from 'node:fs';
+ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+@@ -55,3 +61,15 @@ test('a failed replaceFile keeps the old file and leaves no temporary file', asy
+ 	expect(statSync(blocked).isDirectory()).toBe(true);
+ 	expect(await readdir(join(home, 'held'))).toEqual([]);
+ });
++
++test('replaceFile writes through a link and leaves the link in place', async () => {
++	const home = await tempFolder();
++	const target = join(home, 'elsewhere/real.md');
++	const link = join(home, 'data/notes/a.md');
++	replaceFile(target, 'first');
++	mkdirSync(join(home, 'data/notes'), { recursive: true });
++	symlinkSync(target, link);
++	replaceFile(link, 'second');
++	expect(lstatSync(link).isSymbolicLink()).toBe(true);
++	expect(await readFile(target, 'utf8')).toBe('second');
++});
+diff --git a/packages/core/src/disk.ts b/packages/core/src/disk.ts
+index 3c17a80..5f8995b 100644
+--- a/packages/core/src/disk.ts
++++ b/packages/core/src/disk.ts
+@@ -13,6 +13,7 @@ import {
+ 	mkdirSync,
+ 	readdirSync,
+ 	readFileSync,
++	realpathSync,
+ 	renameSync,
+ 	rmSync,
+ 	unlinkSync,
+@@ -79,10 +80,13 @@ export const builtUi = (home: string, app: string) =>
+  * The bytes wait in `temp`, which must be on the same disk as `path`.
+  */
+ export function replaceFile(
+-	path: string,
++	link: string,
+ 	content: string | Uint8Array,
+-	temp = join(dirname(path), '.tmp'),
++	temp?: string,
+ ) {
++	// A rename over a link replaces the link, so write where the link leads.
++	const path = unlessMissing(() => realpathSync(link)) ?? link;
++	temp ??= join(dirname(path), '.tmp');
+ 	mkdirSync(temp, { recursive: true });
+ 	mkdirSync(dirname(path), { recursive: true });
+ 	const held = join(temp, randomUUID());
