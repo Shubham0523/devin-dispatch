@@ -52,3 +52,21 @@ def find_dupes(repo: str, files: list[str], names: list[str],
             pr_files = gh(["pr", "view", hit["url"], "--json", "files", "--jq", "[.files[].path]"])
             hit["same_file"] = bool(set(pr_files) & set(files)) if isinstance(pr_files, list) else False
     return sorted(seen.values(), key=lambda h: (not h.get("same_file"), h["kind"] != "pr"))
+
+
+def known_work(repo: str, limit: int = 60,
+               gh: Callable[[list[str]], list[dict[str, Any]]] = _gh) -> str | None:
+    """A prompt rule listing the repo's open PRs and issues, so a bug hunt skips bugs someone already reported.
+
+    Three of the first seven YC bug hunts found a real bug that already had an open PR; checking after the run
+    (`dupes`) catches that but wastes the run.
+    """
+    titles = []
+    for kind in ("pr", "issue"):
+        for item in gh([kind, "list", "--repo", repo, "--state", "open", "--limit", str(limit),
+                        "--json", "number,title"]):
+            titles.append(f"#{item['number']} {item['title']}")
+    if not titles:
+        return None
+    return ("These bugs are already reported or being fixed upstream (open PRs and issues). Do not pick one of "
+            "them, or anything in the same function they touch; find a different bug: " + " | ".join(titles))

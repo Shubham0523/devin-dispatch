@@ -1,0 +1,37 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync --quiet --python 3.12
+- uv pip install --quiet --python "$VENV/bin/python" pytest pytest-asyncio
+verify:
+- POSTGRES_URI=postgresql+asyncpg://x:x@127.0.0.1:1/x "$VENV/bin/python" -m pytest core/tests/unit/test_backup_tool.py core/tests/unit/test_document_download.py
+  core/tests/unit/test_document_projection.py core/tests/unit/test_local_storage.py core/tests/unit/test_metadata_filters.py
+  core/tests/unit/test_typed_metadata.py core/tests/unit/test_request_models.py core/tests/unit/test_s3_credentials.py core/tests/unit/test_managed_auth.py
+  core/tests/unit/test_xml_chunker.py core/tests/unit/test_text_and_email_parsing.py core/tests/unit/test_legacy_office_parsing.py
+  core/tests/unit/test_libreoffice.py -q -p no:cacheprovider 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Follow CLAUDE.md. No Postgres, Redis or network: stay in code that runs without them. Put the new test in the matching
+  core/tests/unit/test_*.py file.'
+tasks:
+- id: yc-morphik-audit
+  repo: morphik-org/morphik-core
+  type: audit
+  title: 'Bug hunt: morphik-org/morphik-core'
+  description: 'Morphik (YC X25): multimodal RAG for documents. Hunt for one real, provable bug in code that runs without
+    a database: metadata filter parsing and SQL building (core/services or core/database filter code), typed metadata coercion
+    (dates, numbers, booleans), document projection, document download/content-type handling, local storage paths, or the
+    XML/text/email parsers. A filter that matches the wrong documents, lossy type coercion, or a path that escapes its storage
+    root are the kind of bug users hit.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suite still passes
+  max_budget_usd: 3

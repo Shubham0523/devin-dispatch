@@ -1,0 +1,20 @@
+{
+  "yc-morphik-audit": {
+    "files": [
+      "core/utils/typed_metadata.py"
+    ],
+    "names": [
+      "_coerce_number"
+    ],
+    "hits": [
+      {
+        "number": 405,
+        "title": "fix: reject non-finite numeric metadata supplied as strings",
+        "url": "https://github.com/morphik-org/morphik-core/pull/405",
+        "kind": "pr",
+        "matched": "_coerce_number",
+        "same_file": true
+      }
+    ]
+  }
+}

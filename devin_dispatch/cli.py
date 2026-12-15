@@ -35,12 +35,18 @@ def run(
     allow_domain: list[str] = typer.Option([], help="claude-code only, with --sandbox: a domain the agent may reach"),
     allow_local: bool = typer.Option(False, help="claude-code only, with --sandbox: allow binding localhost ports (test servers)"),
     dry_run: bool = typer.Option(False, help="Print the prompts and exit without running anything"),
+    known: bool = typer.Option(True, help="audit tasks: tell the agent the repo's open PRs/issues so it skips known bugs"),
 ) -> None:
     if agent not in AGENT_NAMES:
         raise typer.BadParameter(f"--agent must be one of {sorted(AGENT_NAMES)}")
     tasks = load_tasks(tasks_file)
     if only:
         tasks = [t for t in tasks if t.id in set(only)]
+    if known:
+        from .dupes import known_work
+        for t in tasks:
+            if t.type == "audit" and (rule := known_work(t.repo)):
+                t.extra_rules = [*t.extra_rules, rule]
     if dry_run:
         for t in tasks:
             typer.echo(f"===== {t.id} =====\n{t.to_prompt(agent=agent)}\n")

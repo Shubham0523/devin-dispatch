@@ -123,3 +123,11 @@ def test_hunk_names_skip_ts_export_keywords():
     from devin_dispatch.dupes import _HUNK_FN
     diff = "@@ -15,7 +15,7 @@ export const SESSION_TRAILER_TOKEN = 'x'\n@@ -1 +1 @@ export async function parseTrailer(a)\n"
     assert _HUNK_FN.findall(diff) == ["SESSION_TRAILER_TOKEN", "parseTrailer"]
+
+
+def test_known_work_lists_open_prs_and_issues():
+    from devin_dispatch.dupes import known_work
+    gh = lambda args: [{"number": 4, "title": "Fix x"}] if args[0] == "pr" else [{"number": 9, "title": "x breaks"}]
+    rule = known_work("o/r", gh=gh)
+    assert "#4 Fix x | #9 x breaks" in rule and "Do not pick" in rule
+    assert known_work("o/r", gh=lambda a: []) is None

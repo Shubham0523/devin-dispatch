@@ -1,0 +1,52 @@
+diff --git a/core/tests/unit/test_typed_metadata.py b/core/tests/unit/test_typed_metadata.py
+index 198c339..d5eac9d 100644
+--- a/core/tests/unit/test_typed_metadata.py
++++ b/core/tests/unit/test_typed_metadata.py
+@@ -157,6 +157,12 @@ class TestNormalizeMetadata:
+         with pytest.raises(TypedMetadataError, match="cannot store NaN or infinite"):
+             _normalize_values({"value": float("inf")}, {"value": "number"})
+ 
++    @pytest.mark.parametrize("raw", ["nan", "inf", "-Infinity", "1e999", Decimal("NaN"), Decimal("Infinity")])
++    def test_number_coercion_rejects_non_finite_strings_and_decimals(self, raw):
++        """Non-finite values must be rejected whether given as strings or Decimals."""
++        with pytest.raises(TypedMetadataError, match="cannot store NaN or infinite"):
++            _normalize_values({"value": raw}, {"value": "number"})
++
+     def test_decimal_coercion(self):
+         """Test decimal coercion from various types."""
+         metadata = {
+diff --git a/core/utils/typed_metadata.py b/core/utils/typed_metadata.py
+index 307dc82..b30718a 100644
+--- a/core/utils/typed_metadata.py
++++ b/core/utils/typed_metadata.py
+@@ -229,7 +229,7 @@ def _coerce_number(value: Any, field: str) -> int | float:
+         return value
+ 
+     if isinstance(value, Decimal):
+-        return float(value)
++        return _require_finite(float(value), field)
+ 
+     if isinstance(value, str):
+         text = value.strip()
+@@ -238,13 +238,20 @@ def _coerce_number(value: Any, field: str) -> int | float:
+         try:
+             if all(ch.isdigit() or ch in {"+", "-", "_"} for ch in text.replace("_", "")) and "." not in text:
+                 return int(text.replace("_", ""))
+-            return float(text)
++            parsed = float(text)
+         except ValueError as exc:  # noqa: BLE001
+             raise TypedMetadataError(f"Metadata field '{field}' expects a numeric value.") from exc
++        return _require_finite(parsed, field)
+ 
+     raise TypedMetadataError(f"Metadata field '{field}' expects a numeric value.")
+ 
+ 
++def _require_finite(value: float, field: str) -> float:
++    if math.isnan(value) or math.isinf(value):
++        raise TypedMetadataError(f"Metadata field '{field}' cannot store NaN or infinite values.")
++    return value
++
++
+ def _coerce_decimal(value: Any, field: str) -> str:
+     try:
+         if isinstance(value, Decimal):
