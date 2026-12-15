@@ -1,0 +1,24 @@
+{
+  "yc-posthog-js-audit": {
+    "files": [
+      "packages/ai/src/vercel/middleware.ts"
+    ],
+    "names": [
+      "wrapVercelLanguageModel",
+      "doGenerate",
+      "modelId",
+      "responseModelId",
+      "mergedOptions",
+      "posthogModelOverride"
+    ],
+    "hits": [
+      {
+        "number": 3674,
+        "title": "support for ai sdk v7 and generate image",
+        "url": "https://github.com/PostHog/posthog-js/issues/3674",
+        "kind": "issue",
+        "matched": "doGenerate"
+      }
+    ]
+  }
+}

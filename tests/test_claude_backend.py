@@ -342,3 +342,10 @@ def test_deno_failures_are_parsed():
     assert "catalog cache hits respect the mode" in failing_tests(out)
     assert "engine: a run settles" not in failing_tests(out)
     assert not {n for n in failing_tests(out) if "221" in n or n == "|"}
+
+
+def test_coloured_vitest_failures_are_parsed():
+    from devin_dispatch.backends import failing_tests
+    out = ("\x1b[31m\x1b[1m\x1b[7m FAIL \x1b[27m\x1b[22m\x1b[39m tests/a.test.ts\x1b[2m > \x1b[22mSuite\x1b[2m > "
+           "\x1b[22mkeeps the model\n")
+    assert failing_tests(out) == {"tests/a.test.ts > Suite > keeps the model"}

@@ -1,0 +1,85 @@
+diff --git a/.changeset/vercel-stream-response-model.md b/.changeset/vercel-stream-response-model.md
+new file mode 100644
+index 0000000..0ccd8d3
+--- /dev/null
++++ b/.changeset/vercel-stream-response-model.md
+@@ -0,0 +1,5 @@
++---
++'@posthog/ai': patch
++---
++
++Record the model named by a Vercel AI SDK stream's response-metadata part as `$ai_model`, as doGenerate already does
+diff --git a/packages/ai/src/vercel/middleware.ts b/packages/ai/src/vercel/middleware.ts
+index d0b2406..efab6f2 100644
+--- a/packages/ai/src/vercel/middleware.ts
++++ b/packages/ai/src/vercel/middleware.ts
+@@ -714,7 +714,9 @@ export const wrapVercelLanguageModel = <T extends VercelLanguageModel>(
+           ...mapVercelParams(params),
+         }
+ 
+-        const modelId = mergedOptions.posthogModelOverride ?? model.modelId
++        // A router or gateway reports the model that served the call in a response-metadata part, the
++        // way doGenerate reports it in result.response.modelId.
++        let responseModelId: string | undefined
+         const provider = mergedOptions.posthogProviderOverride ?? extractProvider(model)
+         const availableTools = extractAvailableToolCalls('vercel', params)
+         const baseURL = extractBaseURL(model)
+@@ -807,6 +809,10 @@ export const wrapVercelLanguageModel = <T extends VercelLanguageModel>(
+               generatedSources.push(mapSource(chunk))
+             }
+ 
++            if (chunk.type === 'response-metadata' && chunk.modelId) {
++              responseModelId = chunk.modelId
++            }
++
+             if (chunk.type === 'error') {
+               hasInBandError = true
+               inBandError = chunk.error
+@@ -840,6 +846,7 @@ export const wrapVercelLanguageModel = <T extends VercelLanguageModel>(
+             }
+ 
+             finalizationPromise = (async () => {
++              const modelId = mergedOptions.posthogModelOverride ?? responseModelId ?? model.modelId
+               const latency = (Date.now() - startTime) / 1000
+               const timeToFirstToken = firstTokenTime !== undefined ? (firstTokenTime - startTime) / 1000 : undefined
+               const content: OutputContentItem[] = []
+@@ -955,7 +962,7 @@ export const wrapVercelLanguageModel = <T extends VercelLanguageModel>(
+         } catch (error: unknown) {
+           await captureStreamGeneration({
+             ...baseOptions,
+-            model: modelId,
++            model: mergedOptions.posthogModelOverride ?? model.modelId,
+             provider: provider,
+             input: privacyMode ? '' : mapVercelPrompt(params.prompt as LanguageModelPrompt, phClient),
+             output: [],
+diff --git a/packages/ai/tests/vercel.test.ts b/packages/ai/tests/vercel.test.ts
+index 3cf2c3e..e6a0502 100644
+--- a/packages/ai/tests/vercel.test.ts
++++ b/packages/ai/tests/vercel.test.ts
+@@ -1120,6 +1120,26 @@ describe('Vercel AI SDK - Dual Version Support', () => {
+       ])
+     })
+ 
++    it.each(['v2', 'v3'] as const)(
++      'should capture the model named by a %s stream response-metadata part, as doGenerate does',
++      async (version) => {
++        const streamModel = createMockStreamingModel(version, [
++          { type: 'response-metadata' as const, modelId: 'gpt-4o-2024-08-06' },
++          { type: 'text-delta' as const, id: 'text-1', delta: 'hi' },
++        ] as any)
++        const result = await withTracing(streamModel, mockPostHogClient, { posthogDistinctId: 'test-user' }).doStream({
++          prompt: [],
++        })
++        const reader = result.stream.getReader()
++        while (!(await reader.read()).done) {}
++        await flushPromises()
++
++        const calls = (mockPostHogClient.capture as vi.Mock).mock.calls
++        expect(calls).toHaveLength(1)
++        expect(calls[0][0].properties.$ai_model).toBe('gpt-4o-2024-08-06')
++      }
++    )
++
+     it.each(['v2', 'v3'] as const)('should capture a %s stream that only emits sources', async (version) => {
+       const streamModel = createMockStreamingModel(version, [
+         { type: 'source' as const, sourceType: 'url' as const, id: 'src-1', url: 'https://a.dev', title: 'A' },

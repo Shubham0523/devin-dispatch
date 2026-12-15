@@ -130,7 +130,11 @@ _FAIL_LINE = re.compile(r"^(?:(?:FAILED|ERROR) (?!\|)(\S+)| FAIL  (.+?)\s*$|✖ 
                         r"|(\S.*?) \.\.\. FAILED(?: \([\d.]+\w+\))?\s*$)", re.M)
 
 
+_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
 def failing_tests(output: str) -> set[str]:
+    output = _ANSI.sub("", output)  # CI=1 makes vitest print colours even into a pipe
     names = {next(g for g in m.groups() if g) for m in _FAIL_LINE.finditer(output)}
     return {n for n in names if not n.endswith(":")}  # "✖ failing tests:" is node's summary header, not a test
 

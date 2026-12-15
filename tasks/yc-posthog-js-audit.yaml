@@ -4,7 +4,7 @@ env:
   NODE_OPTIONS: --no-experimental-webstorage
 setup:
 - pnpm install --frozen-lockfile --ignore-scripts --silent
-- npx turbo run build --filter=@posthog/ai --filter=posthog-node --filter=@posthog/mcp >/dev/null 2>&1
+- npx turbo run build --force --filter=@posthog/ai --filter=posthog-node --filter=@posthog/mcp >/dev/null 2>&1
 verify:
 - cd packages/ai && npx vitest run 2>&1
 - cd packages/node && npx vitest run 2>&1
