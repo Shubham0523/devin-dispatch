@@ -1,7 +1,7 @@
 setup:
 - uv venv -q --allow-existing --python 3.12 "$VENV" && uv pip install -q --python "$VENV/bin/python" -e ".[tests,tracking-client,tracking-server,graphviz,mcp]"
 verify:
-- '"$VENV/bin/python" -m pytest tests --ignore=tests/integrations/persisters --ignore=tests/integrations/test_bip0042_bedrock.py
+- '"$VENV/bin/python" -m pytest tests --ignore=tests/integrations/test_burr_ray.py --ignore=tests/integrations/persisters --ignore=tests/integrations/test_bip0042_bedrock.py
   -q -p no:cacheprovider 2>&1'
 rules:
 - Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.

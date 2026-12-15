@@ -1,0 +1,294 @@
+{
+  "yc-burr-audit": {
+    "files": [
+      "burr/core/application.py"
+    ],
+    "names": [
+      "ApplicationBuilder",
+      "state_persister",
+      "extra_adapters",
+      "adapter_set",
+      "lifecycle_adapters"
+    ],
+    "hits": [
+      {
+        "number": 1086,
+        "title": "test(core): cover saved action validation with explicit graphs",
+        "url": "https://github.com/apache/burr/pull/1086",
+        "kind": "pr",
+        "matched": "ApplicationBuilder",
+        "same_file": true
+      },
+      {
+        "number": 796,
+        "title": "feat(core): exception transitions via on_error capture and wildcard routing (#30)",
+        "url": "https://github.com/apache/burr/pull/796",
+        "kind": "pr",
+        "matched": "ApplicationBuilder",
+        "same_file": true
+      },
+      {
+        "number": 1095,
+        "title": "feat: application tags, stored with every tracker and filterable in the UI, REST API and MCP",
+        "url": "https://github.com/apache/burr/pull/1095",
+        "kind": "pr",
+        "matched": "ApplicationBuilder",
+        "same_file": true
+      },
+      {
+        "number": 602,
+        "title": "Looking for feedback: adds interceptor lifecycle hook",
+        "url": "https://github.com/apache/burr/pull/602",
+        "kind": "pr",
+        "matched": "adapter_set",
+        "same_file": true
+      },
+      {
+        "number": 1076,
+        "title": "fix(core): prevent duplicate post-step lifecycle dispatch on hook failure",
+        "url": "https://github.com/apache/burr/pull/1076",
+        "kind": "pr",
+        "matched": "#1075",
+        "same_file": true
+      },
+      {
+        "number": 995,
+        "title": "fix(core): process and validate inputs before pre_run_step in astep (#979)",
+        "url": "https://github.com/apache/burr/pull/995",
+        "kind": "pr",
+        "matched": "#979",
+        "same_file": true
+      },
+      {
+        "number": 1018,
+        "title": "fix(core): process inputs before pre_run_step in the streaming entry points",
+        "url": "https://github.com/apache/burr/pull/1018",
+        "kind": "pr",
+        "matched": "#979",
+        "same_file": true
+      },
+      {
+        "number": 1019,
+        "title": "fix(core): process inputs before pre_run_step in stream_result and astream_result (#1017)",
+        "url": "https://github.com/apache/burr/pull/1019",
+        "kind": "pr",
+        "matched": "#979",
+        "same_file": true
+      },
+      {
+        "number": 980,
+        "title": "fix(core): process inputs before astep lifecycle hooks",
+        "url": "https://github.com/apache/burr/pull/980",
+        "kind": "pr",
+        "matched": "#979",
+        "same_file": true
+      },
+      {
+        "number": 1000,
+        "title": "fix(core): only end a stream that was actually started",
+        "url": "https://github.com/apache/burr/pull/1000",
+        "kind": "pr",
+        "matched": "#979",
+        "same_file": true
+      },
+      {
+        "number": 1059,
+        "title": "fix(core): report unknown saved actions when resuming an application",
+        "url": "https://github.com/apache/burr/pull/1059",
+        "kind": "pr",
+        "matched": "#1020",
+        "same_file": true
+      },
+      {
+        "number": 1021,
+        "title": "fix(core): start at the default entrypoint when resume_at_next_action is False",
+        "url": "https://github.com/apache/burr/pull/1021",
+        "kind": "pr",
+        "matched": "#1020",
+        "same_file": true
+      },
+      {
+        "number": 1045,
+        "title": "feat(core): aggregate artifact store and async serde integration",
+        "url": "https://github.com/apache/burr/pull/1045",
+        "kind": "pr",
+        "matched": "#1063",
+        "same_file": true
+      },
+      {
+        "number": 1016,
+        "title": "fix(core): only end a stream that was actually started",
+        "url": "https://github.com/apache/burr/pull/1016",
+        "kind": "pr",
+        "matched": "#999",
+        "same_file": true
+      },
+      {
+        "number": 1033,
+        "title": "fix(core): report a streaming step's own error, not the caller's or a hook's",
+        "url": "https://github.com/apache/burr/pull/1033",
+        "kind": "pr",
+        "matched": "#999",
+        "same_file": true
+      },
+      {
+        "number": 946,
+        "title": "fix(tracking): validate app ids in the local tracking client",
+        "url": "https://github.com/apache/burr/pull/946",
+        "kind": "pr",
+        "matched": "ApplicationBuilder",
+        "same_file": false
+      },
+      {
+        "number": 906,
+        "title": "fix(core): reject transitions after defaults",
+        "url": "https://github.com/apache/burr/pull/906",
+        "kind": "pr",
+        "matched": "ApplicationBuilder",
+        "same_file": false
+      },
+      {
+        "number": 932,
+        "title": "Add Google Sheets state persister",
+        "url": "https://github.com/apache/burr/pull/932",
+        "kind": "pr",
+        "matched": "ApplicationBuilder",
+        "same_file": false
+      },
+      {
+        "number": 983,
+        "title": "fix: normalize default partitions in in-memory persisters",
+        "url": "https://github.com/apache/burr/pull/983",
+        "kind": "pr",
+        "matched": "ApplicationBuilder",
+        "same_file": false
+      },
+      {
+        "number": 997,
+        "title": "fix(serde): round-trip tuples and sets in persisted state",
+        "url": "https://github.com/apache/burr/pull/997",
+        "kind": "pr",
+        "matched": "ApplicationBuilder",
+        "same_file": false
+      },
+      {
+        "number": 903,
+        "title": "Add agent-supervisor example",
+        "url": "https://github.com/apache/burr/pull/903",
+        "kind": "pr",
+        "matched": "ApplicationBuilder",
+        "same_file": false
+      },
+      {
+        "number": 1046,
+        "title": "fix(tracking): isolate local tracking state by partition key",
+        "url": "https://github.com/apache/burr/pull/1046",
+        "kind": "pr",
+        "matched": "ApplicationBuilder",
+        "same_file": false
+      },
+      {
+        "number": 1064,
+        "title": "fix(tracking): distinguish incomplete step observations in MCP tools",
+        "url": "https://github.com/apache/burr/pull/1064",
+        "kind": "pr",
+        "matched": "#1062",
+        "same_file": false
+      },
+      {
+        "number": 947,
+        "title": "fix(core): bound arithmetic and sequence sizes in safe_expr",
+        "url": "https://github.com/apache/burr/pull/947",
+        "kind": "pr",
+        "matched": "#436",
+        "same_file": false
+      },
+      {
+        "number": 1052,
+        "title": "docs: record video thumbnail provenance; remove unlicensed images",
+        "url": "https://github.com/apache/burr/pull/1052",
+        "kind": "pr",
+        "matched": "#30",
+        "same_file": false
+      },
+      {
+        "number": 810,
+        "title": "docs: add dedicated Burr UI server documentation (issue #272)",
+        "url": "https://github.com/apache/burr/pull/810",
+        "kind": "pr",
+        "matched": "#30",
+        "same_file": false
+      },
+      {
+        "number": 1075,
+        "title": "Non-streaming halt paths can dispatch post_run_step twice when a lifecycle hook raises",
+        "url": "https://github.com/apache/burr/issues/1075",
+        "kind": "issue",
+        "matched": "ApplicationBuilder"
+      },
+      {
+        "number": 979,
+        "title": "astep() passes unprocessed inputs to pre_run_step hooks",
+        "url": "https://github.com/apache/burr/issues/979",
+        "kind": "issue",
+        "matched": "ApplicationBuilder"
+      },
+      {
+        "number": 1020,
+        "title": "`initialize_from(resume_at_next_action=False)` does not go back to the entrypoint",
+        "url": "https://github.com/apache/burr/issues/1020",
+        "kind": "issue",
+        "matched": "ApplicationBuilder"
+      },
+      {
+        "number": 1062,
+        "title": "MCP inspection can report fabricated state changes for unfinished steps",
+        "url": "https://github.com/apache/burr/issues/1062",
+        "kind": "issue",
+        "matched": "ApplicationBuilder"
+      },
+      {
+        "number": 1063,
+        "title": "Non-positive MCP pagination limits can return unintended results",
+        "url": "https://github.com/apache/burr/issues/1063",
+        "kind": "issue",
+        "matched": "ApplicationBuilder"
+      },
+      {
+        "number": 999,
+        "title": "astream_result() masks action exceptions with a tracker KeyError when the action is non-streaming",
+        "url": "https://github.com/apache/burr/issues/999",
+        "kind": "issue",
+        "matched": "ApplicationBuilder"
+      },
+      {
+        "number": 1007,
+        "title": "stream_result()/astream_result() process inputs twice when halting on a non-streaming action",
+        "url": "https://github.com/apache/burr/issues/1007",
+        "kind": "issue",
+        "matched": "ApplicationBuilder"
+      },
+      {
+        "number": 1017,
+        "title": "stream_result()/astream_result() fire pre_run_step before inputs are processed",
+        "url": "https://github.com/apache/burr/issues/1017",
+        "kind": "issue",
+        "matched": "ApplicationBuilder"
+      },
+      {
+        "number": 436,
+        "title": "Add `condition` to `halt_after` / `halt_before`",
+        "url": "https://github.com/apache/burr/issues/436",
+        "kind": "issue",
+        "matched": "ApplicationBuilder"
+      },
+      {
+        "number": 30,
+        "title": "Add exception transitions",
+        "url": "https://github.com/apache/burr/issues/30",
+        "kind": "issue",
+        "matched": "ApplicationBuilder"
+      }
+    ]
+  }
+}
