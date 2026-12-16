@@ -6,3 +6,5 @@
   OpenDocument, RTF, email, EPUB and Excel files. Nothing it could prove with a failing test.
 - Not searched: research, dataset recipes and coding traces. It did not run the repo's test suite.
 - Nothing to open upstream.
+
+**Note, Dec 16:** this run was started without `--sandbox` by mistake, so many of the agent's commands were refused. Repeated later.

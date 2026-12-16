@@ -8,3 +8,5 @@ He prefers to keep the parser simple, and `name = "O'Brien"` works.
   `test_*.py`. Run by hand, the new test fails on the old code and passes with the fix.
 - What changed in the tool: the known-work list and `dupes` now include PRs that were closed without merging.
 - Cost $0.73.
+
+**Note, Dec 16:** this run was started without `--sandbox` by mistake, so many of the agent's commands were refused. Repeated later.

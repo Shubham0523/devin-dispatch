@@ -1,0 +1,49 @@
+env:
+  GEMINI_API_KEY: ''
+  OPENAI_API_KEY: ''
+  APIFY_TOKEN: ''
+  CRAWLEE_PURGE_ON_START: 'true'
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync --quiet --all-extras --python 3.12
+verify:
+- '"$VENV/bin/python" -m pytest tests/unit -q -p no:cacheprovider --timeout 120 -n 4 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network (localhost is allowed). Dependencies are already installed.
+- Find ONE real bug a user or operator would hit. Not style, not a refactor, not a hypothetical. Prefer correctness bugs in
+  money, auth, parsing, retries, or data loss.
+- 'Prove it first: write a test in the repo''s existing test framework that FAILS on the current code. Then make the smallest
+  fix that makes it pass. Run the full test suite before and after.'
+- 'Prove the trigger too: show that the bad input really reaches this code, by running the real caller or library that produces
+  it. If you could only build the input by hand, it is not proven: keep looking, or say so.'
+- If after a real search you find no bug you can prove with a failing test, change nothing and say so under blockers. A false
+  bug is worse than none.
+- 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
+  how a user hits it, the failing test name.'
+- 'Commit message: Conventional Commit (fix:).'
+- 'Run tests with `"$VENV/bin/python" -m pytest tests/unit/<path> -q -p no:cacheprovider`. No network, no browser, no real
+  Apify account. Redis, MySQL and PostgreSQL are not running: use the memory, file system or SQLite storage.'
+- First run one existing test file. If you can't run tests at all, stop and say so straight away.
+- 'Work in src/crawlee: storages and storage_clients (memory, file system, SQLite), request_loaders (sitemap, request list,
+  tandem), _utils (urls, robots, sitemap, file export, recurring tasks), sessions, proxy_configuration, _request.py, router,
+  statistics, _autoscaling, HTTP crawlers (enqueue_links, strategies, limits).'
+- 'Prefer bugs an ordinary user hits: URLs skipped or crawled twice, links resolved wrongly, data lost or misordered in an
+  export, limits or filters ignored, state lost after a restart. Say how common the trigger is.'
+- 'A behavior that a docstring or existing test describes on purpose is not a bug. Do not propose API or breaking changes.'
+- 'Follow AGENTS.md and CONTRIBUTING.md closely: flat test functions with a one-line docstring, pytest.param with ids, ASCII
+  only, comments describe what the code does now, never the old bug. Format with ruff, type check with ty.'
+- 'Cover every line you change: the tests must fail when any one changed place is reverted.'
+- Also list every other reader of any value your fix changes, and say why none of them gets worse.
+- 'Review your own fix for regressions: list inputs that worked before and check they still give the same result.'
+- If the bug is a security issue, say so clearly at the start of your summary.
+tasks:
+- id: apify-crawlee-python-audit
+  repo: apify/crawlee-python
+  type: audit
+  title: 'Bug hunt: Crawlee for Python (Apify)'
+  description: 'Crawlee for Python: a web scraping and crawling framework that collects data for AI and RAG. It queues URLs,
+    fetches pages, follows links, handles retries, sessions and proxies, and stores results. Hunt for one real, provable bug.'
+  acceptance:
+  - A new test that fails on the base commit and passes with the fix
+  - The existing test suites have no new failures
+  max_budget_usd: 3

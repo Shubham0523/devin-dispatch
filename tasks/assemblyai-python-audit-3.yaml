@@ -24,7 +24,7 @@ rules:
 - 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
   how a user hits it, the failing test name.'
 - 'Commit message: Conventional Commit (fix:).'
-- 'Run tests with `../venvs/assemblyai-python-audit-2/bin/python -m pytest tests/unit/<file> -q -p no:cacheprovider` (type the path as shown; the shell may reject `$VENV`). All 1253 pass before your change.
+- 'Run tests with `../venvs/assemblyai-python-audit-3/bin/python -m pytest tests/unit/<file> -q -p no:cacheprovider` (type the path as shown; the shell may reject `$VENV`). All 1253 pass before your change.
   Use pytest-httpx or a local websocket server, never the real API.'
 - First run one existing test file. If you can't run tests at all, stop and say so straight away.
 - 'Work in assemblyai/: prerecorded/v2, streaming/v3 (client, async client, extras), sync/v1, dictation/v1, tts/v1,
@@ -45,7 +45,7 @@ rules:
 - 'Review your own fix for regressions: list inputs that worked before and check they still give the same result.'
 - If the bug is a security issue, say so clearly at the start of your summary.
 tasks:
-- id: assemblyai-python-audit-2
+- id: assemblyai-python-audit-3
   repo: AssemblyAI/assemblyai-python-sdk
   type: audit
   title: 'Bug hunt 2: AssemblyAI Python SDK'

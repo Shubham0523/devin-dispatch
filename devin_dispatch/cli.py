@@ -31,9 +31,9 @@ def run(
     workdir: Path = typer.Option(None, help="local agents: where repos and worktrees live"),
     budget_usd: float = typer.Option(2.0, help="claude-code only: spend cap per task"),
     model: str = typer.Option(None, help="claude-code only"),
-    sandbox: bool = typer.Option(False, help="claude-code: Bash in an OS sandbox, no network. gemini: agy --sandbox (terminal limits, network not cut)"),
+    sandbox: bool | None = typer.Option(None, help="claude-code: Bash in an OS sandbox, no network (default on; without it most commands need an approval nobody is there to give). gemini: agy --sandbox (terminal limits, network not cut)"),
     allow_domain: list[str] = typer.Option([], help="claude-code only, with --sandbox: a domain the agent may reach"),
-    allow_local: bool = typer.Option(False, help="claude-code only, with --sandbox: allow binding localhost ports (test servers)"),
+    allow_local: bool = typer.Option(True, help="claude-code only, with --sandbox: allow binding localhost ports (test servers)"),
     dry_run: bool = typer.Option(False, help="Print the prompts and exit without running anything"),
     known: bool = typer.Option(True, help="audit tasks: tell the agent the repo's open PRs/issues so it skips known bugs"),
 ) -> None:
@@ -65,10 +65,10 @@ def run(
         setup = (yaml.safe_load(tasks_file.read_text()) or {}).get("setup", [])
         common = dict(budget_usd=budget_usd, timeout_seconds=(timeout_minutes or 45) * 60, setup=setup, model=model)
         if agent == "gemini":
-            backend = GeminiBackend(workdir, log.parent / "diffs", sandbox=sandbox, **common)
+            backend = GeminiBackend(workdir, log.parent / "diffs", sandbox=bool(sandbox), **common)
         else:
             backend = ClaudeCodeBackend(workdir, log.parent / "diffs", **common, allow_local=allow_local,
-                                        sandbox_domains=list(allow_domain) if sandbox else None)
+                                        sandbox_domains=None if sandbox is False else list(allow_domain))
         concurrency = concurrency or 1
 
     def show(r: dict) -> None:
