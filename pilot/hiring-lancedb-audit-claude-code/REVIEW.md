@@ -1,6 +1,6 @@
 # LanceDB Python bug hunt
 
-**Result:** real bug, fix proven. Claude Code, $2.03. PR opened: https://github.com/lancedb/lancedb/pull/5860
+**Result:** real bug, fix proven. Claude Code, $2.03. Merged 16 Dec 2026: https://github.com/lancedb/lancedb/pull/5860
 
 **Bug:** `where(..., prefilter=False)` asks LanceDB to filter after the search. On full-text and hybrid search, adding a
 second `where()` without `prefilter` silently switched it back to filtering before. Vector search already kept the setting.
