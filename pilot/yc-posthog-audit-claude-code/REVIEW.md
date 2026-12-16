@@ -10,3 +10,5 @@
 
 **Update, Dec 15:** PR opened, PostHog/posthog-python#1386. Retested on current main with real NumPy and pandas against a local
 server. The original fix failed PostHog's mypy check, so the number checks were split up.
+
+**Merged, Dec 15:** PostHog/posthog-python#1386.

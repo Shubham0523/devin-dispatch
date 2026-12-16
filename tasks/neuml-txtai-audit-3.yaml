@@ -30,7 +30,7 @@ rules:
 - 'Before finishing, review your diff adversarially (would a maintainer agree this is a bug?). In your summary give: the bug,
   how a user hits it, the failing test name.'
 - 'Commit message: Conventional Commit (fix:).'
-- 'Run tests from test/python with `PYTHONPATH=../../src/python:. "$VENV/bin/python" -m pytest <file> -q -p no:cacheprovider`.
+- 'Run tests from test/python with `../../../venvs/neuml-txtai-audit-3/bin/python -m pytest <file> -q -p no:cacheprovider` (type the path as shown; the shell may reject `$VENV`).
   Tests that load a Hugging Face model or files under /tmp/txtai fail here before your change: ignore those. Your own test must
   need no model, no network and no API key.'
 - 'To build an index without a model, use keyword or sparse scoring with content, or an external `transform` function that
@@ -54,7 +54,7 @@ rules:
 - 'Review your own fix for regressions: list inputs that worked before and check they still give the same result.'
 - If the bug is a security issue, say so clearly at the start of your summary.
 tasks:
-- id: neuml-txtai-audit-2
+- id: neuml-txtai-audit-3
   repo: neuml/txtai
   type: audit
   title: 'Bug hunt 2: txtai (NeuML)'

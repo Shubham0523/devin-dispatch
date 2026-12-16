@@ -16,3 +16,5 @@ hand still wins.
 - Mutation check 1 of 2: no test for a stream that reports an empty model name. Add one before the PR.
 - Cost $1.49. Self-report correct. The harness first said `verify_failed`: it could not read coloured test output, and the
   task reused a cached build that lacked a generated file. Both fixed.
+
+**Merged, Dec 15:** PostHog/posthog-js#6214.
