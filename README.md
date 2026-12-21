@@ -4,7 +4,7 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 
 ## Results so far
 
-**13 pull requests merged by other companies' maintainers:**
+**14 pull requests merged by other companies' maintainers:**
 
 | Project | What was fixed |
 |---|---|
@@ -21,6 +21,7 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 | [Traccia #111](https://github.com/traccia-ai/traccia-py/pull/111) | The token check before an AI call missed input given as a list of messages, images included |
 | [Taskdesk #2203](https://github.com/taskdeskdev/taskdesk/pull/2203) | Two files with the same name arriving together: one overwrote the other |
 | [Taskdesk #2221](https://github.com/taskdeskdev/taskdesk/pull/2221) | The nightly memory job read teammates' messages as if they were the person's own |
+| [Taskdesk #6398](https://github.com/dreamshiftdev/dreamshift/pull/6398) | Moving a chat to a new server could cut a message in half an emoji, which strict AI APIs then refuse |
 
 10 more are open. Claude Code wrote the fixes. For the newest ones it also did the review and opened the pull requests, with my go-ahead.
 
