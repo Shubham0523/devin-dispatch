@@ -4,7 +4,7 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 
 ## Results so far
 
-**12 pull requests merged by other companies' maintainers:**
+**13 pull requests merged by other companies' maintainers:**
 
 | Project | What was fixed |
 |---|---|
@@ -18,10 +18,11 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 | [Lucebox #1178](https://github.com/Luce-Org/lucebox/pull/1178) | A CI check skipped undocumented settings when a path like `models/*.gguf` came before them |
 | [Reflex #8175](https://github.com/reflex-dev/reflex/pull/8175) | Faster compile: components share one color-mode provider instead of each building its own |
 | [Joggernaut #79](https://github.com/usejog/joggernaut/pull/79) | The leak check missed a leak that came after an allowed address on the same line |
+| [Traccia #111](https://github.com/traccia-ai/traccia-py/pull/111) | The token check before an AI call missed input given as a list of messages, images included |
 | [Taskdesk #2203](https://github.com/taskdeskdev/taskdesk/pull/2203) | Two files with the same name arriving together: one overwrote the other |
 | [Taskdesk #2221](https://github.com/taskdeskdev/taskdesk/pull/2221) | The nightly memory job read teammates' messages as if they were the person's own |
 
-11 more are open. Claude Code wrote the fixes. For the newest ones it also did the review and opened the pull requests, with my go-ahead.
+10 more are open. Claude Code wrote the fixes. For the newest ones it also did the review and opened the pull requests, with my go-ahead.
 
 **What the runs showed:**
 - The agent's own "tests pass" claim was right in only 37 of 59 checked runs. That is why the tool runs the tests itself.
