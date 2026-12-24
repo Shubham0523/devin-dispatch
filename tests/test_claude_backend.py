@@ -396,3 +396,32 @@ def test_unreadable_failure_on_original_code_is_noted(env):
 def test_saved_output_hides_the_home_folder(env):
     v = env["make"]("success").run(task(verify=[f"echo {Path.home()}/repo ok"]))["verification"]
     assert v["tail"].strip() == "~/repo ok"
+
+
+TAP = """TAP version 13
+# outer thing
+ok 1 - one is one
+not ok 2 - one is two
+  ---
+    actual: 1
+  ...
+# inner
+not ok 3 - inner bad
+not ok 4 - later # TODO not written yet
+
+1..4
+# tests 4
+# fail  3
+"""
+
+
+def test_failing_tests_reads_tap_output():
+    from devin_dispatch.backends import failing_tests
+    assert failing_tests(TAP) == {"outer thing › one is two", "inner › inner bad"}
+    assert failing_tests("not ok 1 - said by something that is not TAP\n") == set()
+
+
+def test_saved_output_hides_local_network_addresses():
+    from devin_dispatch.backends import _public
+    assert _public("Network: http://192.168.4.7:8000\n") == "Network: http://<local address>:8000\n"
+    assert _public("version 10.1.2, http://127.0.0.1:3000") == "version 10.1.2, http://127.0.0.1:3000"

@@ -1,0 +1,36 @@
+setup:
+- uv venv --clear -q -p 3.13 "$VENV" && uv pip install -q -p "$VENV/bin/python" -r requirements.txt -r dev-requirements.txt -e .
+verify:
+- '"$VENV/bin/python" -m pytest -q -rf -p no:cacheprovider 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network. Dependencies are already installed in $VENV (Python 3.13). Run tests with "$VENV/bin/python" -m pytest.
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass.
+- The library supports Python 3.9 to 3.14, so the fix must work on all of them.
+- Do not edit CHANGELOG.md (release-please writes it). Use a Conventional Commit message of type fix.
+- Keep the change minimal and match the surrounding code style.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: honeybadger-local-variables
+  repo: honeybadger-io/honeybadger-python
+  type: bugfix
+  issue_url: https://github.com/honeybadger-io/honeybadger-python/issues/198
+  title: Local variables are not a dict on Python 3.13, and filtering them changes the app's own data
+  description: >-
+    With report_local_variables=True, create_payload in honeybadger/payload.py passes the frame's f_locals to filter_dict in
+    honeybadger/utils.py. (1) On Python 3.13 and later, f_locals of a function is a FrameLocalsProxy, not a dict (PEP 667).
+    filter_dict returns anything that is not exactly a dict unchanged, so params_filters is not applied, and the JSON encoder
+    then sends the whole thing as one repr string. This is what issue 198 reports. (2) On every version, filter_dict edits
+    nested dicts in place, so reporting an error overwrites the application's own data. Checked on Python 3.12, with a local
+    variable user = {"name": "ann", "password": "x"}, after create_payload the application's user["password"] is "[FILTERED]".
+    The payload must hold a plain dict with the filters applied, and the reported function's variables must be unchanged.
+    Look at every caller of filter_dict before changing how it works, because at least one (contrib/aws_lambda.py) ignores its
+    return value. Local variables can hold objects that cannot be deep-copied. The existing test
+    test_create_payload_with_local_variables wraps its assertion in pytest.raises(Exception), so it cannot fail; make it a
+    real test.
+  acceptance:
+  - On Python 3.13, local_variables in the payload is a plain dict with params_filters applied, with a test that fails without the change
+  - Reporting an error does not change nested dicts held by the application's local variables, with a test that fails without the change
+  - The existing test suite passes, including mypy
+  max_budget_usd: 2

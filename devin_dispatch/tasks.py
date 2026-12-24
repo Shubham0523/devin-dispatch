@@ -1,7 +1,7 @@
 """Task backlog: loading tasks and turning them into well-scoped Devin prompts."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -101,6 +101,11 @@ def load_tasks(path: str | Path) -> list[Task]:
     env = data.get("env", {}) if isinstance(data, dict) else {}
     if not isinstance(env, dict) or not all(isinstance(v, str) for v in env.values()):
         raise ValueError("env must map names to strings; quote numbers")
+    known = {f.name for f in fields(Task)}
+    for i in items:
+        unknown = sorted(set(i) - known)
+        if unknown:
+            raise ValueError(f"task {i.get('id', '?')}: unknown field {unknown[0]!r}; known fields: {', '.join(sorted(known))}")
     tasks = [Task(**{"extra_rules": rules, "verify": verify, "env": env, **item}) for item in items]
     ids = [t.id for t in tasks]
     dupes = {i for i in ids if ids.count(i) > 1}

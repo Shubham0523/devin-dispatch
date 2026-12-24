@@ -1,0 +1,31 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync --locked --all-extras -q
+verify:
+- '"$VENV/bin/python" -m pytest tests/extract_bench/evaluation -q -rf 2>&1'
+- '"$VENV/bin/ruff" format --check && "$VENV/bin/ruff" check'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network. Dependencies are already installed in $VENV. Run tests with "$VENV/bin/python" -m pytest.
+- Prove it first. Write a pytest test that fails on the current code for the reason described, then make the smallest fix that makes it pass.
+- Keep the change minimal and match the surrounding code style. Check whether the repo expects a CHANGELOG entry for scoring fixes, and add one if it does.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: extractbench-identity-key
+  repo: run-llama/ExtractBench
+  type: bugfix
+  title: Rows with numeric identity keys longer than 6 digits are paired with the wrong row
+  description: >-
+    _identity_cell_key in src/extract_bench/evaluation/metrics/extract/json_subset_match.py turns numeric identity cells into
+    text with format(float(value), "g"), which keeps only 6 significant digits. 464287200, 464287465 and 464287655 (all-digit
+    CUSIPs of three iShares funds, in the style of the match_by:cusip example in docs/advanced-usage.md) all become 4.64287e+08,
+    so rows declared with match_by are treated as having the same identity and are paired in the order they appear. Checked with
+    json_subset_match_score: a correct extraction whose rows are in a different order scores below 1.0 when the ids have 7 or
+    more digits, and exactly 1.0 when they have 3. array_record_match_metric.py uses the same helper. Different numbers must get
+    different keys, whatever their length, including integers too large for a float to hold exactly. Equal numbers written
+    differently must still match, as the docstring promises (100, "100.00", "1,000" and 1000, 100.0).
+  acceptance:
+  - Rows whose numeric identity cells differ only after the sixth digit are paired by their own identity, with a test that fails without the change
+  - Equal numbers written differently still get the same key, with a test
+  - The existing tests under tests/extract_bench/evaluation pass
+  max_budget_usd: 2

@@ -148,3 +148,15 @@ def test_run_summary_shows_the_agents_warnings_and_missing_proof():
     assert "read before sending: a leading comment is no longer recognised" in out
     clean = {**r, "verification": {"passed": True, "proof": {"proven": True, "tests": ["a"]}}, "self_report": None}
     assert run_summary(clean) == "t1: verified (0.9 USD)"
+
+
+def test_mistake_in_a_task_file_is_one_line(tmp_path):
+    from typer.testing import CliRunner
+
+    from devin_dispatch.cli import app
+    f = tmp_path / "t.yaml"
+    f.write_text("tasks:\n- {id: a, repo: o/r, type: bugfix, title: t, description: d, issue: 198}\n")
+    r = CliRunner().invoke(app, ["run", str(f), "--agent", "claude-code", "--dry-run"])
+    assert r.exit_code == 2
+    assert "task a: unknown field 'issue'; known fields:" in r.output and "issue_url" in r.output
+    assert "Traceback" not in r.output

@@ -143,11 +143,35 @@ def _mocha_failures(output: str) -> set[str]:
             for section in _MOCHA_SUMMARY.split(output)[1:] for entry in _MOCHA_ENTRY.findall(section)}
 
 
+# TAP (zora, tape, tap): "# group" lines, then "not ok 2 - what was checked"; todo and skipped ones don't count
+_TAP_LINE = re.compile(r"^\s*(?:# (?!Subtest: )(?P<group>.+?)|not ok \d+(?: -)? (?P<name>.+?))\s*$", re.M)
+
+
+def _tap_failures(output: str) -> set[str]:
+    if not re.search(r"^TAP version \d+", output, re.M):
+        return set()
+    names, group = set(), None
+    for m in _TAP_LINE.finditer(output):
+        if m["group"]:
+            group = m["group"]
+        elif not re.search(r"# (todo|skip)\b", m["name"], re.I):
+            names.add(f"{group} › {m['name']}" if group else m["name"])
+    return names
+
+
 def failing_tests(output: str) -> set[str]:
     output = _ANSI.sub("", output)  # CI=1 makes vitest print colours even into a pipe
     names = {next(g for g in m.groups() if g) for m in _FAIL_LINE.finditer(output)}
-    names |= _mocha_failures(output)
+    names |= _mocha_failures(output) | _tap_failures(output)
     return {n for n in names if not n.endswith(":")}  # "✖ failing tests:" is node's summary header, not a test
+
+
+_LAN_IP = re.compile(r"\b(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?=[:/\s]|$)")
+
+
+def _public(text: str) -> str:
+    """Saved output gets published: hide the home folder and this machine's address on the local network."""
+    return _LAN_IP.sub("<local address>", text.replace(str(Path.home()), "~"))
 
 
 def _run_cmds(commands: list[str], cwd: Path, env: dict[str, str], timeout: float) -> tuple[list[dict], str]:
@@ -361,7 +385,7 @@ def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: flo
     the tests should catch.
     """
     ran, out = _run_cmds(commands, cwd, env, timeout)
-    result = {"passed": all(c["rc"] == 0 for c in ran), "commands": ran, "tail": out[-1500:].replace(str(Path.home()), "~")}
+    result = {"passed": all(c["rc"] == 0 for c in ran), "commands": ran, "tail": _public(out[-1500:])}
     if not base_sha:
         return result
     if result["passed"]:

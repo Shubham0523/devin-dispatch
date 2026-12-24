@@ -1,0 +1,32 @@
+setup:
+- npm ci --no-audit --no-fund
+- mkdir -p "$VENV" && printf '%s\n' "const pw = require(require.resolve('playwright-core', {paths:[process.cwd()]}));" "const launch = pw.chromium.launch.bind(pw.chromium);" "pw.chromium.launch = o => launch({...o, channel:undefined, executablePath:process.env.CHROMIUM_SHELL});" > "$VENV/use-shell.cjs"
+verify:
+- cd packages/spotify-audio-element && CHROMIUM_SHELL="$(ls -d ~/Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell | tail -1)" NODE_OPTIONS="--require \"$VENV/use-shell.cjs\"" npx wet test 2>&1
+- cd packages/spotify-audio-element && npm run lint 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network and no browser in the sandbox, so `npm test` cannot run there. The harness runs the browser tests after you finish. Check your logic in Node instead, where the element's static getTemplateHTML({src}) works without a DOM.
+- 'Tests live in packages/spotify-audio-element/test/test.js (zora, run in a browser). New tests must not depend on Spotify answering: check the markup or the iframe src, not playback.'
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass.
+- Do not edit CHANGELOG.md or package versions (release-please writes them). Use a Conventional Commit message such as fix(spotify-audio-element).
+- Keep the change minimal and match the surrounding code style.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: mux-spotify-links
+  repo: muxinc/media-elements
+  type: bugfix
+  title: spotify-audio loads embed/null/null for Spotify links that have a language prefix
+  description: >-
+    Outside the US, the Spotify web player's address has a language prefix, for example
+    https://open.spotify.com/intl-de/track/1w6xZrdQzIEVxLBf4vkEoB. MATCH_SRC in
+    packages/spotify-audio-element/spotify-audio-element.js does not allow for that prefix, so the match is null and
+    serializeIframeUrl builds https://open.spotify.com/embed/null/null, which Spotify answers with 404. In the same way, an
+    embed address such as https://open.spotify.com/embed/track/1w6xZrdQzIEVxLBf4vkEoB, which is what Spotify's own "Embed
+    track" code contains, becomes https://open.spotify.com/embed/embed/track, also a 404. Prefixes can have more than one part
+    (intl-pt-BR style), so do not assume two letters. Links that work today must keep producing exactly the same iframe address.
+  acceptance:
+  - A src with an intl- prefix and a src that is already an embed address both load the same iframe address as the plain link, with tests that fail without the change
+  - Links without a prefix produce the same iframe address as before
+  - Lint passes
+  max_budget_usd: 2

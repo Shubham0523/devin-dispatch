@@ -13,9 +13,18 @@ from .backends import ClaudeCodeBackend, DevinBackend, GeminiBackend, claim_chec
 from .client import DEFAULT_BASE_URL, DevinClient
 from .report import head_to_head, load_results, pr_table, refresh_prs, summarise, to_markdown, track_logs
 from .runner import already_done, run_all
-from .tasks import AGENT_NAMES, load_tasks
+from .tasks import AGENT_NAMES, Task, load_tasks
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
+
+
+def read_tasks(path: Path) -> list[Task]:
+    """A mistake in the task file is the user's to fix: say what it is in one line, without a traceback."""
+    try:
+        return load_tasks(path)
+    except (ValueError, yaml.YAMLError) as e:
+        typer.echo(f"{path}: {e}", err=True)
+        raise typer.Exit(2) from None
 
 
 @app.command()
@@ -39,7 +48,7 @@ def run(
 ) -> None:
     if agent not in AGENT_NAMES:
         raise typer.BadParameter(f"--agent must be one of {sorted(AGENT_NAMES)}")
-    tasks = load_tasks(tasks_file)
+    tasks = read_tasks(tasks_file)
     if only:
         tasks = [t for t in tasks if t.id in set(only)]
     if known:
@@ -100,7 +109,7 @@ def verify(tasks_file: Path = typer.Argument(...),
            workdir: Path = typer.Option(..., help="--workdir that run used"),
            mutate: int = typer.Option(0, help="Mutation-check each proven fix with up to N mutants (0 = off)")) -> None:
     """Re-check a finished run with the task file's verify commands. Writes verified.jsonl next to the log."""
-    tasks = {t.id: t for t in load_tasks(tasks_file)}
+    tasks = {t.id: t for t in read_tasks(tasks_file)}
     rows, missing = [], []
     for r in load_results(log):
         t = tasks.get(r["task_id"])
@@ -279,7 +288,7 @@ def report(log: Path = typer.Option(Path("results/results.jsonl")), out: Path | 
 def check(tasks_file: Path) -> None:
     """Show which task issues are still open and have no linked PR. Read-only; needs `gh`."""
     typer.echo("task\tissue\tstate\tassignees\tlinked PRs\tverdict")
-    for t in load_tasks(tasks_file):
+    for t in read_tasks(tasks_file):
         if not t.issue_url:
             typer.echo(f"{t.id}\t-\t-\t-\t-\tno issue")
             continue
