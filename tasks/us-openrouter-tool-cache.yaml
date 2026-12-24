@@ -1,0 +1,35 @@
+setup:
+- pnpm install --frozen-lockfile
+verify:
+- pnpm vitest --config vitest.node.config.ts --run src 2>&1
+- pnpm vitest --config vitest.edge.config.ts --run src 2>&1
+- pnpm typecheck 2>&1
+- pnpm stylecheck 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere, whatever CLAUDE.md says about pull requests. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. Dependencies are already installed. Do not run e2e tests.
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass.
+- Keep the change minimal and match the surrounding code style. Add a patch changeset file by hand in .changeset, in the style of the others there.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: openrouter-tool-cache
+  repo: OpenRouterTeam/ai-sdk-provider
+  type: bugfix
+  title: A message-level cache marker on a tool message is copied onto every parallel tool result
+  description: >-
+    The AI SDK puts the results of parallel tool calls into one tool message. In
+    src/chat/convert-to-openrouter-chat-messages.ts, the tool case turns each result into its own message and gives every one of
+    them the message-level cache_control. With five parallel results and one cacheControl on the message, the request carries five
+    cache markers. OpenRouter's prompt caching page says Anthropic models have a limit of four explicit breakpoints, and markers
+    spent here leave none for the system prompt. For user messages the same file already applies message-level cache control only
+    to the last text part, and @ai-sdk/anthropic applies it only to the last part of a tool message. Second problem in the same
+    expression: the message-level value wins over the result's own cacheControl, so a result with its own ttl of 1h loses it,
+    while multi-part user messages let the part win. Note that tool-approval-response entries are skipped, so the last entry of
+    the message may not be a tool result.
+  acceptance:
+  - Message-level cache control on a tool message marks only the last tool result, with a test that fails without the change
+  - A tool result's own cache control is kept and wins over the message-level one, with a test that fails without the change
+  - A tool message with one result gives the same output as before
+  - Node and edge tests, typecheck and stylecheck pass
+  max_budget_usd: 2

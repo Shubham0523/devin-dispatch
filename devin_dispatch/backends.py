@@ -122,6 +122,12 @@ def sandbox_settings(domains: list[str], allow_local: bool = False) -> dict[str,
     }}
 
 
+# `pnpm <script>` first takes a lock in /tmp to switch to the pinned pnpm version, which the sandbox blocks
+# (ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK), and may then try to reinstall. Setup already installed everything, so the
+# agent runs scripts with the pnpm it has. Verification runs outside the sandbox and still uses the pinned version.
+SANDBOX_ENV = {"pnpm_config_pm_on_fail": "ignore", "pnpm_config_verify_deps_before_run": "false"}
+
+
 # Failing-test lines in common runners' output: pytest, vitest/jest, node --test, cargo test, go test, and "FAIL: name" scripts.
 _FAIL_LINE = re.compile(r"^(?:(?:FAILED|ERROR) (?!\|)(\S+)| FAIL  (.+?)\s*$|✖ (.+?)(?: \([\d.]+m?s\))?\s*$|FAIL: (.+?)\s*$|test (\S+) \.\.\. FAILED|--- FAIL: (\S+)|\(fail\) (.+?)(?: \[[\d.]+m?s\])?\s*$"
                         # jest: a failing file, and each failing test under its `●` heading
@@ -559,6 +565,8 @@ class ClaudeCodeBackend:
     def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float, task_env: dict[str, str]):
         argv = self._argv()
         argv[argv.index("--max-budget-usd") + 1] = str(budget)
+        if self.sandbox_domains is not None:
+            env = {**SANDBOX_ENV, **env}
         if task_env:
             # As a setting, because Claude Code refuses commands that set e.g. NODE_OPTIONS inline
             if "--settings" not in argv:

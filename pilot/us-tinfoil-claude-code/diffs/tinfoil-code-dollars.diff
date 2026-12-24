@@ -1,0 +1,266 @@
+diff --git a/src/utils/latex-processing.ts b/src/utils/latex-processing.ts
+index 901750da..327c2b93 100644
+--- a/src/utils/latex-processing.ts
++++ b/src/utils/latex-processing.ts
+@@ -2,21 +2,109 @@
+  * LaTeX processing utilities for chat messages
+  */
+ 
+-// Regex to match code blocks that should be preserved without processing
+-const CODE_BLOCK_SPLITTER = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g
++import { closesFence, matchOpeningFence } from './markdown-preprocessing'
++
++// Indentation, block quote and list markers that may precede a fence
++const CONTAINER_PREFIX =
++  /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*/
++
++function stripContainers(line: string): string {
++  return line.replace(CONTAINER_PREFIX, '')
++}
++
++function lineEndFrom(text: string, index: number): number {
++  const end = text.indexOf('\n', index)
++  return end === -1 ? text.length : end
++}
++
++function backtickRunLength(text: string, index: number): number {
++  let end = index
++  while (text[end] === '`') end++
++  return end - index
++}
++
++// An inline code span closes with a backtick run of the same length on its line
++function findCodeSpanClose(
++  text: string,
++  start: number,
++  length: number,
++): number {
++  let index = start
++  while (index < text.length && text[index] !== '\n') {
++    if (text[index] !== '`') {
++      index++
++      continue
++    }
++    const runLength = backtickRunLength(text, index)
++    if (runLength === length) return index
++    index += runLength
++  }
++  return -1
++}
++
++// Splits text into prose and the code this module leaves untouched, with
++// code at odd indexes. A fence that is not closed yet, as while a reply
++// streams, runs to the end of the text.
++function splitCode(text: string): string[] {
++  const parts: string[] = []
++  let proseStart = 0
++  let index = 0
++
++  const pushCode = (start: number, end: number) => {
++    parts.push(text.slice(proseStart, start), text.slice(start, end))
++    proseStart = end
++    index = end
++  }
++
++  while (index < text.length) {
++    if (index === 0 || text[index - 1] === '\n') {
++      const lineEnd = lineEndFrom(text, index)
++      const fence = matchOpeningFence(
++        stripContainers(text.slice(index, lineEnd)),
++      )
++      if (fence) {
++        let end = text.length
++        let lineStart = lineEnd + 1
++        while (lineStart <= text.length) {
++          const nextEnd = lineEndFrom(text, lineStart)
++          const line = stripContainers(text.slice(lineStart, nextEnd))
++          if (closesFence(line, fence)) {
++            end = nextEnd
++            break
++          }
++          lineStart = nextEnd + 1
++        }
++        pushCode(index, end)
++        continue
++      }
++    }
++
++    if (text[index] === '`') {
++      const runLength = backtickRunLength(text, index)
++      const close = findCodeSpanClose(text, index + runLength, runLength)
++      if (close !== -1) {
++        pushCode(index, close + runLength)
++      } else {
++        index += runLength
++      }
++      continue
++    }
++
++    index++
++  }
++
++  parts.push(text.slice(proseStart))
++  return parts
++}
+ 
+ // Process LaTeX content for proper rendering
+ // Convert \[...\] to $$ blocks and \(...\) outside of those blocks to inline $$ delimiters
+ export function processLatexTags(text: string): string {
+-  const parts = text.split(CODE_BLOCK_SPLITTER)
++  const parts = splitCode(text)
+ 
+   return parts
+-    .map((part) => {
+-      const isCodeBlock =
+-        part.startsWith('```') ||
+-        part.startsWith('~~~') ||
+-        (part.startsWith('`') && part.endsWith('`'))
+-      if (isCodeBlock) return part
++    .map((part, index) => {
++      if (index % 2 === 1) return part
+ 
+       const withDelimiters = transformMathDelimiters(part)
+       return convertSingleDollarLatex(withDelimiters)
+@@ -287,7 +375,7 @@ export function convertLatexForCopy(text: string): string {
+ // Clean up common LaTeX issues that break KaTeX rendering
+ export function sanitizeUnsupportedMathBlocks(text: string): string {
+   // Preserve code blocks as-is
+-  const parts = text.split(CODE_BLOCK_SPLITTER)
++  const parts = splitCode(text)
+ 
+   // Simple cleanup for unsupported commands within math content
+   const sanitizeMathContent = (content: string): string => {
+@@ -303,12 +391,8 @@ export function sanitizeUnsupportedMathBlocks(text: string): string {
+   }
+ 
+   return parts
+-    .map((part) => {
+-      const isCodeBlock =
+-        part.startsWith('```') ||
+-        part.startsWith('~~~') ||
+-        (part.startsWith('`') && part.endsWith('`'))
+-      if (isCodeBlock) return part
++    .map((part, index) => {
++      if (index % 2 === 1) return part
+ 
+       let transformed = part
+ 
+diff --git a/src/utils/markdown-preprocessing.ts b/src/utils/markdown-preprocessing.ts
+index 39139d6a..99366711 100644
+--- a/src/utils/markdown-preprocessing.ts
++++ b/src/utils/markdown-preprocessing.ts
+@@ -106,6 +106,31 @@ export function indentCodeBlocksInLists(content: string): string {
+ 
+ const CODE_PLACEHOLDER_PREFIX = '__MARKDOWN_CODE_'
+ 
++export interface CodeFence {
++  char: string
++  length: number
++}
++
++// Returns the fence a line opens, if any
++export function matchOpeningFence(line: string): CodeFence | null {
++  const openMatch = line.match(/^((?:\s*>)* {0,3})(`{3,}|~{3,})/)
++  if (!openMatch) return null
++  // Per CommonMark, backtick fence info strings must not contain backticks
++  const infoStr = line.slice(openMatch[1].length + openMatch[2].length)
++  if (openMatch[2][0] === '`' && infoStr.includes('`')) return null
++  return { char: openMatch[2][0], length: openMatch[2].length }
++}
++
++// A closing fence must use the same char and be >= the opening fence length (CommonMark spec)
++export function closesFence(line: string, fence: CodeFence): boolean {
++  const closeMatch = line.match(/^(?:\s*>)* {0,3}(`{3,}|~{3,})\s*$/)
++  return (
++    !!closeMatch &&
++    closeMatch[1][0] === fence.char &&
++    closeMatch[1].length >= fence.length
++  )
++}
++
+ function extractFencedCodeBlocks(
+   text: string,
+   codeBlocks: string[],
+@@ -116,24 +141,13 @@ function extractFencedCodeBlocks(
+   let i = 0
+ 
+   while (i < lines.length) {
+-    const openMatch = lines[i].match(/^((?:\s*>)* {0,3})(`{3,}|~{3,})/)
+-    // Per CommonMark, backtick fence info strings must not contain backticks
+-    const infoStr = openMatch
+-      ? lines[i].slice(openMatch[1].length + openMatch[2].length)
+-      : ''
+-    if (openMatch && !(openMatch[2][0] === '`' && infoStr.includes('`'))) {
+-      const fenceChar = openMatch[2][0]
+-      const fenceLen = openMatch[2].length
++    const fence = matchOpeningFence(lines[i])
++    if (fence) {
+       const blockLines = [lines[i]]
+       i++
+       while (i < lines.length) {
+         blockLines.push(lines[i])
+-        const closeMatch = lines[i].match(/^(?:\s*>)* {0,3}(`{3,}|~{3,})\s*$/)
+-        if (
+-          closeMatch &&
+-          closeMatch[1][0] === fenceChar &&
+-          closeMatch[1].length >= fenceLen
+-        ) {
++        if (closesFence(lines[i], fence)) {
+           i++
+           break
+         }
+diff --git a/tests/utils/latex-processing.test.ts b/tests/utils/latex-processing.test.ts
+index 19e21056..5f5c11db 100644
+--- a/tests/utils/latex-processing.test.ts
++++ b/tests/utils/latex-processing.test.ts
+@@ -275,4 +275,50 @@ describe('latex-processing', () => {
+       expect(sanitizeUnsupportedMathBlocks(input)).toBe(expected)
+     })
+   })
++
++  describe('code that follows the CommonMark rules', () => {
++    const shell = 'export PATH="$HOME/bin:$PATH" and $$x \\label{a}$$'
++
++    it.each([
++      [
++        'longer fence containing a shorter fence',
++        `Example:\n\`\`\`\`md\n\`\`\`bash\n${shell}\n\`\`\`\n\`\`\`\``,
++      ],
++      [
++        'fence still streaming before it closes',
++        `Run:\n\`\`\`bash\n${shell}\n`,
++      ],
++      ['double backtick inline code', `Use \`\`${shell}\`\` here`],
++      [
++        'fence inside a list item',
++        `1. Run:\n   \`\`\`bash\n   ${shell}\n   \`\`\``,
++      ],
++      ['fence on a list marker line', `- \`\`\`bash\n  ${shell}\n  \`\`\``],
++      ['fence inside a block quote', `> \`\`\`bash\n> ${shell}\n> \`\`\``],
++    ])('leaves %s unchanged', (_name, input) => {
++      expect(processLatexTags(input)).toBe(input)
++      expect(sanitizeUnsupportedMathBlocks(input)).toBe(input)
++    })
++
++    it('ends a fence only at a matching closing fence', () => {
++      expect(
++        processLatexTags('````\n```\n$a$\n````\nthen $b$\n~~~\n$c$\n```\n$d$'),
++      ).toBe('````\n```\n$a$\n````\nthen $$b$$\n~~~\n$c$\n```\n$d$')
++    })
++
++    it('ends inline code only at a backtick run of the same length', () => {
++      expect(processLatexTags('``a ` $b$ `` then $c$ and `d`')).toBe(
++        '``a ` $b$ `` then $$c$$ and `d`',
++      )
++    })
++
++    it('converts math after a stray unmatched backtick', () => {
++      expect(processLatexTags('a stray ` then $x$ and \\(y\\)')).toBe(
++        'a stray ` then $$x$$ and $$y$$',
++      )
++      expect(
++        sanitizeUnsupportedMathBlocks('a stray `` then $$\\omicron$$'),
++      ).toBe('a stray `` then $$o$$')
++    })
++  })
+ })

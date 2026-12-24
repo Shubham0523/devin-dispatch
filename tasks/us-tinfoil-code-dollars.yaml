@@ -1,0 +1,36 @@
+setup:
+- npm ci --no-audit --no-fund
+verify:
+- npx vitest run tests/utils 2>&1
+- npx eslint src/utils tests/utils 2>&1
+- npx prettier --check src/utils tests/utils 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network. Dependencies are already installed. Run tests with npx vitest run tests/utils.
+- Read AGENTS.md first, especially its Testing section, and follow it.
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass.
+- Keep the change minimal and match the surrounding code style. Prefer one shared way of finding code over a third copy of the fence rules.
+- Use a Conventional Commit message of type fix.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: tinfoil-code-dollars
+  repo: tinfoilsh/tinfoil-webapp
+  type: bugfix
+  title: Dollar signs inside some code blocks are doubled, so shown and copied commands are wrong
+  description: >-
+    MessageContent.tsx runs preprocessMarkdown, then processLatexTags, then sanitizeUnsupportedMathBlocks on every reply. The last
+    two, in src/utils/latex-processing.ts, protect code with CODE_BLOCK_SPLITTER, a regex that does not follow the CommonMark
+    rules for code, so math handling changes text inside code. With the shell line export PATH="$HOME/bin:$PATH" the reply shows,
+    and the copy button copies, export PATH="$$HOME/bin:$$PATH". Checked cases that go wrong: (1) a block opened with four
+    backticks that contains a three-backtick fence, which models use when showing a Markdown file; (2) a fence that is not closed
+    yet, so the code changes on screen while a reply streams and changes back when the fence closes; (3) inline code delimited by
+    two backticks. A closing fence must use the same character as the opening one and be at least as long; an inline code span
+    closes with a run of backticks of the same length. extractFencedCodeBlocks in src/utils/markdown-preprocessing.ts already
+    follows the fence rules. Math outside code must be converted exactly as today, and math written after a stray unmatched
+    backtick must still render. Code fences inside list items and block quotes must stay protected as they are now.
+  acceptance:
+  - Text inside the three kinds of code above comes through processLatexTags and sanitizeUnsupportedMathBlocks unchanged, with tests that fail without the change
+  - All existing tests in tests/utils pass unchanged
+  - eslint and prettier pass
+  max_budget_usd: 2

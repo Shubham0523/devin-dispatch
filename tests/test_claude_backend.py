@@ -17,7 +17,8 @@ FAKE_CLAUDE = textwrap.dedent('''\
     import json, os, subprocess, sys, time
     prompt = sys.stdin.read()
     with open(os.environ["FAKE_ARGV_FILE"], "w") as f:
-        json.dump({"argv": sys.argv[1:], "prompt": prompt, "cwd": os.getcwd(), "path": os.environ["PATH"]}, f)
+        json.dump({"argv": sys.argv[1:], "prompt": prompt, "cwd": os.getcwd(), "path": os.environ["PATH"],
+                   "pnpm": os.environ.get("pnpm_config_pm_on_fail")}, f)
     mode = os.environ.get("FAKE_CLAUDE_MODE", "success")
     base = {"type": "result", "subtype": "success", "is_error": False, "result": "done",
             "total_cost_usd": 0.42, "num_turns": 7, "session_id": "sess-1"}
@@ -210,6 +211,16 @@ def test_sandbox_flag_passes_network_allowlist(env):
     sb = json.loads(argv[argv.index("--settings") + 1])["sandbox"]
     assert sb["enabled"] and sb["failIfUnavailable"] and not sb["allowUnsandboxedCommands"]
     assert sb["network"]["allowedDomains"] == ["pypi.org"]
+
+
+def test_sandboxed_agent_does_not_switch_pnpm_version(env):
+    # switching takes a lock in /tmp that the sandbox blocks, so every `pnpm <script>` failed
+    check = ['test -z "$pnpm_config_pm_on_fail"']  # setup and verify keep the repo's pinned pnpm
+    for name, kw, want in (("on", {"sandbox_domains": []}, "ignore"), ("off", {}, None)):
+        t = task(verify=check)
+        t.id = name
+        assert env["make"]("success", setup=check, **kw).run(t)["outcome"] == "verified"
+        assert json.loads(env["argv"].read_text())["pnpm"] == want
 
 
 def test_no_sandbox_by_default(env):

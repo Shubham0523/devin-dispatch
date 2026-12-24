@@ -1,0 +1,51 @@
+diff --git a/ui/src/lib/reply-links.test.ts b/ui/src/lib/reply-links.test.ts
+index 37394b6f..d9acab52 100644
+--- a/ui/src/lib/reply-links.test.ts
++++ b/ui/src/lib/reply-links.test.ts
+@@ -11,3 +11,20 @@ test('resolves a produced extensionless relative path', () => {
+ test('preserves web URLs containing workspace paths', () => {
+   expect(replyFilePath('https://example.org/workspace/reports/Makefile', made)).toBeNull();
+ });
++
++test('a name that only begins a made file is not a link', () => {
++  expect(replyFilePath('index.ts', ['index.tsx'])).toBe('');
++  expect(replyFilePath('/workspace/report', ['report.pdf'])).toBe('');
++});
++
++test('a folder that holds a made file is a link, with or without its trailing slash', () => {
++  expect(replyFilePath('/workspace/reports', made)).toBe('reports');
++  expect(replyFilePath('/workspace/reports/', made)).toBe('reports/');
++});
++
++test('a ./ in the link resolves to the exact file the task made', () => {
++  const two = ['lib/index.ts', 'src/index.ts'];
++  expect(replyFilePath('./src/index.ts', two)).toBe('src/index.ts');
++  expect(replyFilePath('/workspace/./src/index.ts', two)).toBe('src/index.ts');
++  expect(replyFilePath('./reports/Makefile', made)).toBe('reports/Makefile');
++});
+diff --git a/ui/src/lib/reply-links.ts b/ui/src/lib/reply-links.ts
+index 882ae709..a92c551a 100644
+--- a/ui/src/lib/reply-links.ts
++++ b/ui/src/lib/reply-links.ts
+@@ -26,6 +26,8 @@ export function replyFilePath(href: string | undefined, made: readonly string[]
+   if (!href) return null;
+   let written = href;
+   try { written = decodeURIComponent(href); } catch { /* a stray %: the link as written */ }
++  // `./src/index.ts` and `src/./index.ts` name `src/index.ts`.
++  written = written.replace(/(^|\/)(?:\.\/)+/g, '$1');
+   if (!isWorkspaceHref(href)) {
+     // Extensionless names are links only when the task actually produced that relative path.
+     if (/^(?:[a-z][a-z0-9+.-]*:|[/?#])/i.test(written)) return null;
+@@ -38,7 +40,11 @@ export function replyFilePath(href: string | undefined, made: readonly string[]
+     const base = path.split('/').pop() || path;
+     const hit = made.find((f) => f === path) || made.find((f) => (f.split('/').pop() || f) === base);
+     if (hit) path = hit;
+-    else if (!made.some((f) => f.startsWith(path))) return '';
++    else {
++      // A folder, not just the start of a name: `index.ts` does not hold `index.tsx`.
++      const dir = path.replace(/\/+$/, '') + '/';
++      if (!made.some((f) => f.startsWith(dir))) return '';
++    }
+   }
+   return path;
+ }

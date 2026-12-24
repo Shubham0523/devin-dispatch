@@ -23,10 +23,10 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 | [Taskdesk #2221](https://github.com/taskdeskdev/taskdesk/pull/2221) | The nightly memory job read teammates' messages as if they were the person's own |
 | [Taskdesk #6398](https://github.com/dreamshiftdev/dreamshift/pull/6398) | Moving a chat to a new server could cut a message in half an emoji, which strict AI APIs then refuse |
 
-More are open, including the newest three: [LlamaIndex #296](https://github.com/run-llama/ExtractBench/pull/296), [Honeybadger #287](https://github.com/honeybadger-io/honeybadger-python/pull/287) and [Mux #276](https://github.com/muxinc/media-elements/pull/276). Claude Code wrote the fixes. For the newest ones it also did the review and opened the pull requests, with my go-ahead.
+More are open, including the newest three: [Tinfoil #985](https://github.com/tinfoilsh/tinfoil-webapp/pull/985), [OpenRouter #662](https://github.com/OpenRouterTeam/ai-sdk-provider/pull/662) and [HarnessRouter #991](https://github.com/HarnessRouter/harnessrouter/pull/991). Claude Code wrote the fixes. For the newest ones it also did the review and opened the pull requests, with my go-ahead.
 
 **What the runs showed:**
-- The agent's own word on whether the tests pass was right in 60 of 84 checked runs. It said "pass" wrongly 2 times and was too cautious 22 times. That is why the tool runs the tests itself.
+- The agent's own word on whether the tests pass was right in 63 of 87 checked runs. It said "pass" wrongly 2 times and was too cautious 22 times. That is why the tool runs the tests itself.
 - "Tests pass" is not the whole story either. The Browserless fix passed every check and still broke one case, which the agent had mentioned in its notes. The tool now prints those notes next to the result ([details](pilot/us-browserless-claude-code/REVIEW.md)).
 - On 10 bugs that dask had already fixed, the agent solved 3, scored by dask's own tests ([details](pilot/dask-replay-10-claude-code/RESULTS.md)).
 - Finding work that is free to take is harder than writing the fix: only 66 of 2,753 recent issues were ([details](pilot/scout-2026-12-08/RESULTS.md)).
@@ -48,7 +48,7 @@ You need [uv](https://docs.astral.sh/uv/) and a logged-in [Claude Code](https://
 
 ```bash
 uv sync
-uv run pytest    # 130 tests, no network needed
+uv run pytest    # 131 tests, no network needed
 
 # Preview the instructions the agent would get
 uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code --dry-run
