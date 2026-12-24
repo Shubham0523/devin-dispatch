@@ -170,10 +170,12 @@ def proof_summary(v: dict) -> str:
     lines = ["## devin-dispatch proof check", ""]
     if not v["passed"]:
         new = v.get("new_failures")
+        new = new or v.get("broken_checks")
         lines.append("**Tests: failed.** " + (f"New failures: {', '.join(new[:10])}" if new else
                                               "The test commands did not pass."))
     else:
-        lines.append("**Tests: pass.**" + (f" No new failures; {v['baseline_failures']} already failed on the base."
+        lines.append("**Tests: pass.**" + (f" No new failures; {v['baseline_failures'] + len(v.get('unchanged_checks', []))} "
+                                           "already failed on the base."
                                            if v.get("mode") == "no_new_failures" else ""))
         if proof.get("proven"):
             lines.append(f"**Proof: yes.** These tests fail on the base and pass with this change: "

@@ -1,0 +1,33 @@
+setup:
+- pnpm install --frozen-lockfile
+verify:
+- pnpm run test 2>&1
+- pnpm run build 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. Dependencies are already installed.
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass.
+- bin/index.js is built output that CI compares with a fresh build. After the fix, run pnpm run build and commit the result. Do not edit it by hand.
+- Do not change the version in package.json.
+- Keep the change minimal and match the surrounding code style and comments.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: doppler-split-characters
+  repo: DopplerHQ/secrets-fetch-action
+  type: bugfix
+  title: Secrets with non-ASCII characters can be silently corrupted when the API response arrives in more than one chunk
+  description: >-
+    _fetch and _oidcAuth in src/doppler.js build the response with payload += data. Each data event is a Buffer, so += decodes
+    every chunk on its own. When a character that takes more than one byte in UTF-8 (an accented letter, CJK, an emoji) falls
+    across two chunks, both halves become U+FFFD. The JSON still parses, so the action succeeds and outputs a wrong secret value,
+    masks the wrong value, and exports the wrong value with inject-env-vars. It only happens when the response is large enough to
+    arrive in several chunks, so it depends on the size and order of the secrets. The response has to be decoded as one UTF-8
+    stream. The existing tests mock the response with an object that only has on() and passes strings to the data handler, so the
+    fix must keep working with those mocks without editing them (for example, collect the chunks and decode once at the end).
+  acceptance:
+  - A secret whose multi-byte character is split across two Buffer chunks comes back unchanged, with a test that fails without the change
+  - The same holds for the error message of a non-200 response, read through the same code
+  - The existing tests pass unchanged
+  - bin/index.js matches a fresh pnpm run build
+  max_budget_usd: 2

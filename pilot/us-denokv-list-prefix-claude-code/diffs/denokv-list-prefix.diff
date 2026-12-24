@@ -1,0 +1,212 @@
+diff --git a/npm/src/e2e.ts b/npm/src/e2e.ts
+index 9d7c371..7b88e0f 100644
+--- a/npm/src/e2e.ts
++++ b/npm/src/e2e.ts
+@@ -293,6 +293,16 @@ export async function endToEnd(
+     await assertList({ prefix: ["a"], end: ["a", "b"] }, {}, { a_a: "a_a" });
+     await assertList({ prefix: ["a"], end: ["a", "1"] }, {}, {});
+     await assertList({ prefix: ["b"] }, {}, {});
++    // the prefix key itself is not listed (reverse first: on failure the others loop forever)
++    await assertList({ prefix: ["a"] }, { reverse: true }, {
++      a_b: "a_b",
++      a_a: "a_a",
++    });
++    await assertList({ prefix: ["a"] }, { limit: 1 }, { a_a: "a_a" });
++    await assertList({ prefix: ["a"] }, { batchSize: 1 }, {
++      a_a: "a_a",
++      a_b: "a_b",
++    });
+     await kv.set(["b"], "b");
+     await assertList({ start: ["a", "a"], end: ["c"] }, {}, {
+       a_a: "a_a",
+diff --git a/npm/src/in_memory.ts b/npm/src/in_memory.ts
+index 98f259c..90bf313 100644
+--- a/npm/src/in_memory.ts
++++ b/npm/src/in_memory.ts
+@@ -159,7 +159,9 @@ class InMemoryKv extends BaseKv {
+       let start: Uint8Array | undefined;
+       let end: Uint8Array | undefined;
+       if ("prefix" in selector) {
+-        start = "start" in selector ? packKey(selector.start) : prefixBytes;
++        start = "start" in selector
++          ? packKey(selector.start)
++          : new Uint8Array([...prefixBytes!, 0x00]); // just after the prefix key itself
+         end = "end" in selector
+           ? packKey(selector.end)
+           : new Uint8Array([...prefixBytes!, 0xff]);
+@@ -183,9 +185,8 @@ class InMemoryKv extends BaseKv {
+       let entries = 0;
+       for (const [keyBytes, value, versionstamp] of rows) {
+         if (
+-          entries++ === 0 &&
+-          (lastYieldedKeyBytes && equalBytes(lastYieldedKeyBytes, keyBytes) ||
+-            prefixBytes && equalBytes(prefixBytes, keyBytes))
++          entries++ === 0 && lastYieldedKeyBytes &&
++          equalBytes(lastYieldedKeyBytes, keyBytes)
+         ) continue;
+         const key = unpackKey(keyBytes);
+         lastYieldedKeyBytes = keyBytes;
+diff --git a/npm/src/in_memory_test.ts b/npm/src/in_memory_test.ts
+new file mode 100644
+index 0000000..e13d1ca
+--- /dev/null
++++ b/npm/src/in_memory_test.ts
+@@ -0,0 +1,43 @@
++// Copyright 2023 the Deno authors. All rights reserved. MIT license.
++
++import { assertEquals } from "https://deno.land/std@0.208.0/assert/assert_equals.ts";
++import { makeInMemoryService } from "./in_memory.ts";
++import { KvKey, KvListOptions } from "./kv_types.ts";
++
++Deno.test({
++  name: "in-memory list with a prefix leaves out the prefix key itself",
++  fn: async () => {
++    const kv = await makeInMemoryService().openKv();
++    await kv.set(["a"], "a");
++    await kv.set(["a", 1], "a_1");
++    await kv.set(["a", 2], "a_2");
++
++    // bound the number of reads, so an endless loop fails instead of hanging
++    // deno-lint-ignore no-explicit-any
++    const inner = kv as any;
++    const listRows = inner.listRows.bind(inner);
++    let reads = 0;
++    inner.listRows = (...args: unknown[]) => {
++      if (++reads > 10) throw new Error("list did not finish");
++      return listRows(...args);
++    };
++
++    const list = async (options: KvListOptions) => {
++      reads = 0;
++      const keys: KvKey[] = [];
++      for await (const { key } of kv.list({ prefix: ["a"] }, options)) {
++        keys.push(key);
++      }
++      return keys;
++    };
++    assertEquals(await list({}), [["a", 1], ["a", 2]]);
++    assertEquals(await list({ reverse: true }), [["a", 2], ["a", 1]]);
++    assertEquals(await list({ limit: 1 }), [["a", 1]]);
++    assertEquals(await list({ batchSize: 1 }), [["a", 1], ["a", 2]]);
++    assertEquals(await list({ batchSize: 1, reverse: true }), [
++      ["a", 2],
++      ["a", 1],
++    ]);
++    kv.close();
++  },
++});
+diff --git a/npm/src/proto_based.ts b/npm/src/proto_based.ts
+index 31a22a8..8284f0d 100644
+--- a/npm/src/proto_based.ts
++++ b/npm/src/proto_based.ts
+@@ -156,7 +156,9 @@ export abstract class ProtoBasedKv extends BaseKv {
+       let start: Uint8Array | undefined;
+       let end: Uint8Array | undefined;
+       if ("prefix" in selector) {
+-        start = "start" in selector ? packKey(selector.start) : prefixBytes;
++        start = "start" in selector
++          ? packKey(selector.start)
++          : new Uint8Array([...prefixBytes!, 0x00]); // just after the prefix key itself
+         end = "end" in selector
+           ? packKey(selector.end)
+           : new Uint8Array([...prefixBytes!, 0xff]);
+@@ -181,10 +183,8 @@ export abstract class ProtoBasedKv extends BaseKv {
+       for (const range of res.ranges) {
+         for (const entry of range.values) {
+           if (
+-            entries++ === 0 &&
+-            (lastYieldedKeyBytes &&
+-                equalBytes(lastYieldedKeyBytes, entry.key) ||
+-              prefixBytes && equalBytes(prefixBytes, entry.key))
++            entries++ === 0 && lastYieldedKeyBytes &&
++            equalBytes(lastYieldedKeyBytes, entry.key)
+           ) continue;
+           const key = unpackKey(entry.key);
+           const value = readValue(entry.value, entry.encoding, decodeV8) as T;
+diff --git a/npm/src/proto_based_test.ts b/npm/src/proto_based_test.ts
+new file mode 100644
+index 0000000..4a3d853
+--- /dev/null
++++ b/npm/src/proto_based_test.ts
+@@ -0,0 +1,81 @@
++// Copyright 2023 the Deno authors. All rights reserved. MIT license.
++
++import { assertEquals } from "https://deno.land/std@0.208.0/assert/assert_equals.ts";
++import { compareBytes } from "./bytes.ts";
++import { packKey } from "./kv_key.ts";
++import { KvKey, KvListOptions } from "./kv_types.ts";
++import { ProtoBasedKv } from "./proto_based.ts";
++import {
++  AtomicWriteOutput,
++  SnapshotRead,
++  SnapshotReadOutput,
++} from "./proto/messages/com/deno/kv/datapath/index.ts";
++
++// serves snapshot reads from a fixed set of keys, like the remote and napi clients' backends
++class StubKv extends ProtoBasedKv {
++  reads = 0;
++  private readonly keys: Uint8Array[];
++
++  constructor(keys: KvKey[]) {
++    super(false, () => undefined, () => new Uint8Array());
++    this.keys = keys.map(packKey).sort(compareBytes);
++  }
++
++  protected snapshotRead(req: SnapshotRead): Promise<SnapshotReadOutput> {
++    // bound the number of reads, so an endless loop fails instead of hanging
++    if (++this.reads > 10) throw new Error("list did not finish");
++    return Promise.resolve({
++      ranges: req.ranges.map(({ start, end, limit, reverse }) => {
++        const keys = this.keys.filter((v) =>
++          compareBytes(v, start) >= 0 && compareBytes(v, end) < 0
++        );
++        if (reverse) keys.reverse();
++        return {
++          values: keys.slice(0, limit).map((key) => ({
++            key,
++            value: new Uint8Array(),
++            encoding: "VE_BYTES" as const,
++            versionstamp: new Uint8Array(10),
++          })),
++        };
++      }),
++      readDisabled: false,
++      readIsStronglyConsistent: true,
++      status: "SR_SUCCESS",
++    });
++  }
++
++  protected atomicWrite(): Promise<AtomicWriteOutput> {
++    throw new Error("not implemented");
++  }
++  protected listenQueue_(): Promise<void> {
++    throw new Error("not implemented");
++  }
++  protected watch_(): never {
++    throw new Error("not implemented");
++  }
++  protected close_() {}
++}
++
++Deno.test({
++  name: "proto-based list with a prefix leaves out the prefix key itself",
++  fn: async () => {
++    const kv = new StubKv([["a"], ["a", 1], ["a", 2]]);
++    const list = async (options: KvListOptions) => {
++      kv.reads = 0;
++      const keys: KvKey[] = [];
++      for await (const { key } of kv.list({ prefix: ["a"] }, options)) {
++        keys.push(key);
++      }
++      return keys;
++    };
++    assertEquals(await list({}), [["a", 1], ["a", 2]]);
++    assertEquals(await list({ reverse: true }), [["a", 2], ["a", 1]]);
++    assertEquals(await list({ limit: 1 }), [["a", 1]]);
++    assertEquals(await list({ batchSize: 1 }), [["a", 1], ["a", 2]]);
++    assertEquals(await list({ batchSize: 1, reverse: true }), [
++      ["a", 2],
++      ["a", 1],
++    ]);
++  },
++});

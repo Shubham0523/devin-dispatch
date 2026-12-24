@@ -1,0 +1,40 @@
+setup:
+- mkdir -p "$VENV"
+- cd npm && deno cache --node-modules-dir=none src/*_test.ts
+verify:
+- cd npm && perl -e 'alarm 120; exec @ARGV' deno test -A --unstable-kv --no-check --cached-only src 2>&1
+- cd npm && deno fmt --check 2>&1
+- cd npm && deno lint 2>&1
+env:
+  DENO_DIR: $VENV/deno
+  DENO_NO_UPDATE_CHECK: "1"
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. Dependencies are already cached, so pass --cached-only to deno.
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass.
+- On the current code the new tests must fail, not hang. The endless loop never yields to the event loop, so bound it (for example, make the reverse assertion come first, or count reads in a stub that throws after a few).
+- Keep the change minimal and match the surrounding code style and comments.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: denokv-list-prefix
+  repo: denoland/denokv
+  type: bugfix
+  title: In the npm package, list with a prefix loops forever or returns the prefix key itself when that key exists
+  description: >-
+    A prefix list must return only keys below the prefix, not the key equal to it. checkListSelector in npm/src/kv_util.ts and
+    its test already say a key equal to the prefix is not in its keyspace, and Deno's built-in KV leaves it out. listStream in
+    npm/src/in_memory.ts and npm/src/proto_based.ts (used by the remote and napi clients) instead starts the range at the prefix
+    bytes and skips the prefix key only when it is the first entry of a batch. With the keys ["a"] and ["a", 1] set, two cases
+    break. First, list({ prefix: ["a"] }, { limit: 1 }) never finishes. The batch limit is 1, the one entry read is the prefix
+    key, it is skipped, lastYieldedKeyBytes stays undefined, and the same range is read again forever. The remote client sends
+    the same request without end. batchSize 1 does the same. The built-in KV returns ["a", 1]. Second, list({ prefix: ["a"] },
+    { reverse: true }) also returns ["a"], because in reverse the prefix key is the last entry, not the first. The built-in KV
+    returns only ["a", 1]. Starting the range just after the prefix key (prefix bytes followed by 0x00) covers both.
+    An empty prefix must keep listing everything.
+  acceptance:
+  - list with a prefix and limit 1 (and batchSize 1) returns the first key below the prefix when the prefix key itself exists, in the in-memory client and in the shared remote/napi code, with tests that fail without the change
+  - list with a prefix and reverse true does not return the prefix key itself, in both, with a test that fails without the change
+  - The shared end-to-end checks in npm/src/e2e.ts cover it, so they also run against Deno's built-in KV
+  - Listing with an empty prefix, start, end and cursor behaves as before, and all existing tests, deno fmt and deno lint pass
+  max_budget_usd: 2

@@ -214,3 +214,22 @@ def test_a_mutant_that_does_not_compile_is_not_a_kill(tmp_path):
     v = run_verify([f"{build}; python3 tests/test_calc.py"], r, {"PATH": "/usr/bin:/bin"}, base_sha=base, mutate=5)
     assert v["proof"]["proven"]
     assert v["mutation"] == {"mutants": 0, "killed": 0, "survived": [], "invalid": 1, "score": None}
+
+
+def test_python_words_are_only_swapped_in_python(tmp_path):
+    """TypeScript has `in` but no `not in`: that swap only makes code that doesn't compile."""
+    r, base = repo(tmp_path, "is_adult(18)")
+    (r / "a.ts").write_text("for (const k in seen) use(k);\nconst young = age < 18;\n")
+    git("add", "-A", cwd=r)
+    git("commit", "-qm", "ts", cwd=r)
+    assert [(m["line"], m["from"], m["to"]) for m in mutants(r, base) if m["file"] == "a.ts"] == [(2, "<", "<=")]
+
+
+def test_a_broken_build_is_not_a_survivor_when_another_check_already_failed(tmp_path):
+    """The linter failed before the fix too. The mutant stops the build, so no test ran: it says nothing."""
+    r, base = repo(tmp_path, "is_adult(18)")
+    build = "! grep -q adults calc.py || grep -q '>= 18' calc.py || { echo 'build error'; exit 2; }"
+    v = run_verify([f"{build}; python3 tests/test_calc.py", "echo 'old.py:1: unused import'; exit 1"], r,
+                   {"PATH": "/usr/bin:/bin"}, base_sha=base, mutate=5)
+    assert v["passed"] and v["proof"]["proven"]
+    assert v["mutation"] == {"mutants": 0, "killed": 0, "survived": [], "invalid": 1, "score": None}

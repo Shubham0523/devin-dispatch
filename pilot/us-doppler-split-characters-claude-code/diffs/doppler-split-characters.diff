@@ -1,0 +1,136 @@
+diff --git a/bin/index.js b/bin/index.js
+index ed0501b..3246e84 100644
+--- a/bin/index.js
++++ b/bin/index.js
+@@ -17487,10 +17487,11 @@ async function _fetch(dopplerToken, dopplerProject, dopplerConfig, apiDomain) {
+ 			},
+ 			timeout: REQUEST_TIMEOUT
+ 		}, (res) => {
+-			let payload = "";
+-			res.on("data", (data) => payload += data);
++			const chunks = [];
++			res.on("data", (data) => chunks.push(Buffer.from(data)));
+ 			res.on("error", (error) => reject(/* @__PURE__ */ new Error(`Doppler API Error: ${error}`)));
+ 			res.on("end", () => {
++				const payload = Buffer.concat(chunks).toString("utf8");
+ 				if (res.statusCode === 200) resolve(JSON.parse(payload).secrets);
+ 				else try {
+ 					reject(new DopplerApiError(`Doppler API Error: ${JSON.parse(payload).messages.join(" ")}`, res.statusCode, parseRetryAfter(res.headers["retry-after"])));
+@@ -17530,10 +17531,11 @@ async function _oidcAuth(identityId, oidcToken, apiDomain) {
+ 			method: "POST",
+ 			timeout: REQUEST_TIMEOUT
+ 		}, (res) => {
+-			let payload = "";
+-			res.on("data", (data) => payload += data);
++			const chunks = [];
++			res.on("data", (data) => chunks.push(Buffer.from(data)));
+ 			res.on("error", (error) => reject(/* @__PURE__ */ new Error(`Doppler API Error: ${error}`)));
+ 			res.on("end", () => {
++				const payload = Buffer.concat(chunks).toString("utf8");
+ 				if (res.statusCode === 200) resolve(JSON.parse(payload).token);
+ 				else try {
+ 					reject(new DopplerApiError(`Doppler API Error: ${JSON.parse(payload).messages.join(" ")}`, res.statusCode, parseRetryAfter(res.headers["retry-after"])));
+diff --git a/src/doppler.js b/src/doppler.js
+index 9d684af..8680090 100644
+--- a/src/doppler.js
++++ b/src/doppler.js
+@@ -130,11 +130,13 @@ async function _fetch(dopplerToken, dopplerProject, dopplerConfig, apiDomain) {
+           timeout: REQUEST_TIMEOUT,
+         },
+         (res) => {
+-          let payload = "";
+-          res.on("data", (data) => (payload += data));
++          // Decode the body once at the end so a multi-byte character split across chunks stays intact
++          const chunks = [];
++          res.on("data", (data) => chunks.push(Buffer.from(data)));
+           // A connection dropped mid-body errors the response, not the request
+           res.on("error", (error) => reject(new Error(`Doppler API Error: ${error}`)));
+           res.on("end", () => {
++            const payload = Buffer.concat(chunks).toString("utf8");
+             if (res.statusCode === 200) {
+               resolve(JSON.parse(payload).secrets);
+             } else {
+@@ -188,11 +190,13 @@ async function _oidcAuth(identityId, oidcToken, apiDomain) {
+           timeout: REQUEST_TIMEOUT,
+         },
+         (res) => {
+-          let payload = "";
+-          res.on("data", (data) => (payload += data));
++          // Decode the body once at the end so a multi-byte character split across chunks stays intact
++          const chunks = [];
++          res.on("data", (data) => chunks.push(Buffer.from(data)));
+           // A connection dropped mid-body errors the response, not the request
+           res.on("error", (error) => reject(new Error(`Doppler API Error: ${error}`)));
+           res.on("end", () => {
++            const payload = Buffer.concat(chunks).toString("utf8");
+             if (res.statusCode === 200) {
+               resolve(JSON.parse(payload).token);
+             } else {
+diff --git a/src/doppler.test.js b/src/doppler.test.js
+index 7cab00d..dfc627d 100644
+--- a/src/doppler.test.js
++++ b/src/doppler.test.js
+@@ -744,4 +744,63 @@ describe("Doppler API Client", () => {
+       assert.deepStrictEqual(result, mockSecrets);
+     });
+   });
++
++  describe("Multi-byte characters split across chunks", () => {
++    // Sends the body as two Buffers, splitting it inside the first byte sequence of `character`
++    function mockSplitResponse(statusCode, body, character) {
++      const bytes = Buffer.from(body);
++      const splitAt = bytes.indexOf(Buffer.from(character)) + 1;
++      const mockResponse = {
++        statusCode,
++        statusMessage: "Error",
++        headers: { "content-type": "application/json" },
++        on: (event, handler) => {
++          if (event === "data") {
++            handler(bytes.subarray(0, splitAt));
++            handler(bytes.subarray(splitAt));
++          } else if (event === "end") {
++            handler();
++          }
++          return mockResponse;
++        },
++      };
++      return (_url, _options, callback) => {
++        callback(mockResponse);
++        return { on: () => {}, write: () => {}, end: () => {} };
++      };
++    }
++
++    it("fetch() should return a secret whose character is split across chunks unchanged", async () => {
++      const mockSecrets = { KEY: { computed: "café 日本 🔑", computedVisibility: "masked" } };
++      mock.method(https, 'get', mockSplitResponse(200, JSON.stringify({ secrets: mockSecrets }), "🔑"));
++
++      const result = await fetch("dp.st.test", null, null, "api.doppler.com");
++      assert.deepStrictEqual(result, mockSecrets);
++    });
++
++    it("fetch() should return an error message whose character is split across chunks unchanged", async () => {
++      mock.method(https, 'get', mockSplitResponse(403, JSON.stringify({ messages: ["Accès refusé"] }), "è"));
++
++      await assert.rejects(
++        async () => await fetch("dp.st.test", null, null, "api.doppler.com", { maxAttempts: 1 }),
++        { message: "Doppler API Error: Accès refusé" }
++      );
++    });
++
++    it("oidcAuth() should return a token whose character is split across chunks unchanged", async () => {
++      mock.method(https, 'request', mockSplitResponse(200, JSON.stringify({ token: "dp.st.tökén" }), "ö"));
++
++      const result = await oidcAuth("identity-123", async () => "oidc-token-456", "api.doppler.com");
++      assert.strictEqual(result, "dp.st.tökén");
++    });
++
++    it("oidcAuth() should return an error message whose character is split across chunks unchanged", async () => {
++      mock.method(https, 'request', mockSplitResponse(403, JSON.stringify({ messages: ["身份无效"] }), "份"));
++
++      await assert.rejects(
++        async () => await oidcAuth("identity-123", async () => "oidc-token-456", "api.doppler.com", { maxAttempts: 1 }),
++        { message: "Doppler API Error: 身份无效" }
++      );
++    });
++  });
+ });

@@ -17,6 +17,7 @@ import signal
 import subprocess
 import threading
 import time
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Protocol
@@ -180,8 +181,8 @@ def _public(text: str) -> str:
     return _LAN_IP.sub("<local address>", text.replace(str(Path.home()), "~"))
 
 
-def _run_cmds(commands: list[str], cwd: Path, env: dict[str, str], timeout: float) -> tuple[list[dict], str]:
-    ran, out = [], ""
+def _run_each(commands: list[str], cwd: Path, env: dict[str, str], timeout: float) -> tuple[list[dict], list[str]]:
+    ran, outs = [], []
     for cmd in commands:
         try:
             r = subprocess.run(cmd, shell=True, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
@@ -189,8 +190,28 @@ def _run_cmds(commands: list[str], cwd: Path, env: dict[str, str], timeout: floa
         except subprocess.TimeoutExpired:
             rc, text = None, f"timed out after {timeout:.0f}s"
         ran.append({"cmd": cmd, "rc": rc})
-        out += text
-    return ran, out
+        outs.append(text)
+    return ran, outs
+
+
+def _run_cmds(commands: list[str], cwd: Path, env: dict[str, str], timeout: float) -> tuple[list[dict], str]:
+    ran, outs = _run_each(commands, cwd, env, timeout)
+    return ran, "".join(outs)
+
+
+# a number that counts problems ("Found 8 problems") matters; line numbers, timings and file counts just shift
+_SHIFTING_NUMBER = re.compile(r"\d+(?!\d| (?:\w+ )?(?:problem|error|warning|failure|issue)s?\b)")
+_DID_NOT_RUN = (None, 126, 127)  # timed out, not executable, command not found
+
+
+def same_failure(ran: dict, out: str, base_ran: dict, base_out: str) -> bool:
+    """A check that names no failing test (a linter, a type checker) failed the same way on the original code: same
+    exit code, and no line of output that the original code did not also give, as many times."""
+    def lines(text: str) -> Counter[str]:
+        return Counter(_SHIFTING_NUMBER.sub("#", x.strip()) for x in _ANSI.sub("", text).splitlines() if x.strip())
+
+    return (ran["rc"] not in _DID_NOT_RUN and ran["rc"] == base_ran["rc"] and bool(lines(out))
+            and not lines(out) - lines(base_out))
 
 
 # Paths that hold tests (kept when proving); everything else the agent changed is "source" (put back to base).
@@ -288,9 +309,13 @@ _MUTATIONS = [
     (r"\bTrue\b", "False"), (r"\bFalse\b", "True"), (r"\btrue\b", "false"), (r"\bfalse\b", "true"),
     (r"\band\b", "or"), (r"\bor\b", "and"), (r"&&", "||"), (r"\|\|", "&&"),
     (r"\+ 1\b", "- 1"), (r"- 1\b", "+ 1"),
-    (r"\bmax\(", "min("), (r"\bmin\(", "max("), (r"\bis not None\b", "is None"), (r"\bis None\b", "is not None"),
-    (r"\bnot in\b", "in"), (r"(?<!not )\bin (?=[A-Za-z_(\[])", "not in "), (r"\bif not ", "if "),
-    (r"\bisinstance\(", "not isinstance("), (r"\.startswith\(", ".endswith("), (r"\.endswith\(", ".startswith("),
+    (r"\bmax\(", "min("), (r"\bmin\(", "max("),
+    (r"\.startswith\(", ".endswith("), (r"\.endswith\(", ".startswith("),
+]
+# Words only Python has: `k not in seen` is a syntax error in TypeScript, so that mutant would test nothing.
+_PYTHON_MUTATIONS = [
+    (r"\bis not None\b", "is None"), (r"\bis None\b", "is not None"), (r"\bnot in\b", "in"),
+    (r"(?<!not )\bin (?=[A-Za-z_(\[])", "not in "), (r"\bif not ", "if "), (r"\bisinstance\(", "not isinstance("),
 ]
 _COMMENT = re.compile(r"^\s*(#|//|/?\*)")
 # Built or vendored output: mutating it says nothing about the tests.
@@ -335,7 +360,7 @@ def mutants(cwd: Path, base_sha: str, limit: int = 8) -> list[dict[str, Any]]:
                 found = []
                 # string literals blanked out (same length), so "create or overwrite" in a message isn't mutated
                 code = _STRING.sub(lambda q: q.group(0)[0] + " " * (len(q.group(0)) - 2) + q.group(0)[-1], text)
-                for pat, rep in _MUTATIONS:
+                for pat, rep in _MUTATIONS + (_PYTHON_MUTATIONS if path.endswith(".py") else []):
                     m = re.search(pat, code)
                     if m:
                         found.append({"file": path, "line": line_no, "from": m.group(0), "to": rep,
@@ -349,11 +374,12 @@ def mutants(cwd: Path, base_sha: str, limit: int = 8) -> list[dict[str, Any]]:
 
 
 def mutation_check(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, after_out: str,
-                   after_passed: bool, limit: int = 8, timeout: float = 1800) -> dict[str, Any]:
+                   after_ran: list[dict[str, Any]], limit: int = 8, timeout: float = 1800) -> dict[str, Any]:
     """Run the suite against each mutant of the fix. Killed = a test fails that passed with the real fix.
 
-    A mutant that makes a command fail without any named test failing (it didn't compile, say) shows nothing about
-    the tests: it is counted as `invalid` and left out of the score.
+    `after_ran` is how each command did with the real fix. A mutant that makes a passing command fail without any
+    named test failing (it didn't compile, say) shows nothing about the tests: it is counted as `invalid` and left
+    out of the score.
     """
     before = failing_tests(after_out)
     killed, invalid, survived = 0, 0, []
@@ -370,7 +396,7 @@ def mutation_check(commands: list[str], cwd: Path, env: dict[str, str], base_sha
             f.write_text(original)
         if failing_tests(out) - before:
             killed += 1
-        elif after_passed and any(c["rc"] != 0 for c in ran):
+        elif any(c["rc"] != 0 and real["rc"] == 0 for c, real in zip(ran, after_ran)):
             invalid += 1
         else:
             survived.append({k: m[k] for k in ("file", "line", "from", "to")})
@@ -385,25 +411,32 @@ def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: flo
 
     Passes outright if every command exits 0. With base_sha, a red suite can still pass: the same commands run on
     the original code (the agent's changed files put back to base_sha, files it added removed), and the change
-    passes when it adds no failing test the original code did not already have.
+    passes when it adds no failing test the original code did not already have. A failing command that names no test
+    (a linter) must fail the same way on the original code; if that is all there is to go on, a test must also prove
+    the change, since a suite that crashes both times shows nothing.
 
     With mutate=N, a proven fix also gets a mutation check: up to N small edits to the lines it added, each of which
     the tests should catch.
     """
-    ran, out = _run_cmds(commands, cwd, env, timeout)
+    ran, outs = _run_each(commands, cwd, env, timeout)
+    out = "".join(outs)
     result = {"passed": all(c["rc"] == 0 for c in ran), "commands": ran, "tail": _public(out[-1500:])}
     if not base_sha:
         return result
     if result["passed"]:
         result["proof"] = prove(commands, cwd, env, base_sha, out, timeout)
         if mutate and result["proof"]["proven"]:
-            result["mutation"] = mutation_check(commands, cwd, env, base_sha, out, True, mutate, timeout)
+            result["mutation"] = mutation_check(commands, cwd, env, base_sha, out, ran, mutate, timeout)
         return result
     after = failing_tests(out)
-    if not after:  # red but no parseable failures (crash, timeout, missing tool): nothing to compare
+    unnamed = [i for i, c in enumerate(ran) if c["rc"] != 0 and not failing_tests(outs[i])]
+    if not after and any(ran[i]["rc"] in _DID_NOT_RUN for i in unnamed):  # nothing to compare
         return result
     with _with_files_at_base(cwd, base_sha, keep_tests=False):
-        _, base_out = _run_cmds(commands, cwd, env, timeout)
+        base_ran, base_outs = _run_each(commands, cwd, env, timeout)
+    base_out = "".join(base_outs)
+    unchanged = [i for i in unnamed if same_failure(ran[i], outs[i], base_ran[i], base_outs[i])]
+    broken = [commands[i] for i in unnamed if i not in unchanged]
     before = failing_tests(base_out)
     new = after - before
     flaky: set[str] = set()
@@ -412,11 +445,15 @@ def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: flo
         flaky = new - failing_tests(again)
         new -= flaky
     result.update(baseline_failures=len(before), new_failures=sorted(new), flaky=sorted(flaky),
-                  passed=not new and bool(before or flaky), mode="no_new_failures")
+                  unchanged_checks=[commands[i] for i in unchanged], broken_checks=broken,
+                  passed=not new and not broken and bool(before or flaky or unchanged), mode="no_new_failures")
     if result["passed"]:
         result["proof"] = prove(commands, cwd, env, base_sha, out, timeout)
+        if not after and not result["proof"]["proven"]:
+            result["passed"] = False
+            return result
         if mutate and result["proof"]["proven"]:
-            result["mutation"] = mutation_check(commands, cwd, env, base_sha, out, False, mutate, timeout)
+            result["mutation"] = mutation_check(commands, cwd, env, base_sha, out, ran, mutate, timeout)
     return result
 
 
@@ -619,7 +656,7 @@ class ClaudeCodeBackend:
             return {**result, "outcome": "dispatch_failed", "error": str(exc), "finished_at": _now()}
         result["branch"] = None if task.replay else f"agent/{task.id}"
         env, task_env = self._env(venv), task.env_for(venv)
-        shell_env = {**env, **task_env}  # for setup and verify; the agent gets task_env separately
+        shell_env = {**env, **task_env}  # for setup and verify; the agent gets its own
 
         for cmd in self.setup:
             r = subprocess.run(cmd, shell=True, cwd=worktree, env=shell_env, capture_output=True, text=True, timeout=1800)
@@ -628,7 +665,7 @@ class ClaudeCodeBackend:
         setup_dirt = self._ignore_setup_artifacts(worktree)
 
         out, timed_out, err, usage = self._run_claude(task.to_prompt(agent=self.name), worktree, env,
-                                               task.max_budget_usd or self.budget_usd, task_env)
+                                               task.max_budget_usd or self.budget_usd, task.agent_env(venv))
 
         if _git(["status", "--porcelain"], cwd=worktree):
             _git(["add", "-A"], cwd=worktree)

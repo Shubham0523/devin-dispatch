@@ -436,3 +436,53 @@ def test_saved_output_hides_local_network_addresses():
     from devin_dispatch.backends import _public
     assert _public("Network: http://192.168.4.7:8000\n") == "Network: http://<local address>:8000\n"
     assert _public("version 10.1.2, http://127.0.0.1:3000") == "version 10.1.2, http://127.0.0.1:3000"
+
+
+# --- checks that name no failing test (a linter, a type checker)
+
+_LINT = 'test -f agent_change.txt && echo "Checked 27 files" || echo "Checked 25 files"; echo "a.ts:3 no-any"'
+_PROVEN = 'test -f agent_change.txt || { echo "FAILED tests/t.py::new"; exit 1; }'
+
+
+def test_a_linter_that_already_failed_the_same_way_does_not_count(env):
+    r = env["make"]("success").run(task(verify=[_PROVEN, f"{_LINT}; echo 'Found 1 problem'; exit 1"]))
+    v = r["verification"]
+    assert r["outcome"] == "verified" and r["claim"] == "correct"
+    assert len(v["unchanged_checks"]) == 1 and v["broken_checks"] == [] and v["proof"]["proven"] is True
+
+
+def test_a_new_linter_problem_counts_even_when_the_linter_already_failed(env):
+    lint = f'{_LINT}; test -f agent_change.txt && echo "a.ts:9 no-any"; exit 1'
+    r = env["make"]("success").run(task(verify=[_PROVEN, lint]))
+    assert r["outcome"] == "verify_failed" and r["verification"]["broken_checks"] == [lint]
+    counted = 'test -f agent_change.txt && echo "Found 9 problems" || echo "Found 8 problems"; exit 1'
+    r = env["make"]("success").run(task(id="t2", verify=[_PROVEN, counted]))
+    assert r["outcome"] == "verify_failed"
+
+
+def test_a_new_linter_failure_is_not_hidden_by_tests_that_already_failed(env):
+    lint = 'test ! -f agent_change.txt || { echo "a.ts:3 no-any"; exit 1; }'
+    r = env["make"]("success").run(task(verify=['echo "FAILED tests/t.py::old"; exit 1', lint]))
+    assert r["outcome"] == "verify_failed" and r["verification"]["broken_checks"] == [lint]
+
+
+def test_the_same_failure_without_proof_is_not_a_pass(env):
+    # a suite that crashes the same way before and after shows nothing about the change
+    r = env["make"]("success").run(task(verify=['echo "cannot find module x"; exit 1']))
+    assert r["outcome"] == "verify_failed"
+
+
+def test_variables_in_front_of_test_commands_are_set_for_the_agent(env):
+    """The agent's `PYTHONPATH=src python -m pytest` needs an approval nobody can give, so it must not have to type it."""
+    t = task(env={"MODE": "from-env"}, verify=[
+        'PYTHONPATH=src TZ="UTC" "$VENV/bin/python" -m pytest', "MODE=inline X=$(whoami) true", "A=1 true", "A=2 true"])
+    env["make"]("success", sandbox_domains=[]).run(t)
+    sent = json.loads(env["argv"].read_text())
+    settings = json.loads(sent["argv"][sent["argv"].index("--settings") + 1])
+    assert settings["env"] == {"PYTHONPATH": "src", "TZ": "UTC", "MODE": "from-env"}  # not A: the commands disagree
+    assert "sandbox" in settings
+    assert "PYTHONPATH" in t.to_prompt(agent="claude-code") and "TZ" in t.to_prompt(agent="claude-code")
+
+
+def test_no_word_about_variables_when_there_are_none():
+    assert "already set" not in task(verify=["pytest -q --opt=a"]).to_prompt(agent="claude-code")

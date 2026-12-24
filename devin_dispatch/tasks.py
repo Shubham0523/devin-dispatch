@@ -1,6 +1,7 @@
 """Task backlog: loading tasks and turning them into well-scoped Devin prompts."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,9 @@ REPORT_SCHEMA: dict[str, Any] = {
     "required": ["summary", "confidence", "tests_passed", "blockers"],
 }
 
+# `NAME=value` in front of a command, as long as the value is plain text (nothing for a shell to expand)
+_INLINE_VAR = re.compile(r"""\s*([A-Za-z_]\w*)=(?:"([^"$`\\]*)"|'([^']*)'|([^\s"'$`\\;|&<>()*?]*))(?=\s)""")
+
 
 @dataclass
 class Task:
@@ -54,6 +58,23 @@ class Task:
 
     def env_for(self, venv: str | Path) -> dict[str, str]:
         return {k: v.replace("$VENV", str(venv)) for k, v in self.env.items()}
+
+    def inline_vars(self) -> dict[str, str]:
+        """Variables the verify commands set for themselves, e.g. `PYTHONPATH=src pytest`.
+
+        Claude Code asks for approval when some of these are typed in front of a command, and an unattended run has
+        nobody to ask, so the agent gets them already set. Left out: names the commands give different values.
+        """
+        seen: dict[str, set[str]] = {}
+        for cmd in self.verify:
+            pos = 0
+            while m := _INLINE_VAR.match(cmd, pos):
+                seen.setdefault(m[1], set()).add(m[2] or m[3] or m[4] or "")
+                pos = m.end()
+        return {k: next(iter(v)) for k, v in seen.items() if len(v) == 1}
+
+    def agent_env(self, venv: str | Path) -> dict[str, str]:
+        return {**self.inline_vars(), **self.env_for(venv)}
 
     def __post_init__(self) -> None:
         if self.type not in TASK_TYPES:
@@ -83,6 +104,10 @@ class Task:
             DELIVERY_RULES[agent],
             "- If you are blocked or the task is ambiguous, stop and explain instead of guessing.",
         ]
+        preset = sorted({**self.inline_vars(), **self.env})
+        if preset and agent != "devin":  # Devin runs on its own machine
+            lines.append(f"- These variables are already set in your shell: {', '.join(preset)}. Don't put them in front "
+                         "of a command; that form can be refused.")
         lines += [f"- {rule.replace('{agent_name}', agent_name)}" for rule in self.extra_rules]
         return "\n".join(lines)
 

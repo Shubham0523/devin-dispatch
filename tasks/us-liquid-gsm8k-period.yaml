@@ -1,0 +1,34 @@
+setup:
+- uv venv -q -p 3.12 "$VENV"
+- uv pip install -q -p "$VENV/bin/python" pytest pyyaml numpy scipy requests rich pydantic typer torch torchvision transformers==5.21.0 trl==1.9.0 datasets accelerate peft pillow ray==2.51.1 ruff==0.11.13
+verify:
+- PYTHONPATH=src "$VENV/bin/python" -m pytest -q tests/numerics/test_grounding_metrics.py $(ls tests/numerics/test_gsm8k*.py 2>/dev/null) 2>&1
+- '"$VENV/bin/ruff" check src/liquid_finetune/evaluation/metrics.py rewards/tasks/gsm8k tests/numerics 2>&1'
+- '"$VENV/bin/ruff" format --check src/liquid_finetune/evaluation/metrics.py rewards/tasks/gsm8k 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. Dependencies are already installed; run tests with PYTHONPATH=src.
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass. Put them in tests/numerics/test_gsm8k_answers.py.
+- Keep the change minimal and match the surrounding code style and comments.
+- Do not write a regex that can backtrack badly on a long run of digits, commas or dots.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: liquid-gsm8k-period
+  repo: Liquid4All/liquid-finetune
+  type: bugfix
+  title: Correct GSM8K answers score 0 when the sentence ends with a full stop
+  description: >-
+    When a completion has no "#### N" marker, the GSM8K scorer takes the last number in the text. The pattern for "any number"
+    is ([\-\+]?[\d,\.]+), which also matches a lone full stop or comma. So in "She has 42 apples." the last match is ".", which
+    _normalize_gsm8k_number turns into None, and a correct answer scores 0. "The answer is \boxed{42}.", "So the total is $42
+    per day." and "The answer is 42 apples, as shown above" all score 0 against 42. "The answer is 42." works because the full
+    stop touches the number. The same code is in two places. score_gsm8k in src/liquid_finetune/evaluation/metrics.py is the
+    metric used by job_configs/sft_with_async_eval_example.yaml, and gsm8k_reward in rewards/tasks/gsm8k/recipe.py is the GRPO
+    reward. Both must take the last match that holds a digit.
+  acceptance:
+  - score_gsm8k returns 1.0 for the four examples above against "#### 42" and 0.0 when the last number is wrong, with tests that fail without the change
+  - gsm8k_reward gives the same results for the same completions, with tests that fail without the change
+  - Answers with a "#### N" marker, thousands separators, signs, decimals such as .5 and 3.14, and a number followed directly by a full stop score as before
+  - Text with no digits still scores 0.0
+  max_budget_usd: 2
