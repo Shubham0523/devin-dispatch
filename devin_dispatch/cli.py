@@ -72,12 +72,26 @@ def run(
         concurrency = concurrency or 1
 
     def show(r: dict) -> None:
-        typer.echo(f"{r['task_id']}: {r['outcome']} ({r.get('cost', 0)} {r.get('cost_unit', '')})")
+        typer.echo(run_summary(r))
 
     for t in tasks:
         if t.id in already_done(log):
             typer.echo(f"{t.id}: SKIPPED, {log} already has a result for it. Use a new task id to run it again.")
     run_all(backend, tasks, log, concurrency=concurrency, on_result=show)
+
+
+def run_summary(r: dict) -> str:
+    """One finished run for the terminal: outcome, whether the fix is proven, and what the agent itself warned about.
+
+    Passing checks don't settle the agent's warnings (one "verified" run listed a regression in them), so show them.
+    """
+    line = f"{r['task_id']}: {r['outcome']} ({r.get('cost', 0)} {r.get('cost_unit', '')})"
+    proof = (r.get("verification") or {}).get("proof")
+    if proof and not proof.get("proven"):
+        line += "\n  not proven: " + (proof.get("note") or "no test fails on the original code and passes with the change")
+    report = r.get("self_report")
+    warnings = (report.get("blockers") or []) if isinstance(report, dict) else []
+    return "\n".join([line, *(f"  read before sending: {w}" for w in warnings)])
 
 
 @app.command()

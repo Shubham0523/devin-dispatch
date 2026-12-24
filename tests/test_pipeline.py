@@ -136,3 +136,15 @@ def test_unquoted_rule_with_colon_is_rejected(tmp_path):
     f.write_text("rules:\n- Do not fake success: say so\ntasks: []\n")
     with pytest.raises(ValueError, match="quote any rule"):
         load_tasks(f)
+
+
+def test_run_summary_shows_the_agents_warnings_and_missing_proof():
+    from devin_dispatch.cli import run_summary
+    r = {"task_id": "t1", "outcome": "verified", "cost": 0.9, "cost_unit": "USD",
+         "verification": {"passed": True, "proof": {"proven": False, "tests": []}},
+         "self_report": {"blockers": ["a leading comment is no longer recognised"]}}
+    out = run_summary(r)
+    assert out.startswith("t1: verified (0.9 USD)\n  not proven: ")
+    assert "read before sending: a leading comment is no longer recognised" in out
+    clean = {**r, "verification": {"passed": True, "proof": {"proven": True, "tests": ["a"]}}, "self_report": None}
+    assert run_summary(clean) == "t1: verified (0.9 USD)"

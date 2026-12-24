@@ -133,9 +133,20 @@ _FAIL_LINE = re.compile(r"^(?:(?:FAILED|ERROR) (?!\|)(\S+)| FAIL  (.+?)\s*$|✖ 
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
+# mocha lists failures after "N failing": a numbered entry with one line per nested suite, the last one ending in ":"
+_MOCHA_SUMMARY = re.compile(r"^  \d+ failing$", re.M)
+_MOCHA_ENTRY = re.compile(r"^  \d+\) (.+(?:\n {7,}\S.*)*?):$", re.M)
+
+
+def _mocha_failures(output: str) -> set[str]:
+    return {" › ".join(line.strip() for line in entry.splitlines())
+            for section in _MOCHA_SUMMARY.split(output)[1:] for entry in _MOCHA_ENTRY.findall(section)}
+
+
 def failing_tests(output: str) -> set[str]:
     output = _ANSI.sub("", output)  # CI=1 makes vitest print colours even into a pipe
     names = {next(g for g in m.groups() if g) for m in _FAIL_LINE.finditer(output)}
+    names |= _mocha_failures(output)
     return {n for n in names if not n.endswith(":")}  # "✖ failing tests:" is node's summary header, not a test
 
 
@@ -226,9 +237,13 @@ def prove(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, af
     with _with_files_at_base(cwd, base_sha, keep_tests=True) as reverted:
         if not reverted:
             return {"proven": False, "tests": [], "note": "no source files changed"}
-        _, old_out = _run_cmds(commands, cwd, env, timeout)
+        old_ran, old_out = _run_cmds(commands, cwd, env, timeout)
     tests = proof_tests(old_out, after_out, changed)
     result = {"proven": bool(tests), "tests": tests[:20]}
+    if any(r["rc"] != 0 for r in old_ran) and not failing_tests(old_out):
+        # not "the tests don't catch the bug": something failed, but no test name could be read from the output
+        result["note"] = "a verify command failed on the original code but named no failing test, so check by hand"
+        return result
     if not tests and not test_files_in(changed):
         result["note"] = ("no separate test file changed: tests may share a file with the source "
                           "(e.g. Rust inline tests), so check by hand")
@@ -239,7 +254,7 @@ def prove(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, af
 # off-by-one. A strong test catches each one; a mutant that survives means the fixed code is not really pinned down.
 _MUTATIONS = [
     (r"==", "!="), (r"!=", "=="), (r"<=", "<"), (r">=", ">"),
-    (r"(?<![<>=!-])<(?![<=])", "<="), (r"(?<![<>=!-])>(?![>=])", ">="),
+    (r"(?<=\s)<(?=\s)", "<="), (r"(?<=\s)>(?=\s)", ">="),  # spaces: Record<string, x> is a type, not a comparison
     (r"\bTrue\b", "False"), (r"\bFalse\b", "True"), (r"\btrue\b", "false"), (r"\bfalse\b", "true"),
     (r"\band\b", "or"), (r"\bor\b", "and"), (r"&&", "||"), (r"\|\|", "&&"),
     (r"\+ 1\b", "- 1"), (r"- 1\b", "+ 1"),
@@ -305,9 +320,13 @@ def mutants(cwd: Path, base_sha: str, limit: int = 8) -> list[dict[str, Any]]:
 
 def mutation_check(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, after_out: str,
                    after_passed: bool, limit: int = 8, timeout: float = 1800) -> dict[str, Any]:
-    """Run the suite against each mutant of the fix. Killed = a test fails that passed with the real fix."""
+    """Run the suite against each mutant of the fix. Killed = a test fails that passed with the real fix.
+
+    A mutant that makes a command fail without any named test failing (it didn't compile, say) shows nothing about
+    the tests: it is counted as `invalid` and left out of the score.
+    """
     before = failing_tests(after_out)
-    killed, survived = 0, []
+    killed, invalid, survived = 0, 0, []
     cands = mutants(cwd, base_sha, limit)
     for m in cands:
         f = cwd / m["file"]
@@ -319,12 +338,15 @@ def mutation_check(commands: list[str], cwd: Path, env: dict[str, str], base_sha
             ran, out = _run_cmds(commands, cwd, env, timeout)
         finally:
             f.write_text(original)
-        if failing_tests(out) - before or (after_passed and any(c["rc"] != 0 for c in ran)):
+        if failing_tests(out) - before:
             killed += 1
+        elif after_passed and any(c["rc"] != 0 for c in ran):
+            invalid += 1
         else:
             survived.append({k: m[k] for k in ("file", "line", "from", "to")})
-    return {"mutants": len(cands), "killed": killed, "survived": survived,
-            "score": round(killed / len(cands), 2) if cands else None}
+    counted = killed + len(survived)
+    return {"mutants": counted, "killed": killed, "survived": survived, "invalid": invalid,
+            "score": round(killed / counted, 2) if counted else None}
 
 
 def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: float = 1800,
@@ -339,7 +361,7 @@ def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: flo
     the tests should catch.
     """
     ran, out = _run_cmds(commands, cwd, env, timeout)
-    result = {"passed": all(c["rc"] == 0 for c in ran), "commands": ran, "tail": out[-1500:]}
+    result = {"passed": all(c["rc"] == 0 for c in ran), "commands": ran, "tail": out[-1500:].replace(str(Path.home()), "~")}
     if not base_sha:
         return result
     if result["passed"]:

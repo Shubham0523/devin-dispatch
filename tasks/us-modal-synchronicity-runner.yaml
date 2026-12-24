@@ -1,0 +1,31 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync --quiet --python 3.12 --group dev
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider 2>&1'
+- '"$VENV/bin/ruff" check . && "$VENV/bin/ruff" format --check .'
+- '"$VENV/bin/mypy" src/synchronicity'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network. Dependencies are already installed in "$VENV".
+- Prove it first. Write a pytest test that fails on the current code for the reason described, then make the smallest fix that makes it pass.
+- Keep the change minimal and match the surrounding code style. No explanatory comments that restate the code.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, say which inputs that worked before now behave differently, if any.
+tasks:
+- id: modal-synchronicity-runner
+  repo: modal-labs/synchronicity
+  type: bugfix
+  title: Runner leaves background tasks pending when it exits
+  description: >-
+    `synchronicity.async_utils.Runner` describes itself as a simplified backport of `asyncio.Runner`. On exit,
+    `asyncio.Runner` cancels every task that is still running and waits for it, so `finally` blocks run. This Runner does
+    not. If the main coroutine started a background task that is still running, the loop is closed under it, its cleanup
+    never runs, and Python prints "Task was destroyed but it is pending!". Reproduce it by starting a task that sleeps
+    inside try/finally from a coroutine passed to `runner.run()`, then leaving the `with` block. Make exit behave like
+    `asyncio.Runner` here, including when a leftover task raises during its own cleanup, and when the body of the `with`
+    block raised. The package supports Python 3.10, where `asyncio.Runner` does not exist.
+  acceptance:
+  - A leftover task is cancelled and its cleanup finishes before the loop closes, with a test that fails without the change
+  - An exception raised by a leftover task during cleanup is reported the way asyncio.Runner reports it, not swallowed or raised
+  - Existing tests pass
+  max_budget_usd: 2

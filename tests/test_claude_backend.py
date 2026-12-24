@@ -349,3 +349,50 @@ def test_coloured_vitest_failures_are_parsed():
     out = ("\x1b[31m\x1b[1m\x1b[7m FAIL \x1b[27m\x1b[22m\x1b[39m tests/a.test.ts\x1b[2m > \x1b[22mSuite\x1b[2m > "
            "\x1b[22mkeeps the model\n")
     assert failing_tests(out) == {"tests/a.test.ts > Suite > keeps the model"}
+
+
+MOCHA = """
+  Utils
+    #waitForFunction
+      1) evaluates a sync function
+      ✔ awaits async functions
+
+
+  51 passing (15ms)
+  2 failing
+
+  1) Utils
+       #waitForFunction
+         evaluates a sync function:
+
+      AssertionError: expected true to equal false
+      + expected - actual
+
+      -true
+      +false
+
+      at Context.<anonymous> (build/utils.spec.js:237:106)
+
+  2) top-level test:
+     TypeError: x is not a function
+      at eval (<anonymous>:3:57)
+"""
+
+
+def test_failing_tests_reads_mocha_output():
+    from devin_dispatch.backends import failing_tests
+    assert failing_tests(MOCHA) == {"Utils › #waitForFunction › evaluates a sync function", "top-level test"}
+    assert failing_tests("  Utils\n    ✔ a\n\n\n  51 passing (15ms)\n") == set()
+
+
+def test_unreadable_failure_on_original_code_is_noted(env):
+    """The tests do fail on the original code, but the runner prints no test name we can read: say so."""
+    cmd = "test -f agent_change.txt || { echo 'something broke'; exit 1; }"
+    v = env["make"]("success").run(task(verify=[cmd]))["verification"]
+    assert v["proof"]["proven"] is False
+    assert "named no failing test" in v["proof"]["note"]
+
+
+def test_saved_output_hides_the_home_folder(env):
+    v = env["make"]("success").run(task(verify=[f"echo {Path.home()}/repo ok"]))["verification"]
+    assert v["tail"].strip() == "~/repo ok"

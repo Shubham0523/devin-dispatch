@@ -1,0 +1,34 @@
+env:
+  HUSKY: '0'
+setup:
+- pnpm install --frozen-lockfile --silent && pnpm -r run build
+verify:
+- cd cli && pnpm test --run 2>&1
+- npx eslint cli/src/api/ide && npx prettier --check cli/src/api/ide cli/test cli/package.json
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network. Dependencies are already installed. jsonc-parser 3.3.1 is already in pnpm-lock.yaml as an indirect dependency. If you use it, add it to cli/package.json and make pnpm-lock.yaml match, trying pnpm install --offline first.
+- Prove it first. Write a vitest test under cli/test that fails on the current code for the reason described, then make the smallest fix that makes it pass.
+- 'The repo uses changesets. Add one file in .changeset with a patch bump for the changed package, in the style of the existing one.'
+- Commit with --no-verify, because the git hooks are not installed. Use a Conventional Commit message of type fix.
+- Keep the change minimal and match the surrounding code style. Follow AGENTS.md, including its file naming rules.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: powersync-vscode-settings
+  repo: powersync-ja/powersync-cli
+  type: bugfix
+  title: configure ide erases the user's VS Code settings when settings.json has comments
+  description: >-
+    `powersync configure ide` merges a yaml.customTags entry into .vscode/settings.json. configureVscodeIde in
+    cli/src/api/ide/configure-vscode-ide.ts reads the file with JSON.parse and, if that throws, starts from an empty object
+    and writes it back. VS Code settings files are JSON with comments and may have trailing commas, so a normal file with one
+    comment loses every other setting. Make the command keep the user's existing settings, and keep their comments too. If
+    the file is really broken and cannot be edited safely, leave it untouched, say so in the output, and tell the user what
+    to add. Plain JSON files and missing files must work as they do now.
+  acceptance:
+  - A settings.json with comments and a trailing comma keeps its other settings and its comments, with a test that fails without the change
+  - A settings.json that cannot be parsed even as JSON with comments is not overwritten, with a test
+  - A missing file and a plain JSON file still end up with yaml.customTags including "!env scalar" and no duplicates
+  - Existing tests pass
+  max_budget_usd: 2.5

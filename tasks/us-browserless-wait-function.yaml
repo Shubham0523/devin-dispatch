@@ -1,0 +1,34 @@
+env:
+  HUSKY: '0'
+setup:
+- npm ci --ignore-scripts --silent && npx tsc && node scripts/build-assets.js
+verify:
+- npx tsc && ALLOW_UNAUTHENTICATED=true DEBUG=quiet npx mocha --no-package --timeout 45000 build/utils.spec.js 2>&1
+- npx eslint src/utils.ts src/utils.spec.ts && npx prettier --check src/utils.ts src/utils.spec.ts
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally; a human reviews and submits it.
+- There is no outside network and no browser to launch. Dependencies are already installed. Test with a fake page object, and evaluate what it receives.
+- Prove it first. Write a mocha test in src/utils.spec.ts that fails on the current code for the reason described, then make the smallest fix that makes it pass. To run it, use the first verify command (npx tsc, then mocha on build/utils.spec.js).
+- Commit with --no-verify, because the git hooks are not installed. Use a Conventional Commit message of type fix.
+- Keep the change minimal and match the surrounding code style.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: browserless-wait-function
+  repo: browserless/browserless
+  type: bugfix
+  title: waitForFunction treats any condition containing the word "async" or "await" as an async function
+  description: >-
+    The content, pdf, screenshot and scrape routes accept waitForFunction.fn as a string. In src/utils.ts, wrapUserFunction
+    decides that the string is an async function with fn.includes('async') || fn.includes('await'). A condition that only
+    mentions the word, for example in a CSS selector, is wrapped wrongly. Checked in a real Chromium:
+    () => document.querySelector(".async-loaded") !== null is reported as met immediately, while the element is missing,
+    so the route returns the page too early. document.querySelector(".async-loaded") !== null (a plain expression) is never
+    met and times out. Decide from what the string defines, not from a word anywhere in it. These must keep working as they do
+    now: async arrow and async function definitions, including with leading whitespace or wrapped in parentheses, which are
+    awaited and then count as met whatever they return; sync functions; and plain expressions.
+  acceptance:
+  - Sync functions and plain expressions that mention async or await are evaluated for their own value, with tests that fail without the change
+  - Async function definitions, including parenthesised ones, behave as before, with a test
+  - The existing tests in src/utils.spec.ts pass
+  max_budget_usd: 2

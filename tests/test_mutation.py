@@ -196,3 +196,21 @@ def test_source_kept_in_a_folder_called_tests_is_still_source():
     assert split(["src/a.ts", "src/a.test.ts"]) == {"src/a.test.ts"}
     # a change to tests only still has no source
     assert split(["tests/helpers.py", "tests/test_a.py"]) == {"tests/helpers.py", "tests/test_a.py"}
+
+
+def test_mutants_skip_type_parameters(tmp_path):
+    """`Record<string, unknown>` is a type: turning its brackets into <= only makes code that doesn't compile."""
+    r, base = repo(tmp_path, "is_adult(18)")
+    (r / "a.ts").write_text("const t = (s as Record<string, unknown>)[k];\nconst young = age < 18;\n")
+    git("add", "-A", cwd=r)
+    git("commit", "-qm", "ts", cwd=r)
+    assert [(m["line"], m["from"], m["to"]) for m in mutants(r, base) if m["file"] == "a.ts"] == [(2, "<", "<=")]
+
+
+def test_a_mutant_that_does_not_compile_is_not_a_kill(tmp_path):
+    r, base = repo(tmp_path, "is_adult(18)")
+    # the fixed file (it has the comment) only "compiles" with >=, so the mutant breaks the build before any test runs
+    build = "! grep -q adults calc.py || grep -q '>= 18' calc.py || { echo 'build error'; exit 2; }"
+    v = run_verify([f"{build}; python3 tests/test_calc.py"], r, {"PATH": "/usr/bin:/bin"}, base_sha=base, mutate=5)
+    assert v["proof"]["proven"]
+    assert v["mutation"] == {"mutants": 0, "killed": 0, "survived": [], "invalid": 1, "score": None}

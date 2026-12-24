@@ -1,0 +1,94 @@
+diff --git a/src/utils.spec.ts b/src/utils.spec.ts
+index da85f4d6..1baf2eae 100644
+--- a/src/utils.spec.ts
++++ b/src/utils.spec.ts
+@@ -17,6 +17,7 @@ import {
+   makeDefaultScreenInfoArg,
+   markSocketAsProxied,
+   toSetContentOptions,
++  waitForFunction,
+   writeResponse,
+ } from '@browserless.io/browserless';
+ import { Page } from 'puppeteer-core';
+@@ -329,6 +330,62 @@ describe('Utils', () => {
+       ).to.deep.equal({});
+     });
+   });
++
++  describe('#waitForFunction', () => {
++    // Evaluates the predicate the way the page would: functions are called,
++    // strings are evaluated as expressions in the global scope.
++    const evaluatePredicate = async (fn: string): Promise<unknown> => {
++      let predicate: unknown;
++      const page = {
++        waitForFunction: (arg: unknown) => {
++          predicate = arg;
++          return Promise.resolve();
++        },
++      } as unknown as Page;
++      await waitForFunction(page, { fn });
++      const g = globalThis as unknown as { document?: unknown };
++      const previous = g.document;
++      g.document = { querySelector: () => null };
++      try {
++        return typeof predicate === 'function'
++          ? await predicate()
++          : (0, eval)(predicate as string);
++      } finally {
++        g.document = previous;
++      }
++    };
++
++    it('evaluates a sync function that mentions async for its own value', async () => {
++      expect(
++        await evaluatePredicate(
++          '() => document.querySelector(".async-loaded") !== null',
++        ),
++      ).to.equal(false);
++    });
++
++    it('evaluates a plain expression that mentions async or await for its own value', async () => {
++      expect(
++        await evaluatePredicate(
++          'document.querySelector(".async-loaded") !== null',
++        ),
++      ).to.equal(false);
++      expect(
++        await evaluatePredicate('document.querySelector("#await-me") !== null'),
++      ).to.equal(false);
++    });
++
++    it('awaits async function definitions and treats them as met', async () => {
++      const definitions = [
++        'async () => { await Promise.resolve(); return false; }',
++        '  async function () { return false; }',
++        '(async () => false)',
++        ' ( async function () { await null; } )',
++      ];
++      for (const fn of definitions) {
++        expect(await evaluatePredicate(fn), fn).to.equal(true);
++      }
++    });
++  });
+ });
+ 
+ describe('#getTokenFromRequest', () => {
+diff --git a/src/utils.ts b/src/utils.ts
+index 39d2c9a5..b9043031 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -727,9 +727,13 @@ export const queryParamsToObject = (
+ 
+ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+ 
++// Matches a string that defines an async function or async arrow function,
++// optionally preceded by whitespace or opening parentheses
++const asyncDefinition = /^[\s(]*async\s*(function\b|\(|[A-Za-z_$][\w$]*\s*=>)/;
++
+ const wrapUserFunction = (fn: string) => {
+   // Handle async definitions
+-  if (fn.includes('async') || fn.includes('await')) {
++  if (asyncDefinition.test(fn)) {
+     return new AsyncFunction(`await (${fn})(); return true`);
+   }
+ 

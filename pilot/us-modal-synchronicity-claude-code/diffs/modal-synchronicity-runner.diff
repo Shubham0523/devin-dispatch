@@ -1,0 +1,117 @@
+diff --git a/src/synchronicity/async_utils.py b/src/synchronicity/async_utils.py
+index d752621..0257548 100644
+--- a/src/synchronicity/async_utils.py
++++ b/src/synchronicity/async_utils.py
+@@ -28,12 +28,36 @@ class Runner:
+         return self
+ 
+     def __exit__(self, exc_type, exc_value, traceback):
+-        self._loop.run_until_complete(self._loop.shutdown_asyncgens())
+-        self._loop.run_until_complete(self._loop.shutdown_default_executor())
+-
+-        self._loop.close()
++        try:
++            self._cancel_all_tasks()
++            self._loop.run_until_complete(self._loop.shutdown_asyncgens())
++            self._loop.run_until_complete(self._loop.shutdown_default_executor())
++        finally:
++            self._loop.close()
+         return False
+ 
++    def _cancel_all_tasks(self):
++        to_cancel = asyncio.all_tasks(self._loop)
++        if not to_cancel:
++            return
++
++        for task in to_cancel:
++            task.cancel()
++
++        self._loop.run_until_complete(asyncio.gather(*to_cancel, return_exceptions=True))
++
++        for task in to_cancel:
++            if task.cancelled():
++                continue
++            if task.exception() is not None:
++                self._loop.call_exception_handler(
++                    {
++                        "message": "unhandled exception during asyncio.run() shutdown",
++                        "exception": task.exception(),
++                        "task": task,
++                    }
++                )
++
+     def run(self, coro: typing.Awaitable[T]) -> T:
+         is_main_thread = threading.current_thread() == threading.main_thread()
+         self._num_sigints = 0
+diff --git a/test/runner_test.py b/test/runner_test.py
+new file mode 100644
+index 0000000..db06e6b
+--- /dev/null
++++ b/test/runner_test.py
+@@ -0,0 +1,66 @@
++import asyncio
++import pytest
++
++from synchronicity.async_utils import Runner
++
++
++def test_runner_cancels_leftover_tasks():
++    events = []
++
++    async def background():
++        try:
++            await asyncio.sleep(10)
++        finally:
++            await asyncio.sleep(0)
++            events.append("cleanup")
++
++    async def main():
++        asyncio.create_task(background())
++        await asyncio.sleep(0)
++
++    with Runner() as runner:
++        runner.run(main())
++
++    assert events == ["cleanup"]
++
++
++def test_runner_reports_leftover_task_cleanup_errors():
++    async def background():
++        try:
++            await asyncio.sleep(10)
++        finally:
++            raise ValueError("cleanup failed")
++
++    async def main():
++        asyncio.create_task(background())
++        await asyncio.sleep(0)
++
++    contexts = []
++    with Runner() as runner:
++        runner.run(main())
++        runner._loop.set_exception_handler(lambda loop, context: contexts.append(context))
++
++    assert len(contexts) == 1
++    assert contexts[0]["message"] == "unhandled exception during asyncio.run() shutdown"
++    assert isinstance(contexts[0]["exception"], ValueError)
++
++
++def test_runner_cancels_leftover_tasks_when_body_raises():
++    events = []
++
++    async def background():
++        try:
++            await asyncio.sleep(10)
++        finally:
++            events.append("cleanup")
++
++    async def main():
++        asyncio.create_task(background())
++        await asyncio.sleep(0)
++
++    with pytest.raises(RuntimeError, match="body"):
++        with Runner() as runner:
++            runner.run(main())
++            raise RuntimeError("body")
++
++    assert events == ["cleanup"]
