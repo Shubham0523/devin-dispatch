@@ -1,8 +1,11 @@
 """Claude Code backend tests. A fake `claude` script and a local bare repo: no network, no real agent."""
 import json
 import os
+import signal
 import subprocess
+import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -17,7 +20,7 @@ FAKE_CLAUDE = textwrap.dedent('''\
     import json, os, subprocess, sys, time
     prompt = sys.stdin.read()
     with open(os.environ["FAKE_ARGV_FILE"], "w") as f:
-        json.dump({"argv": sys.argv[1:], "prompt": prompt, "cwd": os.getcwd(), "path": os.environ["PATH"],
+        json.dump({"argv": sys.argv[1:], "prompt": prompt, "cwd": os.getcwd(), "pid": os.getpid(), "path": os.environ["PATH"],
                    "pnpm": os.environ.get("pnpm_config_pm_on_fail")}, f)
     mode = os.environ.get("FAKE_CLAUDE_MODE", "success")
     base = {"type": "result", "subtype": "success", "is_error": False, "result": "done",
@@ -27,6 +30,12 @@ FAKE_CLAUDE = textwrap.dedent('''\
         print(json.dumps({"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 100, "output_tokens": 20}}}), flush=True)
         print(json.dumps({"type": "assistant", "message": {"id": "m2", "usage": {"input_tokens": 50, "output_tokens": 5}}}), flush=True)
         time.sleep(60)
+    if mode == "slow":
+        use = [{"type": "tool_use", "name": "Bash", "input": {"command": "ls"}},
+               {"type": "tool_use", "name": "Edit", "input": {"file_path": "/secret/widget.py"}}]
+        print(json.dumps({"type": "assistant", "message": {"id": "m1", "content": use, "usage": {"output_tokens": 3}}}), flush=True)
+        time.sleep(1.5)
+        mode = "success"
     if mode in ("success", "untested"):
         open("agent_change.txt", "w").write("hello\\n")
         if mode == "success":
@@ -113,6 +122,59 @@ def test_timeout_kills_agent(env):
     assert r["outcome"] == "timeout"
     # cost is unknown, not zero; tokens streamed before the kill are kept (duplicate message ids counted once)
     assert r["cost"] is None and r["tokens"] == {"input_tokens": 150, "output_tokens": 25}
+
+
+def test_long_run_reports_progress_without_losing_output(env, capfd):
+    backend = env["make"]("slow", timeout_seconds=30)
+    backend.progress_seconds = 0.4
+    r = backend.run(task())
+    assert r["outcome"] == "changes_ready" and r["cost"] == 0.42
+    assert r["tokens"] == {"output_tokens": 3}  # streamed before the first progress line, counted once
+    # goes to stderr, so output piped from stdout stays clean; names the file but not the folder it is in
+    out, err = capfd.readouterr()
+    assert out == "" and "t1: claude-code is working" in err
+    assert "2 steps, latest: Edit widget.py" in err and "/secret/" not in err
+
+
+def test_summary_says_why_setup_failed(env):
+    from devin_dispatch.cli import run_summary
+    r = env["make"]("success", setup=["echo 'no such package' >&2; exit 3"]).run(task())
+    assert run_summary(r).splitlines()[1].endswith("no such package")
+
+
+def test_stopping_devin_dispatch_stops_its_agent(env, tmp_path):
+    env["make"]("hang")  # writes the settings the fake agent reads
+    script = tmp_path / "cli.py"
+    script.write_text(textwrap.dedent(f"""\
+        from devin_dispatch import cli
+        real = cli.ClaudeCodeBackend
+        cli.ClaudeCodeBackend = lambda *a, **kw: real(*a, **kw, claude_bin={str(tmp_path / "bin" / "claude")!r},
+                                                      repo_url=lambda repo: {str(tmp_path / "upstream.git")!r})
+        cli.app()
+    """))
+    tasks = tmp_path / "tasks.yaml"
+    tasks.write_text("tasks: [{id: t1, repo: acme/widgets, type: bugfix, title: t, description: d}]")
+    run = subprocess.Popen([sys.executable, str(script), "run", str(tasks), "--agent", "claude-code", "--no-known",
+                            "--workdir", str(tmp_path / "work"), "--log", str(tmp_path / "log.jsonl")])
+    try:
+        for _ in range(100):
+            if env["argv"].exists() and env["argv"].read_text():
+                break
+            time.sleep(0.1)
+        agent = json.loads(env["argv"].read_text())["pid"]
+        os.kill(agent, 0)  # running
+        run.terminate()
+        assert run.wait(timeout=10) == 128 + signal.SIGTERM
+        for _ in range(50):
+            try:
+                os.kill(agent, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.1)
+        os.kill(agent, signal.SIGKILL)
+        pytest.fail("the agent was left running")
+    finally:
+        run.kill()
 
 
 def test_existing_worktree_is_not_overwritten(env):

@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 from pathlib import Path
 
 import typer
 import yaml
 
-from .backends import ClaudeCodeBackend, DevinBackend, GeminiBackend, claim_check, run_verify
+from .backends import ClaudeCodeBackend, DevinBackend, GeminiBackend, claim_check, run_verify, stop_agents
 from .client import DEFAULT_BASE_URL, DevinClient
 from .report import head_to_head, load_results, pr_table, refresh_prs, summarise, to_markdown, track_logs
 from .runner import already_done, run_all
@@ -83,6 +84,14 @@ def run(
     def show(r: dict) -> None:
         typer.echo(run_summary(r))
 
+    def stop(signum: int, frame: object) -> None:
+        stop_agents()
+        typer.echo("stopped, and so were the agents it had started", err=True)
+        os._exit(128 + signum)  # not sys.exit: that waits for the worker threads
+
+    for s in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(s, stop)
+
     for t in tasks:
         if t.id in already_done(log):
             typer.echo(f"{t.id}: SKIPPED, {log} already has a result for it. Use a new task id to run it again.")
@@ -95,6 +104,8 @@ def run_summary(r: dict) -> str:
     Passing checks don't settle the agent's warnings (one "verified" run listed a regression in them), so show them.
     """
     line = f"{r['task_id']}: {r['outcome']} ({r.get('cost', 0)} {r.get('cost_unit', '')})"
+    if r.get("error"):
+        line += "\n  " + " ".join(str(r["error"]).split())[:300]
     proof = (r.get("verification") or {}).get("proof")
     if proof and not proof.get("proven"):
         line += "\n  not proven: " + (proof.get("note") or "no test fails on the original code and passes with the change")

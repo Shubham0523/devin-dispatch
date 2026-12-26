@@ -1,0 +1,32 @@
+setup:
+- npm install --ignore-scripts --no-audit --no-fund
+verify:
+- npm test -w quarto-core 2>&1
+- npm run lint -w quarto-core 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network, and the quarto command is not installed. Tests pass their own runQuarto function to quartoProjectConfig.
+- Read claude.md and follow it. Change only packages/quarto-core. Do not edit apps/vscode/CHANGELOG.md, package.json or package-lock.json.
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass. Put them in a new file under packages/quarto-core/test in the style of the tests there, and clean up temporary folders.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, say how often quarto inspect now runs compared with before, for a file in a project and for a file with no project.
+tasks:
+- id: quarto-config-cache
+  repo: quarto-dev/quarto
+  type: bugfix
+  title: Deleting or renaming a project config file makes every later project lookup fail until the window is reloaded
+  description: >-
+    In packages/quarto-core/src/metadata.ts, quartoProjectConfig caches the result of quarto inspect with a hash of the modification
+    times of the files listed in config.files.config. To check a cached entry, configHash calls fs.statSync on each of those files.
+    When one was deleted or renamed, for example a file from metadata-files or a _quarto-draft.yml profile, statSync throws ENOENT.
+    The error leaves quartoProjectConfig before the entry is replaced, so every later call throws too. None of its callers catch it: the
+    visual editor's preferences for a document in a project, Render Project for a book, and cross references. A second problem
+    is behind it. When quarto inspect fails, the result undefined is cached and never checked again, so a project whose _quarto.yml was
+    missing or invalid for a moment, as when switching git branches or halfway through an edit, is treated as having no project until reload.
+    Simply not throwing would turn the first problem into the second.
+  acceptance:
+  - After a config file listed in the cached result is deleted, quartoProjectConfig runs inspect again and returns the new config instead of throwing, with a test that fails without the change
+  - After _quarto.yml is removed and put back, or is invalid and then corrected, the project is found again without a reload, for both a directory and a document path, with tests that fail without the change
+  - For an unchanged project, and for a document with no project, repeated calls still run inspect only once
+  - The existing quarto-core tests and lint pass
+  max_budget_usd: 2

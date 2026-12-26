@@ -1,0 +1,37 @@
+env:
+  OPENAI_API_KEY: ''
+setup:
+- uv venv -q -p 3.12 "$VENV"
+- uv pip install -q -p "$VENV/bin/python" -e ".[dev,api,loaders]"
+verify:
+- '"$VENV/bin/python" -m pytest -q 2>&1'
+- '"$VENV/bin/ruff" check src/vector_graph_rag/llm/extractor.py $(ls tests/test_processing_phrases.py 2>/dev/null) 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network and no API key, and Milvus Lite cannot start in your sandbox, so every test that opens a database waits minutes and then fails. Do not run the full suite. Run only tests/test_processing_phrases.py, tests/test_task_models.py and tests/test_generation_api.py. The full suite is run for you afterwards, outside the sandbox.
+- GraphBuilder needs no database. Do not use one in the new tests.
+- The dependencies are already installed in $VIRTUAL_ENV. Do not run uv sync.
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass. Put them in tests/test_processing_phrases.py.
+- Do not reformat or fix lint in code you do not change.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: zilliz-non-latin-names
+  repo: zilliztech/vector-graph-rag
+  type: bugfix
+  title: Every entity and relation in Chinese, Russian, Arabic and similar text collapses into one empty one
+  description: >-
+    processing_phrases in src/vector_graph_rag/llm/extractor.py replaces every character outside A-Z, a-z, 0-9 and space. A
+    name written in a non-Latin script becomes an empty string. GraphBuilder and Graph use the result as the key that
+    identifies an entity or a relation, so all such entities become one entity named "" and all such relations become one
+    relation with blank text. For example the triplets (张三, 就职于, 阿里巴巴) and (李四, 出生于, 北京) give 1 entity and 1
+    relation instead of 4 and 2. The graph and the query-time entity search are then useless for those languages.
+    The docstring says the function matches HippoRAG and names accented characters as replaced on purpose, and the published
+    evaluation depends on that for English text, so results for ASCII text and for accented Latin letters must stay exactly the same.
+  acceptance:
+  - Letters, digits and the combining marks that belong to them are kept for non-Latin scripts, including Hindi and Thai vowel signs, so different names stay different
+  - Non-Latin punctuation such as the ideographic comma and full stop is still replaced with a space
+  - The output is byte for byte the same as before for all ASCII text and for accented Latin letters, precomposed or decomposed, with a test that compares with the old regular expression
+  - A GraphBuilder test shows the two Chinese triplets above giving 4 entities and 2 relations
+  - The docstring says what is kept and what is replaced
+  max_budget_usd: 2

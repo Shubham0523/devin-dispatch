@@ -1,0 +1,96 @@
+diff --git a/influxdata/threshold_deadman_checks/manifest.toml b/influxdata/threshold_deadman_checks/manifest.toml
+index 4832fd6..e0944c5 100644
+--- a/influxdata/threshold_deadman_checks/manifest.toml
++++ b/influxdata/threshold_deadman_checks/manifest.toml
+@@ -2,7 +2,7 @@ manifest_schema_version = "1.3"
+ 
+ [plugin]
+ name = "threshold_deadman_checks"
+-version = "1.3.0"
++version = "1.3.1"
+ description = "Provides comprehensive monitoring capabilities including deadman alerts and aggregation-based threshold checks. Supports both scheduler and data write triggers with multi-channel notifications."
+ triggers = ["process_writes", "process_scheduled_call"]
+ homepage = "https://www.influxdata.com/"
+diff --git a/influxdata/threshold_deadman_checks/test_threshold_deadman_checks.py b/influxdata/threshold_deadman_checks/test_threshold_deadman_checks.py
+index d85c533..fb76cce 100644
+--- a/influxdata/threshold_deadman_checks/test_threshold_deadman_checks.py
++++ b/influxdata/threshold_deadman_checks/test_threshold_deadman_checks.py
+@@ -603,9 +603,16 @@ def test_writes_drop_alert_after_failed_delivery(monkeypatch, plugin_dir):
+ # --- scheduled flow ---------------------------------------------------------
+ 
+ 
+-def test_scheduled_window_bounds_treat_call_time_as_utc(
++# 2026-08-05 12:00:00 UTC
++TICK_TIMESTAMP = datetime(2026, 8, 5, 12, 0, tzinfo=timezone.utc).timestamp()
++TICK_WINDOW = "from 2026-08-05 11:50:00+00:00 to 2026-08-05 12:00:00+00:00"
++
++
++def test_scheduled_window_bounds_treat_naive_call_time_as_local(
+     plugin_dir, sent, host_timezone
+ ):
++    # The engine passes a naive datetime in the server's local time, so a naive
++    # 12:00 in Warsaw (CEST, UTC+2) is 10:00 UTC, not 12:00 UTC.
+     host_timezone("Europe/Warsaw")
+     client = FakeInfluxdb3Local(rows=[])
+ 
+@@ -614,11 +621,43 @@ def test_scheduled_window_bounds_treat_call_time_as_utc(
+     )
+ 
+     assert any(
+-        "from 2026-08-05 11:50:00+00:00 to 2026-08-05 12:00:00+00:00" in m
++        "from 2026-08-05 09:50:00+00:00 to 2026-08-05 10:00:00+00:00" in m
+         for m in client.messages("info")
+     )
+ 
+ 
++@pytest.mark.parametrize("zone", ["UTC", "America/New_York", "Asia/Kolkata"])
++def test_scheduled_window_is_the_same_utc_window_in_any_host_timezone(
++    plugin_dir, sent, host_timezone, zone
++):
++    host_timezone(zone)
++    client = FakeInfluxdb3Local(rows=[])
++    # Built the way the engine builds call_time: datetime.fromtimestamp(ts).
++    call_time = datetime.fromtimestamp(TICK_TIMESTAMP)
++
++    plugin.process_scheduled_call(
++        client, call_time, {**SCHEDULED_ARGS, "deadman_check": "true"}
++    )
++
++    assert any(TICK_WINDOW in m for m in client.messages("info"))
++
++
++def test_scheduled_window_accepts_timezone_aware_call_time(
++    plugin_dir, sent, host_timezone
++):
++    host_timezone("America/New_York")
++    client = FakeInfluxdb3Local(rows=[])
++    call_time = datetime.fromtimestamp(
++        TICK_TIMESTAMP, timezone(timedelta(hours=5, minutes=30))
++    )
++
++    plugin.process_scheduled_call(
++        client, call_time, {**SCHEDULED_ARGS, "deadman_check": "true"}
++    )
++
++    assert any(TICK_WINDOW in m for m in client.messages("info"))
++
++
+ def test_scheduled_deadman_accumulates_then_resets_when_data_returns(plugin_dir, sent):
+     client = FakeInfluxdb3Local(rows=[])
+     args = {**SCHEDULED_ARGS, "deadman_check": "true", "trigger_count": "2"}
+diff --git a/influxdata/threshold_deadman_checks/threshold_deadman_checks_plugin.py b/influxdata/threshold_deadman_checks/threshold_deadman_checks_plugin.py
+index edb109b..251fe65 100644
+--- a/influxdata/threshold_deadman_checks/threshold_deadman_checks_plugin.py
++++ b/influxdata/threshold_deadman_checks/threshold_deadman_checks_plugin.py
+@@ -1261,7 +1261,10 @@ def process_scheduled_call(influxdb3_local, call_time: datetime, args: dict):
+         tags: list = get_measurement_tags(influxdb3_local, measurement, task_id)
+         window: timedelta = config["window"]
+         interval: str = interval_literal(config["interval"])
+-        time_to: datetime = call_time.replace(tzinfo=timezone.utc)
++        # The engine passes call_time as a naive datetime in the server's local
++        # time (datetime.fromtimestamp), so convert it with astimezone. Do not
++        # use replace(tzinfo=utc): that shifts the window by the UTC offset.
++        time_to: datetime = call_time.astimezone(timezone.utc)
+         time_from: datetime = time_to - window
+         influxdb3_local.info(
+             f"[{task_id}] Querying data in '{measurement}' from {time_from} to {time_to}"

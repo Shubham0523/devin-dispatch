@@ -9,12 +9,14 @@ The agent never pushes or talks to GitHub. Its work stays on a local branch unti
 from __future__ import annotations
 
 import ast
+import contextlib
 import json
 import os
 import re
 import shlex
 import signal
 import subprocess
+import sys
 import threading
 import time
 from collections import Counter
@@ -248,8 +250,6 @@ def _old_code_new_tests(old: str, new: str) -> str:
 
 def _with_files_at_base(cwd: Path, base_sha: str, keep_tests: bool):
     """Context manager: the agent's changed files put back to base_sha (all, or only source files), then restored."""
-    import contextlib
-
     @contextlib.contextmanager
     def cm():
         rows = [line.split("\t", 1) for line in
@@ -505,6 +505,45 @@ def _git(args: list[str], cwd: Path, check: bool = True, strip: bool = True) -> 
     return r.stdout.strip() if strip else r.stdout
 
 
+RUNNING: set[int] = set()  # process groups of agents started here and not finished yet
+
+
+def stop_agents() -> None:
+    """Kill every running agent. They have process groups of their own, so stopping devin-dispatch alone leaves them on."""
+    for pgid in list(RUNNING):
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(pgid, signal.SIGKILL)
+
+
+@contextlib.contextmanager
+def _agent_process(argv: list[str], **kwargs):
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                            **kwargs)
+    RUNNING.add(proc.pid)
+    try:
+        yield proc
+    finally:
+        RUNNING.discard(proc.pid)
+
+
+def progress(streamed: bytes | str | None) -> str:
+    """How far a running agent is, from what it has streamed so far: tool calls made, and the latest one."""
+    text = streamed.decode(errors="replace") if isinstance(streamed, bytes) else streamed or ""
+    calls = []
+    for line in text.splitlines():
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:  # not JSON, or a line still being written
+            continue
+        message = ev.get("message") if isinstance(ev, dict) and ev.get("type") == "assistant" else None
+        content = message.get("content") if isinstance(message, dict) else None
+        calls += [c for c in content if isinstance(c, dict) and c.get("type") == "tool_use"] if isinstance(content, list) else []
+    if not calls:
+        return "no steps yet"
+    file = (calls[-1].get("input") or {}).get("file_path")
+    return f"{len(calls)} steps, latest: {calls[-1].get('name')}" + (f" {Path(file).name}" if file else "")
+
+
 def diff_since(base_sha: str, worktree: Path) -> str:
     """The change as a patch `git apply` accepts. Not stripped: a blank last context line is part of the patch."""
     return _git(["diff", base_sha, "HEAD"], cwd=worktree, strip=False)
@@ -617,6 +656,12 @@ class ClaudeCodeBackend:
                         usage[k] = usage.get(k, 0) + v
         return result, usage
 
+    progress_seconds = 60.0
+
+    @staticmethod
+    def _say(message: str) -> None:
+        print(message, file=sys.stderr, flush=True)
+
     def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float, task_env: dict[str, str]):
         argv = self._argv()
         argv[argv.index("--max-budget-usd") + 1] = str(budget)
@@ -628,15 +673,22 @@ class ClaudeCodeBackend:
                 argv += ["--settings", "{}"]
             i = argv.index("--settings") + 1
             argv[i] = json.dumps({**json.loads(argv[i]), "env": task_env})
-        proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, start_new_session=True)
-        timed_out = False
-        try:
-            stdout, stderr = proc.communicate(prompt, timeout=self.timeout_seconds)
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)  # kill the agent and anything it started (test runs etc.)
-            stdout, stderr = proc.communicate()  # whatever was streamed before the kill
-            timed_out = True
+        with _agent_process(argv, cwd=cwd, env=env, stdin=subprocess.PIPE) as proc:
+            timed_out, text, deadline = False, prompt, time.monotonic() + self.timeout_seconds
+            while True:
+                left = deadline - time.monotonic()
+                try:
+                    stdout, stderr = proc.communicate(text, timeout=max(0, min(left, self.progress_seconds)))
+                    break
+                except subprocess.TimeoutExpired as exc:
+                    text = None  # the prompt is sent once; calling communicate again loses no output
+                    if left <= self.progress_seconds:
+                        os.killpg(proc.pid, signal.SIGKILL)  # kill the agent and anything it started (test runs etc.)
+                        stdout, stderr = proc.communicate()  # whatever was streamed before the kill
+                        timed_out = True
+                        break
+                    minutes = (time.monotonic() - deadline + self.timeout_seconds) / 60
+                    self._say(f"{cwd.name}: {minutes:.0f} min, {progress(exc.output)}")
         out, usage = self._parse_stream(stdout or "")
         err = "timed out" if timed_out else (stderr or ("" if out else stdout) or "")[-2000:]
         return out, timed_out, err, usage
@@ -676,12 +728,17 @@ class ClaudeCodeBackend:
         env, task_env = self._env(venv), task.env_for(venv)
         shell_env = {**env, **task_env}  # for setup and verify; the agent gets its own
 
+        if self.setup:
+            self._say(f"{task.id}: setup")
         for cmd in self.setup:
-            r = subprocess.run(cmd, shell=True, cwd=worktree, env=shell_env, capture_output=True, text=True, timeout=1800)
+            # the venv belongs to this task: a repeat run replaces the one a stopped run left
+            r = subprocess.run(cmd, shell=True, cwd=worktree, env={"UV_VENV_CLEAR": "1", **shell_env},
+                               capture_output=True, text=True, timeout=1800)
             if r.returncode != 0:
                 return {**result, "outcome": "setup_failed", "error": f"{cmd}: {r.stderr[-1500:]}", "finished_at": _now()}
         setup_dirt = self._ignore_setup_artifacts(worktree)
 
+        self._say(f"{task.id}: {self.name} is working")
         out, timed_out, err, usage = self._run_claude(task.to_prompt(agent=self.name), worktree, env,
                                                task.max_budget_usd or self.budget_usd, task.agent_env(venv))
 
@@ -701,6 +758,7 @@ class ClaudeCodeBackend:
         out = out or {}
         verification = None
         if diff and task.verify:
+            self._say(f"{task.id}: checking the change")
             verification = run_verify(task.verify, worktree, shell_env, base_sha=base_sha)
             outcome = "verified" if verification["passed"] else "verify_failed"
         cost = out.get("total_cost_usd")
@@ -796,15 +854,14 @@ class GeminiBackend(ClaudeCodeBackend):
         return result
 
     def _run_claude(self, prompt: str, cwd: Path, env: dict[str, str], budget: float, task_env: dict[str, str]):
-        proc = subprocess.Popen(self._argv(prompt), cwd=cwd, env={**env, **task_env}, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
-        timed_out = False
-        try:
-            stdout, stderr = proc.communicate(timeout=self.timeout_seconds + 60)
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
-            stdout, stderr = proc.communicate()
-            timed_out = True
+        with _agent_process(self._argv(prompt), cwd=cwd, env={**env, **task_env}, stdin=subprocess.DEVNULL) as proc:
+            timed_out = False
+            try:
+                stdout, stderr = proc.communicate(timeout=self.timeout_seconds + 60)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                stdout, stderr = proc.communicate()
+                timed_out = True
         out, usage = parse_agy(stdout or "")
         err = "timed out" if timed_out else (stderr or ("" if out else stdout) or "")[-2000:]
         return out, timed_out, err, usage

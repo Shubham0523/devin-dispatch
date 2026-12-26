@@ -1,0 +1,273 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 561e8eb..4572918 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,10 @@
+ 
+ ## Unreleased
+ 
++### Fixes
++
++- Keep entity and relation names written in non-Latin scripts (Chinese, Cyrillic, Arabic, Devanagari, Thai, ...). Phrase normalization previously turned them into empty strings, so all such entities merged into one entity named "" and all such relations into one blank relation. Normalization of ASCII text and accented Latin letters is unchanged. Rebuild existing knowledge bases with non-Latin content to separate the merged entities.
++
+ ## 0.4.1
+ 
+ ### Fixes
+diff --git a/src/vector_graph_rag/llm/extractor.py b/src/vector_graph_rag/llm/extractor.py
+index 6e953cb..2966c1f 100644
+--- a/src/vector_graph_rag/llm/extractor.py
++++ b/src/vector_graph_rag/llm/extractor.py
+@@ -5,6 +5,7 @@ Triplet extraction using LLM prompt engineering.
+ import json
+ import logging
+ import re
++import unicodedata
+ from typing import List, Optional
+ 
+ from openai import OpenAI
+@@ -20,18 +21,61 @@ from vector_graph_rag.observability import start_span
+ logger = logging.getLogger(__name__)
+ 
+ 
++def _is_latin(char: str) -> bool:
++    """Whether a character is a Latin letter or a compatibility form of one."""
++    if ord(char) < 0x370:  # Latin-1, Latin Extended-A/B, IPA, modifiers
++        return True
++    base = unicodedata.normalize("NFKD", char)[0]
++    return ord(base) < 0x370 or "LATIN" in unicodedata.name(base, "")
++
++
+ def processing_phrases(phrase: str) -> str:
+     """
+     Preprocess phrases for normalization.
+-    Same as HippoRAG's processing_phrases function.
+ 
+-    Replaces all non-alphanumeric characters (including apostrophes,
+-    commas, hyphens, accented characters) with spaces.
++    The phrase is lowercased, every character that is not kept is replaced
++    with a space, and the result is stripped. Each character maps to exactly
++    one output character, so word boundaries are preserved.
++
++    Kept:
++        - ASCII letters, ASCII digits and the space.
++        - Letters and decimal digits of non-Latin scripts (Chinese, Cyrillic,
++          Arabic, Devanagari, Thai, Greek, ...), and the combining marks that
++          follow them, such as Hindi and Thai vowel signs.
++
++    Replaced with a space:
++        - All other ASCII characters (apostrophes, commas, hyphens, ...).
++        - Accented and other non-ASCII Latin letters, precomposed or
++          decomposed, and compatibility forms of Latin letters and ASCII
++          digits (ligatures, fullwidth, superscript, ...).
++        - All punctuation, symbols and whitespace other than the space,
++          including non-Latin punctuation such as "、" and "。".
++
++    For ASCII and Latin text the output is the same as HippoRAG's
++    processing_phrases, ``re.sub(r"[^A-Za-z0-9 ]", " ", phrase.lower())``.
+     """
+     if not phrase:
+         return ""
+-    # Replace all non-alphanumeric characters with space, convert to lowercase, strip
+-    return re.sub(r"[^A-Za-z0-9 ]", " ", phrase.lower()).strip()
++    phrase = phrase.lower()
++    if phrase.isascii():
++        # Replace all non-alphanumeric characters with space, strip
++        return re.sub(r"[^A-Za-z0-9 ]", " ", phrase).strip()
++
++    chars = []
++    keep_marks = False  # whether combining marks attach to a kept letter
++    for char in phrase:
++        if char.isascii():
++            keep = char == " " or char.isalnum()
++            keep_marks = False
++        else:
++            category = unicodedata.category(char)
++            if category[0] == "M":
++                keep = keep_marks
++            else:
++                keep = (category[0] == "L" or category == "Nd") and not _is_latin(char)
++                keep_marks = keep
++        chars.append(char if keep else " ")
++    return "".join(chars).strip()
+ 
+ 
+ # System prompt for triplet extraction
+diff --git a/tests/test_processing_phrases.py b/tests/test_processing_phrases.py
+new file mode 100644
+index 0000000..3007982
+--- /dev/null
++++ b/tests/test_processing_phrases.py
+@@ -0,0 +1,173 @@
++"""Phrase normalization for entity and relation keys."""
++
++import re
++import string
++import sys
++import unicodedata
++
++import pytest
++
++from vector_graph_rag.graph.builder import GraphBuilder
++from vector_graph_rag.llm.extractor import processing_phrases
++from vector_graph_rag.models import Document
++
++
++def old_processing_phrases(phrase: str) -> str:
++    """The HippoRAG normalization the published evaluation was run with."""
++    if not phrase:
++        return ""
++    return re.sub(r"[^A-Za-z0-9 ]", " ", phrase.lower()).strip()
++
++
++def _latin_letters() -> list:
++    return [
++        chr(cp)
++        for cp in range(0x80, sys.maxunicode + 1)
++        if "LATIN" in unicodedata.name(chr(cp), "")
++    ]
++
++
++ASCII_SAMPLES = [
++    "",
++    "   ",
++    "Barack Obama",
++    "O'Brien",
++    "New York, N.Y.",
++    "state-of-the-art",
++    "C++ & C#",
++    "  padded\ttext\n",
++    "1990s (approx.)",
++    string.printable,
++    "".join(chr(cp) for cp in range(128)),
++]
++
++LATIN_SAMPLES = [
++    "Café",
++    "Beyoncé Knowles",
++    "Ångström",
++    "Zürich, Schweiß",
++    "François Mitterrand",
++    "Nguyễn Văn A",
++    "Łódź",
++    "İstanbul",
++    "Ærøskøbing",
++    "ﬁnance",
++    "ℓ",
++    "１２３ ＡＢＣ",
++    "ᵃᵇ",
++    "x² × ½ — “quoted” – € £",
++    "".join(chr(cp) for cp in range(0x80, 0x370)),
++]
++
++
++@pytest.mark.parametrize("phrase", ASCII_SAMPLES)
++def test_ascii_output_matches_old_regex(phrase):
++    assert processing_phrases(phrase) == old_processing_phrases(phrase)
++
++
++@pytest.mark.parametrize("form", ["NFC", "NFD"])
++@pytest.mark.parametrize("phrase", LATIN_SAMPLES)
++def test_accented_latin_output_matches_old_regex(phrase, form):
++    phrase = unicodedata.normalize(form, phrase)
++    assert processing_phrases(phrase) == old_processing_phrases(phrase)
++
++
++@pytest.mark.parametrize("form", ["NFC", "NFD"])
++def test_every_latin_letter_matches_old_regex(form):
++    for char in _latin_letters():
++        phrase = unicodedata.normalize(form, f"a{char}b {char}")
++        assert processing_phrases(phrase) == old_processing_phrases(phrase), (
++            f"U+{ord(char):04X} {unicodedata.name(char)}"
++        )
++
++
++def test_combining_marks_after_ascii_letters_are_replaced():
++    for cp in range(0x300, 0x370):
++        phrase = f"e{chr(cp)}x"
++        assert processing_phrases(phrase) == old_processing_phrases(phrase)
++
++
++@pytest.mark.parametrize(
++    "phrase, expected",
++    [
++        ("张三", "张三"),
++        ("阿里巴巴", "阿里巴巴"),
++        ("Москва", "москва"),
++        ("القاهرة", "القاهرة"),
++        ("東京タワー", "東京タワー"),
++        ("서울", "서울"),
++        ("Αθήνα", "αθήνα"),
++        ("שלום", "שלום"),
++        ("२०२४", "२०२४"),
++        ("๒๕๖๗", "๒๕๖๗"),
++    ],
++)
++def test_non_latin_letters_and_digits_are_kept(phrase, expected):
++    assert processing_phrases(phrase) == expected
++
++
++@pytest.mark.parametrize(
++    "phrase",
++    [
++        "हिन्दी",  # Devanagari vowel sign and virama
++        "กิน",  # Thai vowel sign above
++        "مُحَمَّد",  # Arabic harakat
++        "й",  # Cyrillic, decomposed form
++    ],
++)
++def test_marks_on_non_latin_letters_are_kept(phrase):
++    for form in ("NFC", "NFD"):
++        phrase = unicodedata.normalize(form, phrase)
++        assert processing_phrases(phrase) == phrase.lower()
++
++
++@pytest.mark.parametrize(
++    "first, second",
++    [
++        ("张三", "李四"),
++        ("Иванов", "Петров"),
++        ("राम", "रम"),  # differ only in a vowel sign
++        ("กิน", "กน"),  # differ only in a vowel sign
++    ],
++)
++def test_different_non_latin_names_stay_different(first, second):
++    assert processing_phrases(first)
++    assert processing_phrases(first) != processing_phrases(second)
++
++
++@pytest.mark.parametrize(
++    "phrase, expected",
++    [
++        ("张三、李四。", "张三 李四"),
++        ("「北京」", "北京"),
++        ("Москва — столица!", "москва   столица"),
++        ("مرحبا، العالم؟", "مرحبا  العالم"),
++        ("東京・大阪", "東京 大阪"),
++    ],
++)
++def test_non_latin_punctuation_is_replaced_with_space(phrase, expected):
++    assert processing_phrases(phrase) == expected
++
++
++def test_mixed_scripts_keep_latin_rules():
++    assert processing_phrases("Café 张三") == "caf  张三"
++    assert processing_phrases("iPhone手机") == "iphone手机"
++
++
++def test_graph_builder_keeps_chinese_entities_and_relations_apart():
++    doc = Document(
++        page_content="张三就职于阿里巴巴。李四出生于北京。",
++        metadata={
++            "triplets": [
++                ["张三", "就职于", "阿里巴巴"],
++                ["李四", "出生于", "北京"],
++            ]
++        },
++    )
++    result = GraphBuilder().build_from_documents([doc])
++
++    assert sorted(e.name for e in result.entities) == sorted(["张三", "阿里巴巴", "李四", "北京"])
++    assert sorted(r.text for r in result.relations) == [
++        "张三 就职于 阿里巴巴",
++        "李四 出生于 北京",
++    ]

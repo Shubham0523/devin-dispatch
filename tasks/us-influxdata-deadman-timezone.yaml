@@ -1,0 +1,33 @@
+setup:
+- uv venv -q -p 3.13 "$VENV"
+- uv pip install -q -p "$VENV/bin/python" pytest requests influxdata-plugin-utils
+verify:
+- cd influxdata/threshold_deadman_checks && "$VENV/bin/python" -m pytest -q 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. The tests need no server and no API keys.
+- Read .github/copilot-instructions.md and CONTRIBUTING.md and follow them. Change only influxdata/threshold_deadman_checks. Other plugins are out of scope.
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass. Add them to test_threshold_deadman_checks.py in that file's style, using its host_timezone fixture.
+- Bump the plugin's patch version in its manifest.toml, as recent fixes in this repository do. Do not edit any generated library file.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: influxdata-deadman-timezone
+  repo: influxdata/influxdb3_plugins
+  type: bugfix
+  title: Scheduled deadman and threshold checks query the wrong window when the server is not on UTC
+  description: >-
+    process_scheduled_call in threshold_deadman_checks_plugin.py computes time_to with call_time.replace(tzinfo=timezone.utc).
+    The InfluxDB 3 engine builds call_time with PyDateTime::from_timestamp(py, ts, None) in influxdb3_py_api/src/system_py.rs,
+    which is datetime.fromtimestamp(ts), a naive datetime in the server's LOCAL time zone. Relabelling it as UTC shifts the
+    query window by the server's UTC offset. For a tick at 12:00 UTC with a 10 minute window, a server in New York queries
+    07:50 to 08:00 UTC, so an outage is noticed four hours late, and a server in Kolkata queries 17:20 to 17:30 UTC, in the future,
+    so the deadman alert fires while data is arriving. Pull request 57 (commit 5547294) already fixed this with
+    call_time.astimezone(timezone.utc), and the refactor in pull request 141 (commit 7cb5c2f) put the replace() back and added
+    test_scheduled_window_bounds_treat_call_time_as_utc, which passes a naive 12:00 under Europe/Warsaw and expects 12:00 UTC.
+    That test encodes the wrong assumption, and has to change. The downsampler and llm_usage_collector plugins in this repository already use astimezone.
+  acceptance:
+  - For one fixed instant, built the way the engine builds it with datetime.fromtimestamp, the queried window is the same UTC window under UTC, America/New_York and Asia/Kolkata, with a test that fails without the change
+  - A timezone-aware call_time gives the correct UTC window
+  - The existing test that expected the relabelled time is corrected rather than deleted, and the other tests still pass
+  - A short comment at the conversion says why, so that the fix is not undone again
+  max_budget_usd: 2
