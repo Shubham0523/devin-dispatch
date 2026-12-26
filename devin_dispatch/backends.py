@@ -177,8 +177,10 @@ _LAN_IP = re.compile(r"\b(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{
 
 
 def _public(text: str) -> str:
-    """Saved output gets published: hide the home folder and this machine's address on the local network."""
-    return _LAN_IP.sub("<local address>", text.replace(str(Path.home()), "~"))
+    """Saved output gets published: hide the home folder, the account name in pytest's temporary folders, and this
+    machine's address on the local network."""
+    text = re.sub(r"\bpytest-of-[^/\s]+", "pytest-of-user", text.replace(str(Path.home()), "~"))
+    return _LAN_IP.sub("<local address>", text)
 
 
 def _run_each(commands: list[str], cwd: Path, env: dict[str, str], timeout: float) -> tuple[list[dict], list[str]]:

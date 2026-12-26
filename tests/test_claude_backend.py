@@ -436,6 +436,7 @@ def test_saved_output_hides_local_network_addresses():
     from devin_dispatch.backends import _public
     assert _public("Network: http://192.168.4.7:8000\n") == "Network: http://<local address>:8000\n"
     assert _public("version 10.1.2, http://127.0.0.1:3000") == "version 10.1.2, http://127.0.0.1:3000"
+    assert _public("/tmp/pytest-of-jane.doe/pytest-5/x") == "/tmp/pytest-of-user/pytest-5/x"
 
 
 # --- checks that name no failing test (a linter, a type checker)
