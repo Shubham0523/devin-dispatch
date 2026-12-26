@@ -1,0 +1,6 @@
+{
+  "singlestore-client-cert": {
+    "url": "https://github.com/singlestore-labs/singlestoredb-python/pull/186",
+    "pr_state": "open"
+  }
+}

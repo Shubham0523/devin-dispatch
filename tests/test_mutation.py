@@ -1,4 +1,5 @@
 """Mutation check: does the agent's test actually pin down the fix?"""
+import os
 import subprocess
 from pathlib import Path
 
@@ -233,3 +234,33 @@ def test_a_broken_build_is_not_a_survivor_when_another_check_already_failed(tmp_
                    {"PATH": "/usr/bin:/bin"}, base_sha=base, mutate=5)
     assert v["passed"] and v["proof"]["proven"]
     assert v["mutation"] == {"mutants": 0, "killed": 0, "survived": [], "invalid": 1, "score": None}
+
+
+def test_rust_inline_tests_prove_the_fix(tmp_path):
+    from devin_dispatch.backends import _with_files_at_base, mutants, prove
+    tests = "\n#[cfg(test)]\nmod tests {\n    use super::*;\n%s}\n"
+    old_test = "    #[test]\n    fn adult() { assert!(is_adult(20) == true); }\n"
+    new_test = old_test + "    #[test]\n    fn eighteen() { assert!(is_adult(18) == true); }\n"
+    r = tmp_path / "rs"
+    (r / "src").mkdir(parents=True)
+    lib, other = r / "src/lib.rs", r / "src/other.rs"
+    lib.write_text("pub fn is_adult(age: u8) -> bool {\n    age > 18\n}\n" + tests % old_test)
+    other.write_text("pub fn unrelated() {}\n")
+    git("init", "-q", "-b", "main", cwd=r)
+    git("add", "-A", cwd=r)
+    git("commit", "-qm", "base", cwd=r)
+    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=r, capture_output=True, text=True).stdout.strip()
+    fixed = "pub fn is_adult(age: u8) -> bool {\n    age >= 18\n}\n" + tests % new_test
+    lib.write_text(fixed)
+    git("commit", "-qam", "fix", cwd=r)
+    with _with_files_at_base(r, base, keep_tests=True):
+        mixed = lib.read_text()
+        assert "age > 18" in mixed and "fn eighteen" in mixed and mixed.count("mod tests") == 1
+    assert lib.read_text() == fixed
+    with _with_files_at_base(r, base, keep_tests=False):  # the baseline run gets the original tests too
+        assert "fn eighteen" not in lib.read_text()
+    # stands in for cargo: the new test fails when it is present and the code is the old one
+    cmd = ("if grep -q eighteen src/lib.rs && grep -q 'age > 18' src/lib.rs; "
+           "then echo 'test tests::eighteen ... FAILED'; exit 1; fi")
+    assert prove([cmd], r, dict(os.environ), base, "") == {"proven": True, "tests": ["tests::eighteen"]}
+    assert {m["line"] for m in mutants(r, base)} == {2}  # only the fix, not the assertions

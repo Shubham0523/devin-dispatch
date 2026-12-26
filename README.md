@@ -4,7 +4,7 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 
 ## Results so far
 
-**14 pull requests merged by other companies' maintainers:**
+**16 pull requests merged by other companies' maintainers:**
 
 | Project | What was fixed |
 |---|---|
@@ -22,11 +22,13 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 | [Taskdesk #2203](https://github.com/taskdeskdev/taskdesk/pull/2203) | Two files with the same name arriving together: one overwrote the other |
 | [Taskdesk #2221](https://github.com/taskdeskdev/taskdesk/pull/2221) | The nightly memory job read teammates' messages as if they were the person's own |
 | [Taskdesk #6398](https://github.com/dreamshiftdev/dreamshift/pull/6398) | Moving a chat to a new server could cut a message in half an emoji, which strict AI APIs then refuse |
+| [Tinfoil #985](https://github.com/tinfoilsh/tinfoil-webapp/pull/985) | Dollar signs were doubled inside some code blocks |
+| [HarnessRouter #991](https://github.com/HarnessRouter/harnessrouter/pull/991) | Links in an agent's reply opened the wrong file, or one that doesn't exist |
 
-More are open, including the newest three: [Deno KV #173](https://github.com/denoland/denokv/pull/173), [Doppler #41](https://github.com/DopplerHQ/secrets-fetch-action/pull/41) and [Liquid AI #66](https://github.com/Liquid4All/liquid-finetune/pull/66). Claude Code wrote the fixes. For the newest ones it also did the review and opened the pull requests, with my go-ahead.
+More are open, including the newest three: [PropelAuth #95](https://github.com/PropelAuth/rust/pull/95), [SingleStore #186](https://github.com/singlestore-labs/singlestoredb-python/pull/186) and [Datalab #83](https://github.com/datalab-to/omni_extract_bench/pull/83). Claude Code wrote the fixes. For the newest ones it also did the review and opened the pull requests, with my go-ahead.
 
 **What the runs showed:**
-- The agent's own word on whether the tests pass was right in 65 of 90 checked runs. It said "pass" wrongly 2 times and was too cautious 23 times. That is why the tool runs the tests itself.
+- The agent's own word on whether the tests pass was right in 67 of 93 checked runs. It said "pass" wrongly 2 times and was too cautious 24 times. That is why the tool runs the tests itself.
 - "Tests pass" is not the whole story either. The Browserless fix passed every check and still broke one case, which the agent had mentioned in its notes. The tool now prints those notes next to the result ([details](pilot/us-browserless-claude-code/REVIEW.md)).
 - On 10 bugs that dask had already fixed, the agent solved 3, scored by dask's own tests ([details](pilot/dask-replay-10-claude-code/RESULTS.md)).
 - Finding work that is free to take is harder than writing the fix: only 66 of 2,753 recent issues were ([details](pilot/scout-2026-12-08/RESULTS.md)).
@@ -48,7 +50,7 @@ You need [uv](https://docs.astral.sh/uv/) and a logged-in [Claude Code](https://
 
 ```bash
 uv sync
-uv run pytest    # 139 tests, no network needed
+uv run pytest    # 140 tests, no network needed
 
 # Preview the instructions the agent would get
 uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code --dry-run

@@ -1,0 +1,32 @@
+setup:
+- uv venv -q -p 3.12 "$VENV"
+- uv pip install -q -p "$VENV/bin/python" -e ".[dev]" flake8 mypy==1.14.1 types-requests
+env:
+  # The repo's conftest starts a Docker container unless this is set. These tests need no server.
+  SINGLESTOREDB_URL: http://user:pw@localhost:9000
+verify:
+- '"$VENV/bin/python" -m pytest -q singlestoredb/tests/test_http_cursor.py singlestoredb/tests/test_connection_url.py singlestoredb/tests/test_parameters.py $(ls singlestoredb/tests/test_http_ssl.py 2>/dev/null) 2>&1'
+- '"$VENV/bin/flake8" singlestoredb/http/connection.py $(ls singlestoredb/tests/test_http_ssl.py 2>/dev/null) 2>&1'
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network, no SingleStore server and no Docker. Run only the test files that need no database, such as test_http_cursor.py.
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass. Put them in singlestoredb/tests/test_http_ssl.py, in the style of test_http_cursor.py, without needing a server or real certificate files.
+- Keep the change minimal and match the surrounding code style (single quotes, trailing commas).
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: singlestore-client-cert
+  repo: singlestore-labs/singlestoredb-python
+  type: bugfix
+  title: Client certificate and key are swapped on Data API (HTTPS) connections
+  description: >-
+    Connection.__init__ in singlestoredb/http/connection.py sets self._sess.cert = (ssl_key, ssl_cert). requests expects the
+    pair the other way round, ('cert', 'key'), and loads the first item as the certificate and the second as the private key.
+    So connecting over https with both ssl_cert= and ssl_key= (as arguments, in the URL, or through SINGLESTOREDB_SSL_CERT and
+    SINGLESTOREDB_SSL_KEY) always fails with an SSLError as soon as a statement is sent, even though both files are right.
+    ssl_cert on its own (one file holding both) works. The MySQL connection passes both correctly.
+  acceptance:
+  - With ssl_cert and ssl_key both set, the requests session gets (ssl_cert, ssl_key), whether they come from keyword arguments, the connection URL or the environment options, with tests that fail without the change
+  - ssl_cert on its own is still passed as a plain string, and with neither set the session has no certificate, with a test
+  - ssl_ca and ssl_verify_cert still behave as before
+  max_budget_usd: 2

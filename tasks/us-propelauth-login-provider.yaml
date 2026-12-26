@@ -1,0 +1,36 @@
+setup:
+- cargo fetch 2>&1
+- cargo test --all-features --no-run 2>&1
+verify:
+- cargo test --all-features --offline 2>&1
+- cargo test --offline 2>&1
+- cargo build --all-features --offline 2>&1
+rules:
+- Do not push, open a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. Dependencies are already downloaded; use cargo with --offline.
+- Prove it first. Write tests that fail on the current code for the reasons described, then make the smallest fix that makes them pass.
+- Keep the change minimal and match the surrounding code style. Do not reformat lines you are not changing. Do not commit Cargo.lock if git ignores it.
+- Do not add, remove or rename variants of any public enum, because callers match on them exhaustively, and do not change public function signatures.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- In your summary, list every kind of input that worked before and now behaves differently.
+tasks:
+- id: propelauth-login-provider
+  repo: PropelAuth/rust
+  type: bugfix
+  title: Verifying a valid access token panics when its sign-in provider is not in the list
+  description: >-
+    TokenService::validate_authorization_header decodes the access token and turns its login_method claim into the public
+    LoginMethod enum (impl Into<LoginMethod> for LoginMethodForAccessToken in src/propelauth/token_models.rs). For social_sso
+    and saml_sso that conversion calls expect() on the provider name, so a correctly signed token whose provider is not one of
+    the names in SocialLoginType or IdentityProvider panics inside the request handler instead of returning a user. The
+    library's own SocialLoginTokenProvider (src/models/social_login_token.rs) lists Apple, Outreach, Salesloft, Atlassian and
+    GitLab, which SocialLoginType does not have. The same happens when provider, or org_id for saml_sso, is missing. An unknown
+    login_method string already becomes LoginMethod::Unknown, and the Node library passes unknown providers through without
+    failing. The details of how someone signed in should never stop a valid token from being accepted, so these cases should
+    become LoginMethod::Unknown too.
+  acceptance:
+  - A correctly signed token with login_method social_sso and an unlisted provider is accepted by validate_authorization_header and gives LoginMethod::Unknown, with a test that fails without the change
+  - The same holds for saml_sso with an unlisted provider, and for a missing provider or a missing org_id, with tests that fail without the change
+  - Every provider listed today still gives the same SocialSso or SamlSso value, with a test
+  - No expect or unwrap is left in the conversion
+  max_budget_usd: 2

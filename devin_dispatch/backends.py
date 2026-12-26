@@ -235,6 +235,15 @@ def test_files_in(changed: list[str]) -> set[str]:
             or re.match(r"(tests?|__tests__|spec)/|.*/(__tests__|fixtures|mocks|cassettes)/", f)}
 
 
+# Rust keeps unit tests in the source file. rustfmt ends a top-level module with a "}" in the first column.
+_RUST_TESTS = re.compile(r"^#\[cfg\(test\)\]\n(?:#\[.*\]\n)*(?:pub )?mod \w+ \{\n(?:.*\n)*?\}(?:\n|\Z)", re.M)
+
+
+def _old_code_new_tests(old: str, new: str) -> str:
+    """A Rust file with its original code and the changed version's inline test modules."""
+    return _RUST_TESTS.sub("", old).rstrip("\n") + "\n\n" + "\n".join(_RUST_TESTS.findall(new))
+
+
 def _with_files_at_base(cwd: Path, base_sha: str, keep_tests: bool):
     """Context manager: the agent's changed files put back to base_sha (all, or only source files), then restored."""
     import contextlib
@@ -249,8 +258,11 @@ def _with_files_at_base(cwd: Path, base_sha: str, keep_tests: bool):
             for st, f in rows:
                 if st.startswith("A"):
                     (cwd / f).unlink(missing_ok=True)
-                else:
-                    _git(["checkout", base_sha, "--", f], cwd=cwd)
+                    continue
+                new = (cwd / f).read_text() if keep_tests and f.endswith(".rs") and st.startswith("M") else ""
+                _git(["checkout", base_sha, "--", f], cwd=cwd)
+                if _RUST_TESTS.search(new):
+                    (cwd / f).write_text(_old_code_new_tests((cwd / f).read_text(), new))
             yield bool(rows)
         finally:
             _git(["checkout", "HEAD", "--", "."], cwd=cwd)
@@ -296,8 +308,8 @@ def prove(commands: list[str], cwd: Path, env: dict[str, str], base_sha: str, af
         result["note"] = "a verify command failed on the original code but named no failing test, so check by hand"
         return result
     if not tests and not test_files_in(changed):
-        result["note"] = ("no separate test file changed: tests may share a file with the source "
-                          "(e.g. Rust inline tests), so check by hand")
+        result["note"] = ("no separate test file changed: tests may share a file with the source, "
+                          "so check by hand")
     return result
 
 
@@ -326,8 +338,12 @@ _GENERATED = re.compile(r"(^|/)(dist|build|vendor|node_modules|__generated__)/|\
 _STRING = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|`(?:[^`\\]|\\.)*`")
 
 
-def _docstring_lines(path: Path) -> set[int]:
-    """Lines of a Python file inside docstrings: changing their words can't change behaviour."""
+def _unmutated_lines(path: Path) -> set[int]:
+    """Lines a mutant would say nothing about: Python docstrings, and tests inside a Rust source file."""
+    if path.suffix == ".rs" and path.exists():
+        text = path.read_text()
+        return {n for m in _RUST_TESTS.finditer(text)
+                for n in range(text.count("\n", 0, m.start()) + 1, text.count("\n", 0, m.end()) + 1)}
     if path.suffix != ".py":
         return set()
     try:
@@ -351,7 +367,7 @@ def mutants(cwd: Path, base_sha: str, limit: int = 8) -> list[dict[str, Any]]:
             path = line[6:] if line.startswith("+++ b/") else None
             if path and (path in tests or _GENERATED.search(path)):
                 path = None
-            docs = _docstring_lines(cwd / path) if path else set()
+            docs = _unmutated_lines(cwd / path) if path else set()
         elif line.startswith("@@"):
             line_no = int(re.search(r"\+(\d+)", line).group(1))
         elif line.startswith("+") and path:
