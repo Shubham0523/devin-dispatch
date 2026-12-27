@@ -1,4 +1,4 @@
-# Keep the merged pull request list current: data/prs.json (read by the website) and the README table.
+# Keep the merged pull request list current: data/prs.json, the README table and the public page in site/.
 # Pull requests live in other people's repos, so GitHub sends no event when one merges; a timer checks instead.
 name: Update merged pull requests
 
@@ -27,12 +27,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m devin_dispatch.prs
+      - name: Rebuild the public page
+        run: python -m devin_dispatch.site
       - name: Commit if anything changed
         run: |
-          git diff --quiet -- README.md data/prs.json && { echo "nothing changed"; exit 0; }
+          git diff --quiet -- README.md data/prs.json site/index.html && { echo "nothing changed"; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md data/prs.json
+          git add README.md data/prs.json site/index.html
           git commit -m "Update merged pull requests ($(python -c 'import json;print(json.load(open("data/prs.json"))["merged_count"])') merged)"
           git pull --rebase --quiet origin "${GITHUB_REF_NAME}"
           git push
