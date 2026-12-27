@@ -1,0 +1,142 @@
+{
+ "https://github.com/superlinked/sie/pull/1442": {
+  "label": "Superlinked SIE #1442",
+  "note": "In the LlamaIndex integration, search queries were encoded as if they were documents, which weakens search results"
+ },
+ "https://github.com/CopilotKit/aimock/pull/803": {
+  "label": "CopilotKit aimock #803",
+  "note": "Ollama tool calls lost their ids, so tool results could not be matched to the call that asked for them"
+ },
+ "https://github.com/extend-hq/react-xlsx/pull/96": {
+  "label": "Extend react-xlsx #96",
+  "note": "Gradient cell fills were drawn in a different direction from Excel"
+ },
+ "https://github.com/workos/emulate/pull/257": {
+  "label": "WorkOS emulate #257",
+  "note": "List calls ignored the search, domain and organization filters"
+ },
+ "https://github.com/launchdarkly/js-core/pull/2324": {
+  "label": "LaunchDarkly js-core #2324",
+  "note": "Token usage was not reported for structured output in the LangChain provider"
+ },
+ "https://github.com/serpapi/serpapi-mcp/pull/94": {
+  "label": "SerpApi MCP #94",
+  "note": "Bing reverse image searches rejected the image_id they need"
+ },
+ "https://github.com/reflex-dev/reflex/pull/8470": {
+  "label": "Reflex #8470",
+  "note": "Decimal formats rounded differently in the browser than in Python"
+ },
+ "https://github.com/pipecat-ai/pipecat-client-web/pull/321": {
+  "label": "Pipecat client #321",
+  "note": "The start request could send its Content-Type header twice or reuse a stale one"
+ },
+ "https://github.com/traccia-ai/traccia-py/pull/127": {
+  "label": "Traccia #127",
+  "note": "Redaction missed US phone numbers written with brackets, spaces or +1"
+ },
+ "https://github.com/modelence/modelence/pull/594": {
+  "label": "Modelence #594",
+  "note": "Sign-in links broke in the plain-text part of sign-in emails"
+ },
+ "https://github.com/assistant-ui/assistant-ui/pull/11557": {
+  "label": "assistant-ui #11557",
+  "note": "State saved under a key that isn't text could no longer be read back"
+ },
+ "https://github.com/different-ai/openwork/pull/8595": {
+  "label": "OpenWork #8595",
+  "note": "Importing Claude Code history skipped everything from before a compaction"
+ },
+ "https://github.com/generalaction/emdash/pull/3828": {
+  "label": "Emdash #3828",
+  "note": "Skill descriptions that run over several lines were not read"
+ },
+ "https://github.com/punkpeye/fastmcp/pull/714": {
+  "label": "FastMCP #714",
+  "note": "Tools whose output schema has a Zod registry id were left out of the tool list"
+ },
+ "https://github.com/duckdb/dbt-duckdb/pull/1053": {
+  "label": "dbt-duckdb #1053",
+  "note": "datediff gave wrong SQL when its arguments were expressions"
+ },
+ "https://github.com/alpacahq/alpaca-py/pull/970": {
+  "label": "Alpaca #970",
+  "note": "Crypto symbols like BTC/USD broke position, asset and watchlist requests"
+ },
+ "https://github.com/turbopuffer/turbopuffer-python/pull/316": {
+  "label": "turbopuffer #316",
+  "note": "A row attribute with the same name as a model method could not be read"
+ },
+ "https://github.com/modelence/modelence/pull/575": {
+  "label": "Modelence #575",
+  "note": "Removing a collation option did not rebuild the index"
+ },
+ "https://github.com/SigNoz/agent-skills/pull/141": {
+  "label": "SigNoz agent-skills #141",
+  "note": "Datadog monitor import misread number thresholds, anomaly groups and notification handles"
+ },
+ "https://github.com/PostHog/posthog-python/pull/1386": {
+  "label": "PostHog Python #1386",
+  "note": "An event was lost if it contained a NumPy number, such as a pandas total"
+ },
+ "https://github.com/PostHog/posthog-js/pull/6214": {
+  "label": "PostHog JS #6214",
+  "note": "Streamed AI calls were recorded under the wrong model name"
+ },
+ "https://github.com/lancedb/lancedb/pull/5860": {
+  "label": "LanceDB #5860",
+  "note": "Adding a second search filter silently changed how the first one was applied"
+ },
+ "https://github.com/apache/hamilton/pull/1860": {
+  "label": "Hamilton #1860",
+  "note": "Building a result matrix crashed on a NumPy number, such as `arr.sum()`"
+ },
+ "https://github.com/code-yeongyu/oh-my-openagent/pull/16698": {
+  "label": "oh-my-openagent #16698",
+  "note": "A text added after a line landed in the wrong place when that line was also replaced"
+ },
+ "https://github.com/code-yeongyu/oh-my-openagent/pull/16699": {
+  "label": "oh-my-openagent #16699",
+  "note": "A folder inside the project named like `..cache` was wrongly treated as outside it"
+ },
+ "https://github.com/generalaction/emdash/pull/3777": {
+  "label": "Emdash #3777",
+  "note": "Discarding changes to a file like `[id].tsx` could also wipe unsaved work in another file"
+ },
+ "https://github.com/Luce-Org/lucebox/pull/1178": {
+  "label": "Lucebox #1178",
+  "note": "A CI check skipped undocumented settings when a path like `models/*.gguf` came before them"
+ },
+ "https://github.com/reflex-dev/reflex/pull/8175": {
+  "label": "Reflex #8175",
+  "note": "Faster compile: components share one color-mode provider instead of each building its own"
+ },
+ "https://github.com/usejog/joggernaut/pull/79": {
+  "label": "Joggernaut #79",
+  "note": "The leak check missed a leak that came after an allowed address on the same line"
+ },
+ "https://github.com/traccia-ai/traccia-py/pull/111": {
+  "label": "Traccia #111",
+  "note": "The token check before an AI call missed input given as a list of messages, images included"
+ },
+ "https://github.com/dreamshiftdev/dreamshift/pull/2203": {
+  "label": "Taskdesk #2203",
+  "note": "Two files with the same name arriving together: one overwrote the other"
+ },
+ "https://github.com/dreamshiftdev/dreamshift/pull/2221": {
+  "label": "Taskdesk #2221",
+  "note": "The nightly memory job read teammates' messages as if they were the person's own"
+ },
+ "https://github.com/dreamshiftdev/dreamshift/pull/6398": {
+  "label": "Taskdesk #6398",
+  "note": "Moving a chat to a new server could cut a message in half an emoji, which strict AI APIs then refuse"
+ },
+ "https://github.com/tinfoilsh/tinfoil-webapp/pull/985": {
+  "label": "Tinfoil #985",
+  "note": "Dollar signs were doubled inside some code blocks"
+ },
+ "https://github.com/HarnessRouter/harnessrouter/pull/991": {
+  "label": "HarnessRouter #991",
+  "note": "Links in an agent's reply opened the wrong file, or one that doesn't exist"
+ }
+}

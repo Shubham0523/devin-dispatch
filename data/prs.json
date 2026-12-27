@@ -1,0 +1,891 @@
+{
+ "author": "Shubham0523",
+ "since": "2026-12-01",
+ "merged_count": 36,
+ "open_count": 74,
+ "merged": [
+  {
+   "repo": "Luce-Org/lucebox",
+   "number": 1277,
+   "title": "fix(server): keep strings matched by a JSON schema pattern valid JSON",
+   "url": "https://github.com/Luce-Org/lucebox/pull/1277",
+   "created_at": "2026-12-23T10:50:21Z",
+   "merged_at": "2026-12-27T14:23:54Z"
+  },
+  {
+   "repo": "superlinked/sie",
+   "number": 1442,
+   "title": "fix(sie-ts-llamaindex): encode query texts with isQuery",
+   "url": "https://github.com/superlinked/sie/pull/1442",
+   "created_at": "2026-12-23T18:27:23Z",
+   "merged_at": "2026-12-26T08:01:34Z"
+  },
+  {
+   "repo": "CopilotKit/aimock",
+   "number": 803,
+   "title": "fix(ollama): keep tool call ids and pair tool results with their calls",
+   "url": "https://github.com/CopilotKit/aimock/pull/803",
+   "created_at": "2026-12-23T18:14:58Z",
+   "merged_at": "2026-12-26T03:03:16Z"
+  },
+  {
+   "repo": "HarnessRouter/harnessrouter",
+   "number": 991,
+   "title": "A link in a reply opens only a file or folder the task made",
+   "url": "https://github.com/HarnessRouter/harnessrouter/pull/991",
+   "created_at": "2026-12-24T08:06:17Z",
+   "merged_at": "2026-12-25T14:22:42Z"
+  },
+  {
+   "repo": "tinfoilsh/tinfoil-webapp",
+   "number": 985,
+   "title": "fix: keep math processing out of code blocks and inline code",
+   "url": "https://github.com/tinfoilsh/tinfoil-webapp/pull/985",
+   "created_at": "2026-12-24T08:00:12Z",
+   "merged_at": "2026-12-24T18:37:31Z"
+  },
+  {
+   "repo": "extend-hq/react-xlsx",
+   "number": 96,
+   "title": "Draw gradient cell fills in the direction Excel does",
+   "url": "https://github.com/extend-hq/react-xlsx/pull/96",
+   "created_at": "2026-12-23T18:18:11Z",
+   "merged_at": "2026-12-24T17:24:18Z"
+  },
+  {
+   "repo": "workos/emulate",
+   "number": 257,
+   "title": "fix(lists): apply the search, domain and organization_id filters",
+   "url": "https://github.com/workos/emulate/pull/257",
+   "created_at": "2026-12-23T15:19:07Z",
+   "merged_at": "2026-12-24T00:45:50Z"
+  },
+  {
+   "repo": "launchdarkly/js-core",
+   "number": 2324,
+   "title": "fix: report token usage for structured output in the LangChain provider",
+   "url": "https://github.com/launchdarkly/js-core/pull/2324",
+   "created_at": "2026-12-23T18:37:49Z",
+   "merged_at": "2026-12-23T20:53:39Z"
+  },
+  {
+   "repo": "serpapi/serpapi-mcp",
+   "number": 94,
+   "title": "fix: accept image_id for Bing Reverse Image searches",
+   "url": "https://github.com/serpapi/serpapi-mcp/pull/94",
+   "created_at": "2026-12-23T18:22:48Z",
+   "merged_at": "2026-12-23T18:40:31Z"
+  },
+  {
+   "repo": "reflex-dev/reflex",
+   "number": 8470,
+   "title": "fix(vars): round decimal formats like Python in the browser",
+   "url": "https://github.com/reflex-dev/reflex/pull/8470",
+   "created_at": "2026-12-22T18:28:28Z",
+   "merged_at": "2026-12-23T16:20:21Z"
+  },
+  {
+   "repo": "pipecat-ai/pipecat-client-web",
+   "number": 321,
+   "title": "fix(client-js): don't duplicate or reuse the start request's Content-Type",
+   "url": "https://github.com/pipecat-ai/pipecat-client-web/pull/321",
+   "created_at": "2026-12-22T08:05:43Z",
+   "merged_at": "2026-12-23T15:45:49Z"
+  },
+  {
+   "repo": "traccia-ai/traccia-py",
+   "number": 127,
+   "title": "fix(redaction): mask US phone numbers with parentheses, spaces or +1",
+   "url": "https://github.com/traccia-ai/traccia-py/pull/127",
+   "created_at": "2026-12-22T18:19:35Z",
+   "merged_at": "2026-12-23T14:51:41Z"
+  },
+  {
+   "repo": "modelence/modelence",
+   "number": 594,
+   "title": "fix(email): keep sign-in links intact in the plain-text part of auth emails",
+   "url": "https://github.com/modelence/modelence/pull/594",
+   "created_at": "2026-12-22T18:06:52Z",
+   "merged_at": "2026-12-23T07:52:26Z"
+  },
+  {
+   "repo": "assistant-ui/assistant-ui",
+   "number": 11557,
+   "title": "fix(python): non-string state keys stay reachable",
+   "url": "https://github.com/assistant-ui/assistant-ui/pull/11557",
+   "created_at": "2026-12-22T07:39:25Z",
+   "merged_at": "2026-12-23T05:08:30Z"
+  },
+  {
+   "repo": "different-ai/openwork",
+   "number": 8595,
+   "title": "fix(server): import Claude Code history from before a compaction",
+   "url": "https://github.com/different-ai/openwork/pull/8595",
+   "created_at": "2026-12-22T06:35:23Z",
+   "merged_at": "2026-12-23T01:08:10Z"
+  },
+  {
+   "repo": "generalaction/emdash",
+   "number": 3828,
+   "title": "fix(skills): read skill descriptions that span several lines",
+   "url": "https://github.com/generalaction/emdash/pull/3828",
+   "created_at": "2026-12-22T18:14:07Z",
+   "merged_at": "2026-12-23T00:39:07Z"
+  },
+  {
+   "repo": "punkpeye/fastmcp",
+   "number": 714,
+   "title": "fix: list tools whose output schema has a Zod registry id",
+   "url": "https://github.com/punkpeye/fastmcp/pull/714",
+   "created_at": "2026-12-22T09:34:26Z",
+   "merged_at": "2026-12-22T22:35:53Z"
+  },
+  {
+   "repo": "duckdb/dbt-duckdb",
+   "number": 1053,
+   "title": "Cast datediff arguments as a whole",
+   "url": "https://github.com/duckdb/dbt-duckdb/pull/1053",
+   "created_at": "2026-12-22T08:30:08Z",
+   "merged_at": "2026-12-22T20:54:31Z"
+  },
+  {
+   "repo": "alpacahq/alpaca-py",
+   "number": 970,
+   "title": "fix: encode crypto symbols in position, asset and watchlist paths",
+   "url": "https://github.com/alpacahq/alpaca-py/pull/970",
+   "created_at": "2026-12-21T22:43:23Z",
+   "merged_at": "2026-12-22T13:58:57Z"
+  },
+  {
+   "repo": "turbopuffer/turbopuffer-python",
+   "number": 316,
+   "title": "fix: return row attributes that share a name with a model method",
+   "url": "https://github.com/turbopuffer/turbopuffer-python/pull/316",
+   "created_at": "2026-12-22T08:40:40Z",
+   "merged_at": "2026-12-22T12:46:38Z"
+  },
+  {
+   "repo": "modelence/modelence",
+   "number": 575,
+   "title": "fix(data): rebuild an index when a collation option is removed",
+   "url": "https://github.com/modelence/modelence/pull/575",
+   "created_at": "2026-12-21T22:33:17Z",
+   "merged_at": "2026-12-22T09:25:12Z"
+  },
+  {
+   "repo": "SigNoz/agent-skills",
+   "number": 141,
+   "title": "fix(skills): read exponent thresholds, anomaly groups and handles in Datadog monitors",
+   "url": "https://github.com/SigNoz/agent-skills/pull/141",
+   "created_at": "2026-12-22T06:43:31Z",
+   "merged_at": "2026-12-22T07:45:32Z"
+  },
+  {
+   "repo": "dreamshiftdev/dreamshift",
+   "number": 6398,
+   "title": "Join handover: a moved message never ends on half an emoji",
+   "url": "https://github.com/dreamshiftdev/dreamshift/pull/6398",
+   "created_at": "2026-12-21T15:29:17Z",
+   "merged_at": "2026-12-21T16:33:07Z"
+  },
+  {
+   "repo": "traccia-ai/traccia-py",
+   "number": 111,
+   "title": "fix(governance): estimate tokens for list-form input= in the policy check",
+   "url": "https://github.com/traccia-ai/traccia-py/pull/111",
+   "created_at": "2026-12-15T21:07:37Z",
+   "merged_at": "2026-12-20T20:22:39Z"
+  },
+  {
+   "repo": "code-yeongyu/oh-my-openagent",
+   "number": 16698,
+   "title": "fix(hashline-core): apply same-line append before replace",
+   "url": "https://github.com/code-yeongyu/oh-my-openagent/pull/16698",
+   "created_at": "2026-12-13T17:38:39Z",
+   "merged_at": "2026-12-17T19:02:22Z"
+  },
+  {
+   "repo": "code-yeongyu/oh-my-openagent",
+   "number": 16699,
+   "title": "fix(utils): treat only .. segments as escaping in containsPath",
+   "url": "https://github.com/code-yeongyu/oh-my-openagent/pull/16699",
+   "created_at": "2026-12-13T17:38:42Z",
+   "merged_at": "2026-12-17T19:02:18Z"
+  },
+  {
+   "repo": "apache/hamilton",
+   "number": 1860,
+   "title": "Fix NumpyMatrixResult for numpy scalars and all-scalar outputs",
+   "url": "https://github.com/apache/hamilton/pull/1860",
+   "created_at": "2026-12-15T21:07:42Z",
+   "merged_at": "2026-12-17T15:38:36Z"
+  },
+  {
+   "repo": "lancedb/lancedb",
+   "number": 5860,
+   "title": "fix(python): keep postfilter mode when a later where() omits prefilter",
+   "url": "https://github.com/lancedb/lancedb/pull/5860",
+   "created_at": "2026-12-16T00:22:19Z",
+   "merged_at": "2026-12-16T00:37:05Z"
+  },
+  {
+   "repo": "PostHog/posthog-js",
+   "number": 6214,
+   "title": "fix(ai): use the response model for streamed Vercel AI SDK calls",
+   "url": "https://github.com/PostHog/posthog-js/pull/6214",
+   "created_at": "2026-12-15T15:55:12Z",
+   "merged_at": "2026-12-15T19:00:55Z"
+  },
+  {
+   "repo": "PostHog/posthog-python",
+   "number": 1386,
+   "title": "fix(capture): keep events with numpy and Fraction properties",
+   "url": "https://github.com/PostHog/posthog-python/pull/1386",
+   "created_at": "2026-12-15T16:24:16Z",
+   "merged_at": "2026-12-15T18:25:44Z"
+  },
+  {
+   "repo": "generalaction/emdash",
+   "number": 3777,
+   "title": "fix(git): discard, stage and unstage only the named file when its name has brackets",
+   "url": "https://github.com/generalaction/emdash/pull/3777",
+   "created_at": "2026-12-15T16:23:42Z",
+   "merged_at": "2026-12-15T16:53:41Z"
+  },
+  {
+   "repo": "Luce-Org/lucebox",
+   "number": 1178,
+   "title": "fix(ci): ignore comment openers inside strings in env flag check",
+   "url": "https://github.com/Luce-Org/lucebox/pull/1178",
+   "created_at": "2026-12-13T17:38:44Z",
+   "merged_at": "2026-12-15T16:43:53Z"
+  },
+  {
+   "repo": "usejog/joggernaut",
+   "number": 79,
+   "title": "check: find a leak after an allowed address on the same line",
+   "url": "https://github.com/usejog/joggernaut/pull/79",
+   "created_at": "2026-12-13T17:47:03Z",
+   "merged_at": "2026-12-15T02:57:34Z"
+  },
+  {
+   "repo": "dreamshiftdev/dreamshift",
+   "number": 2221,
+   "title": "Memory: the nightly curator reads only the person's own messages, not a teammate's in their task",
+   "url": "https://github.com/dreamshiftdev/dreamshift/pull/2221",
+   "created_at": "2026-12-13T13:37:20Z",
+   "merged_at": "2026-12-15T01:22:07Z"
+  },
+  {
+   "repo": "reflex-dev/reflex",
+   "number": 8175,
+   "title": "perf(radix): share one RadixThemesColorModeProvider across Radix Themes components",
+   "url": "https://github.com/reflex-dev/reflex/pull/8175",
+   "created_at": "2026-12-08T09:02:31Z",
+   "merged_at": "2026-12-14T17:42:18Z"
+  },
+  {
+   "repo": "dreamshiftdev/dreamshift",
+   "number": 2203,
+   "title": "Two files with the same name that arrive together are both kept, not the second over the first",
+   "url": "https://github.com/dreamshiftdev/dreamshift/pull/2203",
+   "created_at": "2026-12-13T12:37:57Z",
+   "merged_at": "2026-12-13T13:06:21Z"
+  }
+ ],
+ "open": [
+  {
+   "repo": "starburstdata/dbt-trino",
+   "number": 573,
+   "title": "Fix seeds failing on single quotes in char and json columns",
+   "url": "https://github.com/starburstdata/dbt-trino/pull/573",
+   "created_at": "2026-12-27T12:06:12Z",
+   "merged_at": null
+  },
+  {
+   "repo": "zilliztech/vector-graph-rag",
+   "number": 66,
+   "title": "fix: keep non-Latin letters in entity and relation names",
+   "url": "https://github.com/zilliztech/vector-graph-rag/pull/66",
+   "created_at": "2026-12-26T16:31:18Z",
+   "merged_at": null
+  },
+  {
+   "repo": "quarto-dev/quarto",
+   "number": 1290,
+   "title": "Recover when a project config file is deleted, restored or corrected",
+   "url": "https://github.com/quarto-dev/quarto/pull/1290",
+   "created_at": "2026-12-26T14:27:12Z",
+   "merged_at": null
+  },
+  {
+   "repo": "influxdata/influxdb3_plugins",
+   "number": 215,
+   "title": "fix(threshold_deadman_checks): query the right window when the server isn't on UTC",
+   "url": "https://github.com/influxdata/influxdb3_plugins/pull/215",
+   "created_at": "2026-12-26T14:21:23Z",
+   "merged_at": null
+  },
+  {
+   "repo": "datalab-to/omni_extract_bench",
+   "number": 83,
+   "title": "fix(scorer): match symbols like \u2122 and \u2103 with their typed form",
+   "url": "https://github.com/datalab-to/omni_extract_bench/pull/83",
+   "created_at": "2026-12-26T14:08:04Z",
+   "merged_at": null
+  },
+  {
+   "repo": "singlestore-labs/singlestoredb-python",
+   "number": 186,
+   "title": "Fix swapped client certificate and key on HTTP connections",
+   "url": "https://github.com/singlestore-labs/singlestoredb-python/pull/186",
+   "created_at": "2026-12-26T13:58:57Z",
+   "merged_at": null
+  },
+  {
+   "repo": "PropelAuth/rust",
+   "number": 95,
+   "title": "Don't panic on access tokens with an unlisted login provider",
+   "url": "https://github.com/PropelAuth/rust/pull/95",
+   "created_at": "2026-12-26T13:54:46Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Liquid4All/liquid-finetune",
+   "number": 66,
+   "title": "Skip a lone full stop when scoring GSM8K answers",
+   "url": "https://github.com/Liquid4All/liquid-finetune/pull/66",
+   "created_at": "2026-12-24T14:14:00Z",
+   "merged_at": null
+  },
+  {
+   "repo": "DopplerHQ/secrets-fetch-action",
+   "number": 41,
+   "title": "Fix secrets with non-ASCII characters being corrupted in large responses",
+   "url": "https://github.com/DopplerHQ/secrets-fetch-action/pull/41",
+   "created_at": "2026-12-24T14:05:19Z",
+   "merged_at": null
+  },
+  {
+   "repo": "denoland/denokv",
+   "number": 173,
+   "title": "fix(npm): list with a prefix loops forever when the prefix key exists and limit is 1",
+   "url": "https://github.com/denoland/denokv/pull/173",
+   "created_at": "2026-12-24T14:03:30Z",
+   "merged_at": null
+  },
+  {
+   "repo": "OpenRouterTeam/ai-sdk-provider",
+   "number": 662,
+   "title": "fix(chat): apply message-level cacheControl to the last tool result only",
+   "url": "https://github.com/OpenRouterTeam/ai-sdk-provider/pull/662",
+   "created_at": "2026-12-24T08:00:24Z",
+   "merged_at": null
+  },
+  {
+   "repo": "muxinc/media-elements",
+   "number": 276,
+   "title": "fix(spotify-audio-element): support intl- prefixed and embed src links",
+   "url": "https://github.com/muxinc/media-elements/pull/276",
+   "created_at": "2026-12-24T07:48:10Z",
+   "merged_at": null
+  },
+  {
+   "repo": "run-llama/ExtractBench",
+   "number": 296,
+   "title": "Keep every digit of numeric match_by identity keys",
+   "url": "https://github.com/run-llama/ExtractBench/pull/296",
+   "created_at": "2026-12-24T07:43:13Z",
+   "merged_at": null
+  },
+  {
+   "repo": "browserless/browserless",
+   "number": 5797,
+   "title": "fix: stop waitForFunction treating any mention of async as an async function",
+   "url": "https://github.com/browserless/browserless/pull/5797",
+   "created_at": "2026-12-24T07:09:46Z",
+   "merged_at": null
+  },
+  {
+   "repo": "powersync-ja/powersync-cli",
+   "number": 92,
+   "title": "fix(cli): keep existing VS Code settings in configure ide",
+   "url": "https://github.com/powersync-ja/powersync-cli/pull/92",
+   "created_at": "2026-12-24T07:09:39Z",
+   "merged_at": null
+  },
+  {
+   "repo": "modal-labs/synchronicity",
+   "number": 292,
+   "title": "Cancel leftover tasks when Runner exits",
+   "url": "https://github.com/modal-labs/synchronicity/pull/292",
+   "created_at": "2026-12-24T07:08:50Z",
+   "merged_at": null
+  },
+  {
+   "repo": "pinecone-io/pinecone-ts-client",
+   "number": 457,
+   "title": "fix(assistant): keep file metadata keys unchanged in streamed chat",
+   "url": "https://github.com/pinecone-io/pinecone-ts-client/pull/457",
+   "created_at": "2026-12-24T06:55:11Z",
+   "merged_at": null
+  },
+  {
+   "repo": "deepgram/self-hosted-resources",
+   "number": 211,
+   "title": "fix(benchmarking): count failed batch requests separately from 200s",
+   "url": "https://github.com/deepgram/self-hosted-resources/pull/211",
+   "created_at": "2026-12-24T06:52:51Z",
+   "merged_at": null
+  },
+  {
+   "repo": "conductor-oss/conductor-skills",
+   "number": 35,
+   "title": "fix: honor --include-tasks and --status in the fallback API script",
+   "url": "https://github.com/conductor-oss/conductor-skills/pull/35",
+   "created_at": "2026-12-23T18:40:12Z",
+   "merged_at": null
+  },
+  {
+   "repo": "observablehq/notebook-kit",
+   "number": 231,
+   "title": "Don't infer dates from strings that only contain one",
+   "url": "https://github.com/observablehq/notebook-kit/pull/231",
+   "created_at": "2026-12-23T18:34:42Z",
+   "merged_at": null
+  },
+  {
+   "repo": "ngrok/ngrok-rust",
+   "number": 246,
+   "title": "ngrok: separate mutual TLS certificates with a newline",
+   "url": "https://github.com/ngrok/ngrok-rust/pull/246",
+   "created_at": "2026-12-23T18:32:39Z",
+   "merged_at": null
+  },
+  {
+   "repo": "stytchauth/stytch-browser",
+   "number": 180,
+   "title": "Fix slug pattern matching past the end of the slug",
+   "url": "https://github.com/stytchauth/stytch-browser/pull/180",
+   "created_at": "2026-12-23T18:28:22Z",
+   "merged_at": null
+  },
+  {
+   "repo": "reductoai/parsejudge",
+   "number": 77,
+   "title": "Match Textract tables to layout tables by position",
+   "url": "https://github.com/reductoai/parsejudge/pull/77",
+   "created_at": "2026-12-23T18:06:01Z",
+   "merged_at": null
+  },
+  {
+   "repo": "steel-dev/cli",
+   "number": 161,
+   "title": "fix(url): add https when the address has another URL inside it",
+   "url": "https://github.com/steel-dev/cli/pull/161",
+   "created_at": "2026-12-23T17:59:29Z",
+   "merged_at": null
+  },
+  {
+   "repo": "readmeio/oas",
+   "number": 1303,
+   "title": "fix(oas-to-har): look up path parameters by location and allow dots in names",
+   "url": "https://github.com/readmeio/oas/pull/1303",
+   "created_at": "2026-12-23T17:53:45Z",
+   "merged_at": null
+  },
+  {
+   "repo": "stackblitz/query-new",
+   "number": 35,
+   "title": "fix(scheduler): refuse cron values that are not whole numbers",
+   "url": "https://github.com/stackblitz/query-new/pull/35",
+   "created_at": "2026-12-23T17:47:32Z",
+   "merged_at": null
+  },
+  {
+   "repo": "scaleapi/clinicare",
+   "number": 12,
+   "title": "Return chartdate from get_microbiology_results",
+   "url": "https://github.com/scaleapi/clinicare/pull/12",
+   "created_at": "2026-12-23T17:41:17Z",
+   "merged_at": null
+  },
+  {
+   "repo": "upstash/redis-js",
+   "number": 1525,
+   "title": "fix(subscribe): keep large integers in messages as strings",
+   "url": "https://github.com/upstash/redis-js/pull/1525",
+   "created_at": "2026-12-23T16:14:49Z",
+   "merged_at": null
+  },
+  {
+   "repo": "zuplo/zudoku",
+   "number": 3015,
+   "title": "fix(playground): quote response type keys that aren't identifiers",
+   "url": "https://github.com/zuplo/zudoku/pull/3015",
+   "created_at": "2026-12-23T15:37:47Z",
+   "merged_at": null
+  },
+  {
+   "repo": "alpacahq/alpaca-trade-api-js",
+   "number": 408,
+   "title": "fix(rate-limit): keep the process alive while requests are queued",
+   "url": "https://github.com/alpacahq/alpaca-trade-api-js/pull/408",
+   "created_at": "2026-12-23T15:33:22Z",
+   "merged_at": null
+  },
+  {
+   "repo": "useautumn/autumn-py",
+   "number": 24,
+   "title": "Send set_usage to the usage endpoint",
+   "url": "https://github.com/useautumn/autumn-py/pull/24",
+   "created_at": "2026-12-23T15:28:53Z",
+   "merged_at": null
+  },
+  {
+   "repo": "fly-apps/dockerfile-node",
+   "number": 181,
+   "title": "Compare engines.node versions as numbers",
+   "url": "https://github.com/fly-apps/dockerfile-node/pull/181",
+   "created_at": "2026-12-23T15:26:09Z",
+   "merged_at": null
+  },
+  {
+   "repo": "SigNoz/agent-skills",
+   "number": 142,
+   "title": "fix(skills): read hyphenated and dotted variable names in Datadog dashboards",
+   "url": "https://github.com/SigNoz/agent-skills/pull/142",
+   "created_at": "2026-12-23T10:52:39Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Lightning-AI/litData",
+   "number": 1025,
+   "title": "fix(streaming): raise when a v1 sample differs from the first one",
+   "url": "https://github.com/Lightning-AI/litData/pull/1025",
+   "created_at": "2026-12-22T09:26:27Z",
+   "merged_at": null
+  },
+  {
+   "repo": "lmnr-ai/lmnr-python",
+   "number": 488,
+   "title": "fix(sdk): pass send, throw and close through observed generators",
+   "url": "https://github.com/lmnr-ai/lmnr-python/pull/488",
+   "created_at": "2026-12-22T09:09:00Z",
+   "merged_at": null
+  },
+  {
+   "repo": "typesense/typesense-js",
+   "number": 396,
+   "title": "fix(streaming): keep characters that are split across chunks",
+   "url": "https://github.com/typesense/typesense-js/pull/396",
+   "created_at": "2026-12-22T09:04:07Z",
+   "merged_at": null
+  },
+  {
+   "repo": "trunk-io/plugins",
+   "number": 1238,
+   "title": "fix(trufflehog): report encoded secrets and repeats across files",
+   "url": "https://github.com/trunk-io/plugins/pull/1238",
+   "created_at": "2026-12-22T09:01:33Z",
+   "merged_at": null
+  },
+  {
+   "repo": "astronomer/astronomer-cosmos",
+   "number": 3285,
+   "title": "Support ClickHouse connections without a password",
+   "url": "https://github.com/astronomer/astronomer-cosmos/pull/3285",
+   "created_at": "2026-12-22T08:55:20Z",
+   "merged_at": null
+  },
+  {
+   "repo": "workos/workos-python",
+   "number": 811,
+   "title": "fix(client): encode provider_query_params in authorization URLs",
+   "url": "https://github.com/workos/workos-python/pull/811",
+   "created_at": "2026-12-22T08:47:23Z",
+   "merged_at": null
+  },
+  {
+   "repo": "tinybirdco/tinybird-sdk-python",
+   "number": 46,
+   "title": "Generate column defaults that Tinybird can parse",
+   "url": "https://github.com/tinybirdco/tinybird-sdk-python/pull/46",
+   "created_at": "2026-12-22T08:36:39Z",
+   "merged_at": null
+  },
+  {
+   "repo": "dbos-inc/dbos-transact-py",
+   "number": 1045,
+   "title": "Keep a portable error's code when an earlier attribute is None",
+   "url": "https://github.com/dbos-inc/dbos-transact-py/pull/1045",
+   "created_at": "2026-12-22T08:31:19Z",
+   "merged_at": null
+  },
+  {
+   "repo": "scalar/scalar",
+   "number": 11617,
+   "title": "fix(snippetz): quote JSON keys that aren't valid R names",
+   "url": "https://github.com/scalar/scalar/pull/11617",
+   "created_at": "2026-12-22T08:22:00Z",
+   "merged_at": null
+  },
+  {
+   "repo": "convex/convex-helpers",
+   "number": 1114,
+   "title": "fix(relationships): support nested ID fields in getManyVia",
+   "url": "https://github.com/convex/convex-helpers/pull/1114",
+   "created_at": "2026-12-22T07:57:28Z",
+   "merged_at": null
+  },
+  {
+   "repo": "elevenlabs/elevenlabs-python",
+   "number": 986,
+   "title": "fix: pass None for Optional client tool params the agent leaves out",
+   "url": "https://github.com/elevenlabs/elevenlabs-python/pull/986",
+   "created_at": "2026-12-22T07:48:43Z",
+   "merged_at": null
+  },
+  {
+   "repo": "braintrustdata/braintrust-sdk-python",
+   "number": 1354,
+   "title": "fix(bedrock): log token usage for streamed invoke_model calls",
+   "url": "https://github.com/braintrustdata/braintrust-sdk-python/pull/1354",
+   "created_at": "2026-12-22T07:32:40Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Arize-ai/coding-harness-tracing",
+   "number": 225,
+   "title": "fix(cursor): read postToolUse output from tool_output",
+   "url": "https://github.com/Arize-ai/coding-harness-tracing/pull/225",
+   "created_at": "2026-12-22T07:21:45Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Eventual-Inc/Daft",
+   "number": 7772,
+   "title": "fix(ai): accept dimensions for embedding models served from a custom base_url",
+   "url": "https://github.com/Eventual-Inc/Daft/pull/7772",
+   "created_at": "2026-12-22T07:15:49Z",
+   "merged_at": null
+  },
+  {
+   "repo": "chatwoot/utils",
+   "number": 72,
+   "title": "fix: replace variables whose custom attribute key has capital letters",
+   "url": "https://github.com/chatwoot/utils/pull/72",
+   "created_at": "2026-12-22T07:13:08Z",
+   "merged_at": null
+  },
+  {
+   "repo": "InviscidAI/OpenReynolds",
+   "number": 349,
+   "title": "A solution that became nan is reported as diverging, not as a plateau",
+   "url": "https://github.com/InviscidAI/OpenReynolds/pull/349",
+   "created_at": "2026-12-22T07:09:13Z",
+   "merged_at": null
+  },
+  {
+   "repo": "CodebuffAI/freebuff",
+   "number": 1951,
+   "title": "Stop splitData from losing or reordering array items",
+   "url": "https://github.com/CodebuffAI/freebuff/pull/1951",
+   "created_at": "2026-12-22T06:48:06Z",
+   "merged_at": null
+  },
+  {
+   "repo": "superwall/expo-superwall",
+   "number": 260,
+   "title": "Run each placement's own feature when registerPlacement calls overlap",
+   "url": "https://github.com/superwall/expo-superwall/pull/260",
+   "created_at": "2026-12-22T06:41:53Z",
+   "merged_at": null
+  },
+  {
+   "repo": "manaflow-ai/cmux",
+   "number": 87717,
+   "title": "Show prompts sent while Claude is working in the chat view",
+   "url": "https://github.com/manaflow-ai/cmux/pull/87717",
+   "created_at": "2026-12-21T23:12:13Z",
+   "merged_at": null
+  },
+  {
+   "repo": "letta-ai/trajectory",
+   "number": 70,
+   "title": "fix(claude-code): keep messages typed while Claude is working",
+   "url": "https://github.com/letta-ai/trajectory/pull/70",
+   "created_at": "2026-12-21T23:04:09Z",
+   "merged_at": null
+  },
+  {
+   "repo": "supertokens/create-supertokens-app",
+   "number": 166,
+   "title": "fix: don't delete an existing folder with the app's name",
+   "url": "https://github.com/supertokens/create-supertokens-app/pull/166",
+   "created_at": "2026-12-21T23:00:45Z",
+   "merged_at": null
+  },
+  {
+   "repo": "roboflow/roboflow-python",
+   "number": 621,
+   "title": "fix(workspace): don't create a project when the lookup fails temporarily",
+   "url": "https://github.com/roboflow/roboflow-python/pull/621",
+   "created_at": "2026-12-21T22:58:22Z",
+   "merged_at": null
+  },
+  {
+   "repo": "traceroot-ai/traceroot-pi-extension",
+   "number": 23,
+   "title": "fix(llm): record tool-call arguments in span output",
+   "url": "https://github.com/traceroot-ai/traceroot-pi-extension/pull/23",
+   "created_at": "2026-12-21T22:53:15Z",
+   "merged_at": null
+  },
+  {
+   "repo": "growthbook/growthbook-python",
+   "number": 194,
+   "title": "fix: save sticky buckets found through the fallback attribute",
+   "url": "https://github.com/growthbook/growthbook-python/pull/194",
+   "created_at": "2026-12-21T22:50:26Z",
+   "merged_at": null
+  },
+  {
+   "repo": "dagster-io/community-integrations",
+   "number": 403,
+   "title": "[dagster-obstore] Skip partial uploads when listing compute log keys",
+   "url": "https://github.com/dagster-io/community-integrations/pull/403",
+   "created_at": "2026-12-21T22:37:38Z",
+   "merged_at": null
+  },
+  {
+   "repo": "firecrawl/n8n-nodes-firecrawl",
+   "number": 62,
+   "title": "fix(batch-scrape): keep commas that are part of a URL",
+   "url": "https://github.com/firecrawl/n8n-nodes-firecrawl/pull/62",
+   "created_at": "2026-12-21T22:30:54Z",
+   "merged_at": null
+  },
+  {
+   "repo": "expo/expo-server-sdk-node",
+   "number": 298,
+   "title": "fix: report unexpected ticket data instead of throwing a TypeError",
+   "url": "https://github.com/expo/expo-server-sdk-node/pull/298",
+   "created_at": "2026-12-21T22:28:53Z",
+   "merged_at": null
+  },
+  {
+   "repo": "getlago/lago-python-client",
+   "number": 459,
+   "title": "fix: pass rate limit config to the customer wallet clients",
+   "url": "https://github.com/getlago/lago-python-client/pull/459",
+   "created_at": "2026-12-21T21:43:19Z",
+   "merged_at": null
+  },
+  {
+   "repo": "pipecat-ai/pipecat",
+   "number": 7596,
+   "title": "fix: mask URL passwords that have no username in redact_secrets",
+   "url": "https://github.com/pipecat-ai/pipecat/pull/7596",
+   "created_at": "2026-12-21T20:46:58Z",
+   "merged_at": null
+  },
+  {
+   "repo": "elementary-data/elementary",
+   "number": 2438,
+   "title": "fix: let alert model filters match versioned models by their plain name",
+   "url": "https://github.com/elementary-data/elementary/pull/2438",
+   "created_at": "2026-12-21T19:43:14Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Parcha-ai/agentrun-templates",
+   "number": 102,
+   "title": "Add issue-pickup-check: is someone already on this issue?",
+   "url": "https://github.com/Parcha-ai/agentrun-templates/pull/102",
+   "created_at": "2026-12-21T17:40:45Z",
+   "merged_at": null
+  },
+  {
+   "repo": "monid-ai/monid",
+   "number": 402,
+   "title": "fix(scripts): verify webhooks whose body contains dollar signs",
+   "url": "https://github.com/monid-ai/monid/pull/402",
+   "created_at": "2026-12-15T16:41:35Z",
+   "merged_at": null
+  },
+  {
+   "repo": "confident-ai/deepteam",
+   "number": 319,
+   "title": "fix(red_teamer): show errored cases as errored in the results table",
+   "url": "https://github.com/confident-ai/deepteam/pull/319",
+   "created_at": "2026-12-15T16:15:38Z",
+   "merged_at": null
+  },
+  {
+   "repo": "apache/burr",
+   "number": 1099,
+   "title": "fix(core): don't stack persister hooks when a builder is reused",
+   "url": "https://github.com/apache/burr/pull/1099",
+   "created_at": "2026-12-15T15:55:21Z",
+   "merged_at": null
+  },
+  {
+   "repo": "elementary-data/elementary",
+   "number": 2433,
+   "title": "fix: match whole model names in the send-report model filter",
+   "url": "https://github.com/elementary-data/elementary/pull/2433",
+   "created_at": "2026-12-15T15:55:18Z",
+   "merged_at": null
+  },
+  {
+   "repo": "traceloop/openllmetry",
+   "number": 4895,
+   "title": "fix(sdk): keep polling after a connection error",
+   "url": "https://github.com/traceloop/openllmetry/pull/4895",
+   "created_at": "2026-12-15T15:55:15Z",
+   "merged_at": null
+  },
+  {
+   "repo": "keephq/keep",
+   "number": 7028,
+   "title": "fix(datadog): keep alerts whose tags have no monitor tag",
+   "url": "https://github.com/keephq/keep/pull/7028",
+   "created_at": "2026-12-15T15:55:09Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Autoloops/greplica",
+   "number": 186,
+   "title": "fix: split file paths into BM25 sub-tokens",
+   "url": "https://github.com/Autoloops/greplica/pull/186",
+   "created_at": "2026-12-13T17:47:00Z",
+   "merged_at": null
+  },
+  {
+   "repo": "cohere-ai/cohere-python",
+   "number": 847,
+   "title": "fix(utils): stop wait/async_wait from sleeping or polling past the timeout",
+   "url": "https://github.com/cohere-ai/cohere-python/pull/847",
+   "created_at": "2026-12-08T15:47:23Z",
+   "merged_at": null
+  },
+  {
+   "repo": "exa-labs/exa-py",
+   "number": 305,
+   "title": "fix: answer every tool call in wrap() auto mode",
+   "url": "https://github.com/exa-labs/exa-py/pull/305",
+   "created_at": "2026-12-08T15:46:37Z",
+   "merged_at": null
+  },
+  {
+   "repo": "PriorLabs/tabpfn-extensions",
+   "number": 428,
+   "title": "Add set_backend() to persist the preferred TabPFN backend",
+   "url": "https://github.com/PriorLabs/tabpfn-extensions/pull/428",
+   "created_at": "2026-12-08T13:46:33Z",
+   "merged_at": null
+  }
+ ],
+ "updated_at": "2026-12-27T20:48:50+00:00"
+}
