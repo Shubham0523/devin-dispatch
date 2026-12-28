@@ -1,0 +1,29 @@
+setup:
+- bun install --frozen-lockfile --ignore-scripts
+verify:
+- cd miniapps/captions && bun test 2>&1
+- cd miniapps/translation && bun test 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read the nearest README.md and AGENTS.md first and follow them.
+- There is no outside network. The tests in the verify commands run offline; if others need a network, say they were not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep the change to one topic: the speaker tracking of miniapps/captions/src/core/CaptionsFormatter.ts and its identical copy miniapps/translation/src/core/CaptionsFormatter.ts, plus tests. Keep the two copies identical and do not merge them into a shared package.'
+- Run prettier on the files you touch, with the config of the repo, and the typecheck script of both miniapps, and say what they printed.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: mentra-caption-labels
+  repo: Mentra-Community/MentraOS
+  type: bugfix
+  title: Live captions repeat the speaker label on every sentence when the speaker has not changed
+  description: >-
+    CaptionsFormatter says it adds a [N] label when the speaker changes and appends text of the same speaker with a space. processFinal clears partialSpeakerId, so the first interim of the next
+    sentence compares its speaker with undefined, counts as a change, and the final of that sentence keeps the flag. Speaker 1 saying two sentences, each as an interim followed by a final, shows
+    "[1]: Hello." and then "[1]: How are you?" on a new line, although the controller passes speakerChanged false for the second. On glasses with few lines this wastes space.
+  acceptance:
+  - Two sentences in a row by the same speaker, each streamed as interim then final, show one label and one line, both while the second is interim and after its final, with a test that fails without the change
+  - A real change of speaker still starts a new labelled line, also when only the interim of a sentence carried the change, and also when a different speaker returns
+  - An interim whose speaker flips to another one and back to the speaker of the last final does not leave a label behind
+  - After clear() the first sentence is labelled again; an empty final used to redraw the history does not lose the last speaker
+  - One test goes through the captions controller, if its test file makes that simple
+  max_budget_usd: 2

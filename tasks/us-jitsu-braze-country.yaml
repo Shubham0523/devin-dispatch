@@ -1,0 +1,25 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts
+verify:
+- cd libs/destination-functions && pnpm exec vitest run __tests__/braze-destination.test.ts __tests__/posthog.test.ts __tests__/ga4-destination.test.ts 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. The tests in the verify command run offline; if others need a network, say they were not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep the change to one topic: updateUserProfile in libs/destination-functions/src/functions/braze-destination.ts, with a new test file libs/destination-functions/__tests__/braze-destination.test.ts that calls the destination with a fake fetch and needs no credentials.'
+- Run prettier on the files you touch, with the config of the repo, and say what the type check of libs/destination-functions printed.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: jitsu-braze-country
+  repo: jitsucom/jitsu
+  type: bugfix
+  title: The Braze destination sends the country name where Braze requires a country code
+  description: >-
+    On an identify event, updateUserProfile in libs/destination-functions/src/functions/braze-destination.ts sets country to ctx.geo?.country?.name. The user attributes object of Braze requires an
+    ISO 3166-1 alpha-2 code. Braze makes a best effort to map other values and stores NULL when it cannot. types/protocols/analytics.d.ts describes geo country name as the localized name
+    and geo country code as the two letter code, so a name that Braze does not know leaves the user without a country. The other destinations that send a country code (Amplitude, Mixpanel, GA4, Statsig, Google Ads) use country.code.
+  acceptance:
+  - An identify event with geo country code DE and name Deutschland sends country DE to /users/track, with a test that fails without the change
+  - 'A country in the traits of the event still wins over the one from geo, as today, and without geo no country is sent; both covered by a test'
+  - The rest of the payload is the same as before
+  max_budget_usd: 2

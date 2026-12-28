@@ -1,0 +1,30 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts
+verify:
+- cd packages/ai && pnpm exec vitest run test/otel test/vercel 2>&1
+- cd packages/ai && pnpm run typecheck 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read AGENTS.md first and follow it.
+- There is no outside network. If a test needs it, say it was not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep the change to one topic: which assistant text is recorded, in packages/ai/src/otel/streaming/aggregators.ts and packages/ai/src/otel/middleware.ts, with tests in packages/ai/test/otel. Do not change span names, attribute names or the shape of a completion that has a single text block.'
+- Do not record new kinds of content such as reasoning.
+- Run the prettier check and eslint on the files you touch and say what they printed.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: axiom-text-blocks
+  repo: axiomhq/ai
+  type: bugfix
+  title: Spans lose assistant text when a response has more than one text block
+  description: >-
+    AI SDK v2 and v3 models can return several text blocks in one response, for example text, a tool call, then more text. The SDK's own text result joins them all. Here TextAggregatorV2 and TextAggregatorV3 set
+    content to '' on every text-start, so a streamed response is recorded with only its last block. In middleware.ts setPostCallAttributesV2 and V3 use content.find for the assistant text that goes with tool calls,
+    so a non-streamed response is recorded with only its first block. The v3 stream flush also passes either the tool calls or the text, never both, so text streamed next to a tool call is dropped, while the v2 flush passes both.
+  acceptance:
+  - A v2 and a v3 stream with two text blocks record both texts, in order, in the output messages attribute, with tests that fail without the change
+  - A v3 stream with text and a tool call records the text on the assistant message in the input messages attribute, as v2 does
+  - A non-streamed v2 and v3 response with two text blocks and a tool call records both texts on that assistant message
+  - A response with one text block, no text, or only tool calls is recorded exactly as before
+  - Interleaved deltas of two open text blocks are either grouped by block id or the choice not to is stated under blockers
+  max_budget_usd: 2

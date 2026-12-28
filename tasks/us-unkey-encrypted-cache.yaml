@@ -1,0 +1,28 @@
+setup:
+- cd cache && pnpm install --frozen-lockfile --ignore-scripts
+verify:
+- cd cache && pnpm exec vitest run --reporter=default 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. If a test needs it, say it was not run.
+- vitest.config.ts names the html reporter, which needs a package that is not installed, so run the tests with --reporter=default. Do not change the config or add packages.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep the change to one topic: cache/src/middleware/encryption.ts must not change the entry objects it is given, with tests in cache/src/middleware/encryption.test.ts. Do not change the encryption, the key format or the stored format. Do not bump the version or edit CHANGELOG.md.'
+- tsc --noEmit already prints errors on the current code. Compare before and after and say whether the change adds any.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: unkey-encrypted-cache
+  repo: unkeyed/sdks
+  type: bugfix
+  title: The encrypting store overwrites the cache entry it shares with the other tiers
+  description: >-
+    EncryptedStore.set in cache/src/middleware/encryption.ts replaces value.value with the ciphertext on the entry object it was given. TieredStore.set passes one entry object to every tier, and MemoryStore keeps the
+    object it gets. With the setup in cache/src/examples/encryption.ts (a memory store first, an encrypted store second), a set followed by a get returns the object with iv and ciphertext in place of the cached value.
+    EncryptedStore.get has the same problem the other way round. It writes the decrypted value into the entry returned by the inner store, so when that store is a MemoryStore the plain value replaces the stored
+    ciphertext and the second get of the same key returns a CacheError.
+  acceptance:
+  - With a memory store and an encrypted store in one namespace, cache.set then cache.get returns the original value, with a test that fails without the change
+  - Reading the same key twice through an encrypted memory store returns the value both times, with a test that fails without the change
+  - The entry object passed to set and the entry held by the inner store are not modified, and the inner store still holds only the ciphertext
+  - freshUntil and staleUntil are passed through unchanged
+  max_budget_usd: 2

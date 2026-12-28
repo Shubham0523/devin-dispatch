@@ -1,0 +1,31 @@
+setup:
+- cd client && pnpm install --frozen-lockfile --ignore-scripts
+verify:
+- cd client/packages/core && TZ=America/Los_Angeles pnpm exec vitest run --project node 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read dev-llm-rules.md and client/dev-llm-rules.md first and follow them.
+- There is no outside network and no browser. Only the node project of the vitest config runs offline; the e2e project needs a browser and a server, say it was not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep the change to one topic: how client/packages/core/src/instaql.ts turns dates into comparable values, with tests in client/packages/core/__tests__/src/instaql.test.ts. Reuse coerceToDate from utils/dates.ts and do not change its parsing rules.'
+- 'The tests must fail on the current code in any time zone, including UTC, so include at least one format that new Date() cannot parse or force the time zone in a safe way.'
+- Run prettier with the config of the client folder on the files you touch, and the check and test:types scripts of the package, and say what they printed.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Consider speed too, because the comparators run once per triple. Fix it or list it under blockers.'
+tasks:
+- id: instant-date-filters
+  repo: instantdb/instant
+  type: bugfix
+  title: Client queries read date filters with new Date() instead of the rules the server uses
+  description: >-
+    The server parses the value of $gt, $gte, $lt and $lte on a date attribute with triple-model/parse-date-value (server/src/instant/db/model/attr_pat.clj). It accepts many formats and treats a time
+    without a zone as UTC. utils/dates.ts has the matching client version, coerceToDate, which store.ts and instaml.ts use. parseValue and comparableDate in instaql.ts use new Date() instead.
+    So for a filter such as $gt "2025-01-15 20:53:08" the client uses the local time zone and drops or keeps rows wrongly, and for "2025-06-05T17:00:00PDT" or "2025-01-02T00:00:00-08" it gets an
+    invalid date and returns no rows, although the server sent them. The same happens to stored string values when useDateObjects is off, in filters, ordering and cursors.
+  acceptance:
+  - A date filter given as "2025-01-02T00:00:00-08", "2025-06-05T17:00:00PDT" or "2025-01-15 20:53:08" selects the same rows as the same instant written in ISO form with Z, for all four operators, with tests that fail without the change
+  - Ordering by a date attribute whose stored values are strings in such formats, with useDateObjects off, sorts by the instant
+  - A filter value or stored value that cannot be parsed does not make the query throw; it matches nothing, as today
+  - A row whose date is null is not matched by $lt or $lte, as on the server
+  - The filter value is parsed once per query, not once per triple
+  - Numbers, Date objects and ISO strings behave as before
+  max_budget_usd: 2

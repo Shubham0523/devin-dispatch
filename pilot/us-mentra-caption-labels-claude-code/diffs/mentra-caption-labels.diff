@@ -1,0 +1,393 @@
+diff --git a/miniapps/captions/src/background/controllers/CaptionsController.test.ts b/miniapps/captions/src/background/controllers/CaptionsController.test.ts
+index 60a82c6d8c..2bd983ee23 100644
+--- a/miniapps/captions/src/background/controllers/CaptionsController.test.ts
++++ b/miniapps/captions/src/background/controllers/CaptionsController.test.ts
+@@ -292,3 +292,24 @@ describe("CaptionsController offline model status", () => {
+     expect(controller.offlineModelStatus).toBeNull()
+   })
+ })
++
++describe("CaptionsController speaker labels", () => {
++  test("a speaker's second sentence stays on the labelled line", () => {
++    const render = mock(() => Promise.resolve({status: "displayed" as const}))
++    const controller = new CaptionsController({display: {render}} as never) as unknown as {
++      ui: {send: ReturnType<typeof mock>}
++      resetInactivityTimer: () => void
++      processAndDisplay: (text: string, isFinal: boolean, speakerId?: string) => void
++      currentDisplayText: string
++    }
++    controller.ui = {send: mock(() => {})}
++    controller.resetInactivityTimer = () => {}
++
++    controller.processAndDisplay("Hello", false, "1")
++    controller.processAndDisplay("Hello.", true, "1")
++    controller.processAndDisplay("How are", false, "1")
++    expect(controller.currentDisplayText).toBe("[1]: Hello. How are")
++    controller.processAndDisplay("How are you?", true, "1")
++    expect(controller.currentDisplayText).toBe("[1]: Hello. How are you?")
++  })
++})
+diff --git a/miniapps/captions/src/core/CaptionsFormatter.test.ts b/miniapps/captions/src/core/CaptionsFormatter.test.ts
+new file mode 100644
+index 0000000000..c8c69d9540
+--- /dev/null
++++ b/miniapps/captions/src/core/CaptionsFormatter.test.ts
+@@ -0,0 +1,66 @@
++import {describe, expect, test} from "bun:test"
++
++import {CaptionsFormatter} from "./CaptionsFormatter"
++
++describe("CaptionsFormatter speaker labels", () => {
++  test("the same speaker's next sentence joins the line without a new label", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello", false, "1", true)
++    formatter.processTranscription("Hello.", true, "1", false)
++
++    const interim = formatter.processTranscription("How are", false, "1", false)
++    expect(interim.displayText).toBe("[1]: Hello. How are")
++
++    const final = formatter.processTranscription("How are you?", true, "1", false)
++    expect(final.displayText).toBe("[1]: Hello. How are you?")
++  })
++
++  test("a change carried only by the interim starts a new labelled line", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello.", true, "1", true)
++
++    expect(formatter.processTranscription("Hi", false, "2", true).displayText).toBe("[1]: Hello.\n[2]: Hi")
++    expect(formatter.processTranscription("Hi there.", true, "2", false).displayText).toBe(
++      "[1]: Hello.\n[2]: Hi there.",
++    )
++  })
++
++  test("a speaker who returns gets a new labelled line", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello.", true, "1", true)
++    formatter.processTranscription("Hi.", true, "2", true)
++    formatter.processTranscription("Bye", false, "1", true)
++
++    expect(formatter.processTranscription("Bye.", true, "1", false).displayText).toBe(
++      "[1]: Hello.\n[2]: Hi.\n[1]: Bye.",
++    )
++  })
++
++  test("an interim that flips to another speaker and back leaves no label", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello.", true, "1", true)
++    formatter.processTranscription("How", false, "2", true)
++
++    expect(formatter.processTranscription("How are", false, "1", true).displayText).toBe("[1]: Hello. How are")
++    expect(formatter.processTranscription("How are you?", true, "1", false).displayText).toBe(
++      "[1]: Hello. How are you?",
++    )
++  })
++
++  test("clear() labels the first sentence again", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello.", true, "1", true)
++    formatter.clear()
++
++    expect(formatter.processTranscription("Again", false, "1", false).displayText).toBe("[1]: Again")
++    expect(formatter.processTranscription("Again.", true, "1", false).displayText).toBe("[1]: Again.")
++  })
++
++  test("an empty final that redraws the history keeps the last speaker", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello.", true, "1", true)
++
++    expect(formatter.processTranscription("", true, undefined, false).displayText).toBe("[1]: Hello.")
++    expect(formatter.processTranscription("More.", true, "1", false).displayText).toBe("[1]: Hello. More.")
++  })
++})
+diff --git a/miniapps/captions/src/core/CaptionsFormatter.ts b/miniapps/captions/src/core/CaptionsFormatter.ts
+index b5017f77ec..d2780b3d2f 100644
+--- a/miniapps/captions/src/core/CaptionsFormatter.ts
++++ b/miniapps/captions/src/core/CaptionsFormatter.ts
+@@ -12,7 +12,8 @@ export interface FormatResult {
+ export class CaptionsFormatter {
+   private finalTranscriptHistory: TranscriptHistoryEntry[] = []
+   private partialSpeakerId: string | undefined
+-  private partialHadSpeakerChange = false
++  /** Speaker of the newest final in history; a label is due when the next sentence's speaker differs. */
++  private lastFinalSpeakerId: string | undefined
+   constructor(private maxFinalTranscripts = 30) {}
+   /**
+    * Process a transcription and format it for display.
+@@ -20,39 +21,36 @@ export class CaptionsFormatter {
+    * @param text - The transcription text
+    * @param isFinal - Whether this is a final transcription
+    * @param speakerId - Optional speaker ID from diarization
+-   * @param speakerChanged - Whether the speaker changed from previous transcription
++   * @param _speakerChanged - Whether the speaker changed from the previous transcription. Not used for
++   *   labelling: an interim can change speaker and change back, so labels compare with the last final.
+    * @returns Formatted lines for display
+    */
+   processTranscription(
+     text: string | null,
+     isFinal: boolean,
+     speakerId?: string,
+-    speakerChanged?: boolean,
++    _speakerChanged?: boolean,
+   ): FormatResult {
+     const cleanText = text?.trim() ?? ""
+ 
+     if (!isFinal) {
+-      return this.processInterim(cleanText, speakerId, speakerChanged)
++      return this.processInterim(cleanText, speakerId)
+     } else {
+-      return this.processFinal(cleanText, speakerId, speakerChanged)
++      return this.processFinal(cleanText, speakerId)
+     }
+   }
+ 
+   /**
+    * Process an interim (non-final) transcription.
+    */
+-  private processInterim(text: string, speakerId?: string, speakerChanged?: boolean): FormatResult {
++  private processInterim(text: string, speakerId?: string): FormatResult {
+     // Track speaker info for this partial
+-    if (speakerChanged && speakerId) {
++    if (speakerId) {
+       this.partialSpeakerId = speakerId
+-      this.partialHadSpeakerChange = true
+-    } else if (speakerId && speakerId !== this.partialSpeakerId) {
+-      this.partialSpeakerId = speakerId
+-      this.partialHadSpeakerChange = true
+     }
+ 
+     // Build display text from history + partial
+-    const displayText = this.buildDisplayText(text, this.partialSpeakerId, this.partialHadSpeakerChange)
++    const displayText = this.buildDisplayText(text, this.partialSpeakerId, this.isSpeakerChange(this.partialSpeakerId))
+ 
+     return {displayText}
+   }
+@@ -60,18 +58,19 @@ export class CaptionsFormatter {
+   /**
+    * Process a final transcription.
+    */
+-  private processFinal(text: string, speakerId?: string, speakerChanged?: boolean): FormatResult {
++  private processFinal(text: string, speakerId?: string): FormatResult {
+     // Use tracked partial speaker info if available
+     const finalSpeakerId = speakerId || this.partialSpeakerId
+-    const finalSpeakerChanged = speakerChanged || this.partialHadSpeakerChange
+ 
+     // Clear partial speaker tracking
+     this.partialSpeakerId = undefined
+-    this.partialHadSpeakerChange = false
+ 
+-    // Add to transcript history
++    // Add to transcript history. An empty final only redraws it and keeps the last speaker.
+     if (text) {
+-      this.addToHistory(text, finalSpeakerId, finalSpeakerChanged)
++      this.addToHistory(text, finalSpeakerId, this.isSpeakerChange(finalSpeakerId))
++      if (finalSpeakerId) {
++        this.lastFinalSpeakerId = finalSpeakerId
++      }
+     }
+ 
+     // Build display text from history only (no partial)
+@@ -80,6 +79,13 @@ export class CaptionsFormatter {
+     return {displayText}
+   }
+ 
++  /**
++   * Whether text by this speaker needs a new labelled line after the last final.
++   */
++  private isSpeakerChange(speakerId?: string): boolean {
++    return speakerId !== undefined && speakerId !== this.lastFinalSpeakerId
++  }
++
+   /**
+    * Build display text from history and optional partial text.
+    * Adds speaker labels [N]: when speaker changes, always on a new line.
+@@ -163,7 +169,7 @@ export class CaptionsFormatter {
+   clear(): void {
+     this.finalTranscriptHistory = []
+     this.partialSpeakerId = undefined
+-    this.partialHadSpeakerChange = false
++    this.lastFinalSpeakerId = undefined
+   }
+ 
+   /**
+diff --git a/miniapps/translation/src/core/CaptionsFormatter.test.ts b/miniapps/translation/src/core/CaptionsFormatter.test.ts
+new file mode 100644
+index 0000000000..c8c69d9540
+--- /dev/null
++++ b/miniapps/translation/src/core/CaptionsFormatter.test.ts
+@@ -0,0 +1,66 @@
++import {describe, expect, test} from "bun:test"
++
++import {CaptionsFormatter} from "./CaptionsFormatter"
++
++describe("CaptionsFormatter speaker labels", () => {
++  test("the same speaker's next sentence joins the line without a new label", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello", false, "1", true)
++    formatter.processTranscription("Hello.", true, "1", false)
++
++    const interim = formatter.processTranscription("How are", false, "1", false)
++    expect(interim.displayText).toBe("[1]: Hello. How are")
++
++    const final = formatter.processTranscription("How are you?", true, "1", false)
++    expect(final.displayText).toBe("[1]: Hello. How are you?")
++  })
++
++  test("a change carried only by the interim starts a new labelled line", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello.", true, "1", true)
++
++    expect(formatter.processTranscription("Hi", false, "2", true).displayText).toBe("[1]: Hello.\n[2]: Hi")
++    expect(formatter.processTranscription("Hi there.", true, "2", false).displayText).toBe(
++      "[1]: Hello.\n[2]: Hi there.",
++    )
++  })
++
++  test("a speaker who returns gets a new labelled line", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello.", true, "1", true)
++    formatter.processTranscription("Hi.", true, "2", true)
++    formatter.processTranscription("Bye", false, "1", true)
++
++    expect(formatter.processTranscription("Bye.", true, "1", false).displayText).toBe(
++      "[1]: Hello.\n[2]: Hi.\n[1]: Bye.",
++    )
++  })
++
++  test("an interim that flips to another speaker and back leaves no label", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello.", true, "1", true)
++    formatter.processTranscription("How", false, "2", true)
++
++    expect(formatter.processTranscription("How are", false, "1", true).displayText).toBe("[1]: Hello. How are")
++    expect(formatter.processTranscription("How are you?", true, "1", false).displayText).toBe(
++      "[1]: Hello. How are you?",
++    )
++  })
++
++  test("clear() labels the first sentence again", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello.", true, "1", true)
++    formatter.clear()
++
++    expect(formatter.processTranscription("Again", false, "1", false).displayText).toBe("[1]: Again")
++    expect(formatter.processTranscription("Again.", true, "1", false).displayText).toBe("[1]: Again.")
++  })
++
++  test("an empty final that redraws the history keeps the last speaker", () => {
++    const formatter = new CaptionsFormatter()
++    formatter.processTranscription("Hello.", true, "1", true)
++
++    expect(formatter.processTranscription("", true, undefined, false).displayText).toBe("[1]: Hello.")
++    expect(formatter.processTranscription("More.", true, "1", false).displayText).toBe("[1]: Hello. More.")
++  })
++})
+diff --git a/miniapps/translation/src/core/CaptionsFormatter.ts b/miniapps/translation/src/core/CaptionsFormatter.ts
+index b5017f77ec..d2780b3d2f 100644
+--- a/miniapps/translation/src/core/CaptionsFormatter.ts
++++ b/miniapps/translation/src/core/CaptionsFormatter.ts
+@@ -12,7 +12,8 @@ export interface FormatResult {
+ export class CaptionsFormatter {
+   private finalTranscriptHistory: TranscriptHistoryEntry[] = []
+   private partialSpeakerId: string | undefined
+-  private partialHadSpeakerChange = false
++  /** Speaker of the newest final in history; a label is due when the next sentence's speaker differs. */
++  private lastFinalSpeakerId: string | undefined
+   constructor(private maxFinalTranscripts = 30) {}
+   /**
+    * Process a transcription and format it for display.
+@@ -20,39 +21,36 @@ export class CaptionsFormatter {
+    * @param text - The transcription text
+    * @param isFinal - Whether this is a final transcription
+    * @param speakerId - Optional speaker ID from diarization
+-   * @param speakerChanged - Whether the speaker changed from previous transcription
++   * @param _speakerChanged - Whether the speaker changed from the previous transcription. Not used for
++   *   labelling: an interim can change speaker and change back, so labels compare with the last final.
+    * @returns Formatted lines for display
+    */
+   processTranscription(
+     text: string | null,
+     isFinal: boolean,
+     speakerId?: string,
+-    speakerChanged?: boolean,
++    _speakerChanged?: boolean,
+   ): FormatResult {
+     const cleanText = text?.trim() ?? ""
+ 
+     if (!isFinal) {
+-      return this.processInterim(cleanText, speakerId, speakerChanged)
++      return this.processInterim(cleanText, speakerId)
+     } else {
+-      return this.processFinal(cleanText, speakerId, speakerChanged)
++      return this.processFinal(cleanText, speakerId)
+     }
+   }
+ 
+   /**
+    * Process an interim (non-final) transcription.
+    */
+-  private processInterim(text: string, speakerId?: string, speakerChanged?: boolean): FormatResult {
++  private processInterim(text: string, speakerId?: string): FormatResult {
+     // Track speaker info for this partial
+-    if (speakerChanged && speakerId) {
++    if (speakerId) {
+       this.partialSpeakerId = speakerId
+-      this.partialHadSpeakerChange = true
+-    } else if (speakerId && speakerId !== this.partialSpeakerId) {
+-      this.partialSpeakerId = speakerId
+-      this.partialHadSpeakerChange = true
+     }
+ 
+     // Build display text from history + partial
+-    const displayText = this.buildDisplayText(text, this.partialSpeakerId, this.partialHadSpeakerChange)
++    const displayText = this.buildDisplayText(text, this.partialSpeakerId, this.isSpeakerChange(this.partialSpeakerId))
+ 
+     return {displayText}
+   }
+@@ -60,18 +58,19 @@ export class CaptionsFormatter {
+   /**
+    * Process a final transcription.
+    */
+-  private processFinal(text: string, speakerId?: string, speakerChanged?: boolean): FormatResult {
++  private processFinal(text: string, speakerId?: string): FormatResult {
+     // Use tracked partial speaker info if available
+     const finalSpeakerId = speakerId || this.partialSpeakerId
+-    const finalSpeakerChanged = speakerChanged || this.partialHadSpeakerChange
+ 
+     // Clear partial speaker tracking
+     this.partialSpeakerId = undefined
+-    this.partialHadSpeakerChange = false
+ 
+-    // Add to transcript history
++    // Add to transcript history. An empty final only redraws it and keeps the last speaker.
+     if (text) {
+-      this.addToHistory(text, finalSpeakerId, finalSpeakerChanged)
++      this.addToHistory(text, finalSpeakerId, this.isSpeakerChange(finalSpeakerId))
++      if (finalSpeakerId) {
++        this.lastFinalSpeakerId = finalSpeakerId
++      }
+     }
+ 
+     // Build display text from history only (no partial)
+@@ -80,6 +79,13 @@ export class CaptionsFormatter {
+     return {displayText}
+   }
+ 
++  /**
++   * Whether text by this speaker needs a new labelled line after the last final.
++   */
++  private isSpeakerChange(speakerId?: string): boolean {
++    return speakerId !== undefined && speakerId !== this.lastFinalSpeakerId
++  }
++
+   /**
+    * Build display text from history and optional partial text.
+    * Adds speaker labels [N]: when speaker changes, always on a new line.
+@@ -163,7 +169,7 @@ export class CaptionsFormatter {
+   clear(): void {
+     this.finalTranscriptHistory = []
+     this.partialSpeakerId = undefined
+-    this.partialHadSpeakerChange = false
++    this.lastFinalSpeakerId = undefined
+   }
+ 
+   /**
