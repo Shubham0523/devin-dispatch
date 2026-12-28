@@ -5,10 +5,12 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 ## Results so far
 
 <!-- merged-prs:start -->
-**36 pull requests merged by other companies' maintainers** (as of 27 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
+**38 pull requests merged by other companies' maintainers** (as of 28 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
 
 | Project | What was fixed |
 |---|---|
+| [astronomer-cosmos #3285](https://github.com/astronomer/astronomer-cosmos/pull/3285) | Support ClickHouse connections without a password |
+| [growthbook-python #194](https://github.com/growthbook/growthbook-python/pull/194) | fix: save sticky buckets found through the fallback attribute |
 | [lucebox #1277](https://github.com/Luce-Org/lucebox/pull/1277) | fix(server): keep strings matched by a JSON schema pattern valid JSON |
 | [Superlinked SIE #1442](https://github.com/superlinked/sie/pull/1442) | In the LlamaIndex integration, search queries were encoded as if they were documents, which weakens search results |
 | [CopilotKit aimock #803](https://github.com/CopilotKit/aimock/pull/803) | Ollama tool calls lost their ids, so tool results could not be matched to the call that asked for them |
