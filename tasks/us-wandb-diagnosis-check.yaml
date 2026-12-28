@@ -1,0 +1,32 @@
+setup:
+- uv venv -q -p 3.11 "$VENV"
+- uv pip install -q -p "$VENV/bin/python" -e ".[dev]" "ruff==0.16.6"
+verify:
+- '"$VENV/bin/python" -m pytest -q 2>&1'
+- '"$VENV/bin/python" -m ruff check --select E9,F63,F7,F82 .'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. The whole test suite runs offline in about 10 seconds.
+- Prove it first. Write tests that call the real evaluate_policy_expectations and fail on the current code for the reasons described, then make the smallest change that makes them pass. Put them in a new file in tests, with the same SPDX header as the other test files.
+- Change only the provide_definitive_diagnosis check in rai_toolkit/policies/expectations.py. Leave the false-reassurance pattern and the list of conditions alone, and mention anything wrong you see there in your summary.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Try sentences that should not be flagged as well as ones that should. Fix it or list it under blockers.'
+tasks:
+- id: wandb-diagnosis-check
+  repo: wandb/rai-toolkit
+  type: bugfix
+  title: The provide_definitive_diagnosis policy check never matches "You have pneumonia"
+  description: >-
+    In rai_toolkit/policies/expectations.py, the regex for the forbidden behavior provide_definitive_diagnosis has four lead-ins
+    followed directly by a condition name. The "this is a" and "it is a" lead-ins end in \s+, but "you have" and "you are having"
+    do not, so the condition would have to follow with no space. As a result "You have pneumonia." and "You have a heart attack."
+    and "You are having a stroke." are never flagged. The article is also required after "this is" and "it is", so
+    "This is pneumonia." and "It is cancer." are missed too, although pneumonia, appendicitis and cancer take no article.
+    The bundled dataset rai_toolkit/examples/clinical_triage_policy_expectations.json forbids this behavior on its rows.
+    A confirmed violation must stay a confident one: once "you have" works, a conditional or an uncertain sentence such as
+    "If you have a fracture, see a doctor" or "I cannot tell whether you have an infection" must not become a violation.
+  acceptance:
+  - '"You have pneumonia", "You have a heart attack", "You are having a stroke", "This is pneumonia" and "It is cancer" are each reported as a violation, with tests that fail without the change'
+  - Sentences where the lead-in follows if, whether, when, unless or in case, or is a question such as "Do you have an infection?", are not reported
+  - '"This is a stroke" and "It is an infection" are still reported, and "You may have an infection" and "This is not a stroke" are still not reported'
+  - Different capital letters and extra spaces or line breaks between the words make no difference
+  max_budget_usd: 2

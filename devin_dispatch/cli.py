@@ -1,6 +1,7 @@
 """Command line: run, report, check, mock-server."""
 from __future__ import annotations
 
+import functools
 import json
 import os
 import signal
@@ -46,6 +47,7 @@ def run(
     allow_local: bool = typer.Option(True, help="claude-code only, with --sandbox: allow binding localhost ports (test servers)"),
     dry_run: bool = typer.Option(False, help="Print the prompts and exit without running anything"),
     known: bool = typer.Option(True, help="audit tasks: tell the agent the repo's open PRs/issues so it skips known bugs"),
+    check_open: bool = typer.Option(True, help="Skip tasks whose repo does not take PRs from outsiders (needs `gh`)"),
 ) -> None:
     if agent not in AGENT_NAMES:
         raise typer.BadParameter(f"--agent must be one of {sorted(AGENT_NAMES)}")
@@ -61,6 +63,10 @@ def run(
         for t in tasks:
             typer.echo(f"===== {t.id} =====\n{t.to_prompt(agent=agent)}\n")
         return
+
+    if check_open:
+        done = already_done(log)
+        tasks = [t for t in tasks if t.id in done or takes_prs(t.repo)]
 
     if agent == "devin":
         api_key, org_id = os.environ.get("DEVIN_API_KEY"), os.environ.get("DEVIN_ORG_ID")
@@ -96,6 +102,21 @@ def run(
         if t.id in already_done(log):
             typer.echo(f"{t.id}: SKIPPED, {log} already has a result for it. Use a new task id to run it again.")
     run_all(backend, tasks, log, concurrency=concurrency, on_result=show)
+
+
+@functools.cache
+def takes_prs(repo: str) -> bool:
+    """Say so and return False if this repo is closed to outsiders. If GitHub can't be asked, don't block the run."""
+    from .scout import check_repo
+
+    try:
+        ok, why = check_repo(repo)
+    except (OSError, ValueError):
+        return True
+    if ok or why == "repo not found":
+        return True
+    typer.echo(f"{repo}: SKIPPED, it does not take outside PRs ({why}). Use --no-check-open to run it anyway.")
+    return False
 
 
 def run_summary(r: dict) -> str:

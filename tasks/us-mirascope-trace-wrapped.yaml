@@ -1,0 +1,30 @@
+setup:
+- cd python && UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --python 3.12 --all-extras --dev
+verify:
+- cd python && "$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/ops 2>&1
+- cd python && "$VENV/bin/ruff" check . && "$VENV/bin/ruff" format --check .
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. The code is in the python folder. The tests in python/tests/ops run offline in about 40 seconds; run them with the venv's python, not with uv run. Pyright needs the network and may not start; if so, say it was not run.
+- Prove it first. Write tests in the existing test files under python/tests/ops/_internal that fail on the current code for the reasons described, then make the smallest change that makes them pass. The project asks for full coverage of new code.
+- Follow python/AGENTS.md, including its rules on imports. Do not add type ignores unless the same file already uses the same one for the same reason.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: mirascope-trace-wrapped
+  repo: Mirascope/mirascope
+  type: bugfix
+  title: ops.trace and ops.version crash a working function whose decorator adds or removes an argument
+  description: >-
+    extract_arguments in python/mirascope/ops/_internal/utils.py records the call's arguments by following __wrapped__ to the
+    innermost function and binding the caller's arguments to that signature. When a functools.wraps decorator changes the
+    arguments, for example one that injects a database handle, so f(db, x) is called as f(1), or one that takes an extra
+    verbose= keyword and does not pass it on, the bind raises TypeError ("missing a required argument" or "got an unexpected
+    keyword argument"). The function itself is never called. The same call works without the ops decorator, so adding tracing
+    breaks working code. inspect.signature also follows __wrapped__ unless follow_wrapped=False is given.
+    Decorators that keep the arguments as they are must keep recording the original parameter names and annotations, as today.
+  acceptance:
+  - ops.trace and ops.version work on sync and async functions whose functools.wraps decorator injects an argument, and on one that takes an extra keyword, and return what the undecorated call returns, with tests that fail without the change
+  - The recorded argument values in those cases are what the caller passed, taken from the outer function's own signature
+  - A functools.wraps decorator that passes its arguments through unchanged still records the original parameter names and types
+  - Calling a function with arguments that are wrong for it still raises TypeError, and a function that asks for a trace_ctx span still works and does not have the span recorded as an argument
+  max_budget_usd: 2

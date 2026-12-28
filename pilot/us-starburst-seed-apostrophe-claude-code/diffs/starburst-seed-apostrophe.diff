@@ -1,0 +1,142 @@
+diff --git a/dbt/include/trino/macros/materializations/seeds/helpers.sql b/dbt/include/trino/macros/materializations/seeds/helpers.sql
+index b57d1e7..f80ff29 100644
+--- a/dbt/include/trino/macros/materializations/seeds/helpers.sql
++++ b/dbt/include/trino/macros/materializations/seeds/helpers.sql
+@@ -13,7 +13,7 @@
+       {%- if item is not none and item is string and 'interval' in match_type.group(1) -%}
+         {%- do values.append((none, match_type.group(1).upper() ~ " " ~ item)) -%}
+       {%- elif item is not none and item is string and 'varchar' not in type.lower() -%}
+-        {%- do values.append((none, match_type.group(1).upper() ~ " '" ~ item ~ "'")) -%}
++        {%- do values.append((none, match_type.group(1).upper() ~ " '" ~ item | replace("'", "''") ~ "'")) -%}
+       {%- elif item is not none and 'varchar' in type.lower() -%}
+         {%- do values.append((get_binding_char(), item|string())) -%}
+       {%- else -%}
+diff --git a/tests/functional/adapter/test_seeds_column_types_overrides.py b/tests/functional/adapter/test_seeds_column_types_overrides.py
+index 7a3525c..7e49e4b 100644
+--- a/tests/functional/adapter/test_seeds_column_types_overrides.py
++++ b/tests/functional/adapter/test_seeds_column_types_overrides.py
+@@ -20,6 +20,7 @@ integer_example,tinyint_example,smallint_example,bigint_example,real_example,dou
+ 
+ string_type = """varchar_example,varchar_n_example,char_example,char_n_example,varbinary_example,json_example
+ test,abc,d,ghi,65683F,"{""k1"":1,""k2"":23,""k3"":456}"
++O'Brien,it's,',O'Neil,65683F,"{""name"":""O'Brien""}"
+ ,,,,,
+ """.lstrip()
+ 
+diff --git a/tests/unit/test_seed_create_bindings.py b/tests/unit/test_seed_create_bindings.py
+new file mode 100644
+index 0000000..7452cb4
+--- /dev/null
++++ b/tests/unit/test_seed_create_bindings.py
+@@ -0,0 +1,111 @@
++import os
++import re
++import unittest
++
++import jinja2
++
++import dbt.include.trino
++
++HELPERS_PATH = os.path.join(
++    os.path.dirname(dbt.include.trino.__file__),
++    "macros",
++    "materializations",
++    "seeds",
++    "helpers.sql",
++)
++
++
++class _MacroReturn(Exception):
++    def __init__(self, value):
++        self.value = value
++
++
++def _return(value):
++    raise _MacroReturn(value)
++
++
++def _load_create_bindings():
++    env = jinja2.Environment(extensions=["jinja2.ext.do"])
++    env.globals.update(
++        {
++            "modules": {"re": re},
++            "get_binding_char": lambda: "%s",
++            "return": _return,
++        }
++    )
++    with open(HELPERS_PATH) as f:
++        module = env.from_string(f.read()).module
++    macro = module.create_bindings
++
++    def create_bindings(row, types):
++        try:
++            macro(row, types)
++        except _MacroReturn as e:
++            return e.value
++        raise AssertionError("create_bindings did not return a value")
++
++    return create_bindings
++
++
++def _read_back_literal(sql_literal):
++    """Parse a Trino string literal body the way Trino reads it: '' is one quote."""
++    assert sql_literal.startswith("'") and sql_literal.endswith("'"), sql_literal
++    body = sql_literal[1:-1]
++    # A lone single quote inside the body would end the literal early.
++    assert re.fullmatch(r"(?:[^']|'')*", body), sql_literal
++    return body.replace("''", "'")
++
++
++class TestSeedCreateBindings(unittest.TestCase):
++    def setUp(self):
++        self.create_bindings = _load_create_bindings()
++
++    def _single(self, value, type_):
++        values = self.create_bindings([value], [type_])
++        self.assertEqual(len(values), 1)
++        return values[0]
++
++    def test_char_value_with_apostrophe_is_escaped(self):
++        self.assertEqual(self._single("O'Brien", "char(10)"), (None, "CHAR 'O''Brien'"))
++
++    def test_json_value_with_apostrophe_is_escaped(self):
++        self.assertEqual(
++            self._single('{"name": "O\'Brien"}', "json"),
++            (None, "JSON '{\"name\": \"O''Brien\"}'"),
++        )
++
++    def test_quoted_values_read_back_as_original(self):
++        for value in ["O'Brien", "a'b'c'", "'", "''", "it''s", "'''x"]:
++            for type_, keyword in [
++                ("char(10)", "CHAR"),
++                ("json", "JSON"),
++                ("varbinary", "VARBINARY"),
++            ]:
++                with self.subTest(value=value, type=type_):
++                    binding, sql = self._single(value, type_)
++                    self.assertIsNone(binding)
++                    self.assertTrue(sql.startswith(keyword + " "), sql)
++                    self.assertEqual(_read_back_literal(sql[len(keyword) + 1 :]), value)
++
++    def test_value_without_quotes_is_unchanged(self):
++        self.assertEqual(self._single("ghi", "char(10)"), (None, "CHAR 'ghi'"))
++        self.assertEqual(
++            self._single('{"k1":1,"k2":23}', "json"),
++            (None, 'JSON \'{"k1":1,"k2":23}\''),
++        )
++
++    def test_interval_value_is_unchanged(self):
++        self.assertEqual(
++            self._single("'3' MONTH", "interval year to month"),
++            (None, "INTERVAL '3' MONTH"),
++        )
++
++    def test_varchar_value_uses_binding(self):
++        self.assertEqual(self._single("O'Brien", "varchar"), ("%s", "O'Brien"))
++        self.assertEqual(self._single("O'Brien", "varchar(10)"), ("%s", "O'Brien"))
++
++    def test_null_and_non_string_values_use_binding(self):
++        self.assertEqual(self._single(None, "char(10)"), ("%s", None))
++        self.assertEqual(self._single(None, "varchar"), ("%s", None))
++        self.assertEqual(self._single(1, "integer"), ("%s", 1))
++        self.assertEqual(self._single(True, "boolean"), ("%s", True))

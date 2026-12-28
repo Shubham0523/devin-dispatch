@@ -1,0 +1,29 @@
+setup:
+- uv venv -q -p 3.12 "$VENV"
+- uv pip install -q -p "$VENV/bin/python" -e . "pytest~=9.2" "dbt-tests-adapter~=1.20.0" flake8 black isort
+verify:
+- '"$VENV/bin/python" -m pytest -q --noconftest tests/unit 2>&1'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network and no Trino server. Run the unit tests with "python -m pytest -q --noconftest tests/unit", because tests/conftest.py connects to a server. You cannot run anything under tests/functional.
+- Prove it first. Write a unit test that renders the real create_bindings macro from its file and fails on the current code for the reasons described, then make the smallest fix that makes it pass. Put it in a new file in tests/unit. Do not copy the macro into the test.
+- Also extend the string_type seed in tests/functional/adapter/test_seeds_column_types_overrides.py with a row that has apostrophes, keeping that test's style, and say in your summary that it was not run. Check that the expected results in that test still match.
+- Do not add a file under .changes. It needs an issue and pull request number.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: starburst-seed-apostrophe
+  repo: starburstdata/dbt-trino
+  type: bugfix
+  title: A seed value with an apostrophe breaks the insert when its column type is overridden to char or json
+  description: >-
+    create_bindings in dbt/include/trino/macros/materializations/seeds/helpers.sql writes values of overridden, non-varchar
+    column types into the SQL as typed literals, TYPE 'value', without escaping single quotes in the value. For a char(10)
+    column the value O'Brien becomes CHAR 'O'Brien', and for a json column {"name": "O'Brien"} becomes JSON '{"name": "O'Brien"}'.
+    Both are syntax errors in Trino, so dbt seed fails for the whole batch of rows. In Trino, as in standard SQL, a single quote
+    inside a string literal is written as two single quotes. Varchar columns use bindings and are not affected.
+    Interval values are written by users with their own quotes, for example '3' MONTH, and must stay as they are.
+  acceptance:
+  - Single quotes in char, json and other typed literals are doubled, with a unit test that fails without the change
+  - A value with several quotes, one that is only a quote, and one that already has two quotes in a row are each escaped so that Trino would read back exactly the original value
+  - Values without quotes, interval values, varchar values, null and non-string values give the same output as before
+  max_budget_usd: 2
