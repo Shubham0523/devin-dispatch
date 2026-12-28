@@ -209,6 +209,22 @@ _SHIFTING_NUMBER = re.compile(r"\d+(?!\d| (?:\w+ )?(?:problem|error|warning|fail
 _DID_NOT_RUN = (None, 126, 127)  # timed out, not executable, command not found
 
 
+# The runner stopped before it looked at any test. No change to the project's code puts that right: the setup is wrong.
+_CANNOT_START = re.compile(r"ImportError while loading conftest|No module named pytest\b")
+
+
+def cannot_start(commands: list[str], cwd: Path, env: dict[str, str], timeout: float = 120) -> str | None:
+    """Why a verify command can never pass here, or None. Run on the original code, before paying for an agent.
+
+    Only a missing program or a test runner that cannot load counts. A failing test, a missing test file or a linter
+    that already fails may be what the task is about. A command still running at the timeout did start.
+    """
+    for r, text in zip(*_run_each(commands, cwd, env, timeout)):
+        if r["rc"] in (126, 127) or (r["rc"] and _CANNOT_START.search(text)):
+            return f"{r['cmd']}: {text[-1500:].strip()}"
+    return None
+
+
 def same_failure(ran: dict, out: str, base_ran: dict, base_out: str) -> bool:
     """A check that names no failing test (a linter, a type checker) failed the same way on the original code: same
     exit code, and no line of output that the original code did not also give, as many times."""
@@ -753,6 +769,9 @@ class ClaudeCodeBackend:
                                capture_output=True, text=True, timeout=1800)
             if r.returncode != 0:
                 return {**result, "outcome": "setup_failed", "error": f"{cmd}: {r.stderr[-1500:]}", "finished_at": _now()}
+        if task.verify and (why := cannot_start(task.verify, worktree, shell_env)):
+            return {**result, "outcome": "setup_failed", "error": f"the verify command cannot start: {_public(why)}",
+                    "finished_at": _now()}
         setup_dirt = self._ignore_setup_artifacts(worktree)
 
         self._say(f"{task.id}: {self.name} is working")

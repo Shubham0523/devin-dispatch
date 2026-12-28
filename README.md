@@ -61,7 +61,7 @@ Every run is on the [dashboard](dashboard/index.html) (download it and open it i
 
 ## How it works
 
-1. **Describe the task** in a small file: which repo, what to do, and how to run its tests. The tool first checks that the repo accepts outside pull requests.
+1. **Describe the task** in a small file: which repo, what to do, and how to run its tests. The tool first checks that the repo accepts outside pull requests and that its tests can start.
 2. **The agent works on a private copy.** It can edit and test, but it is blocked from pushing code or opening pull requests.
 3. **The tool runs the project's tests itself** and ignores failures that were there before.
 4. **It asks for proof.** A new test must fail on the old code and pass on the new code.
@@ -74,7 +74,7 @@ You need [uv](https://docs.astral.sh/uv/) and a logged-in [Claude Code](https://
 
 ```bash
 uv sync
-uv run pytest    # 157 tests, no network needed
+uv run pytest    # 161 tests, no network needed
 
 # Preview the instructions the agent would get
 uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code --dry-run

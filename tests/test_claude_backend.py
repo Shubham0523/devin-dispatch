@@ -192,6 +192,23 @@ def test_failed_setup_stops_before_agent(env):
     assert not env["argv"].exists()
 
 
+@pytest.mark.parametrize("cmd", [
+    "no-such-test-runner tests",
+    "echo \"ImportError while loading conftest 'tests/conftest.py'.\"; exit 4",
+    "echo '/venv/bin/python: No module named pytest'; exit 1",
+])
+def test_a_test_runner_that_cannot_start_stops_before_the_agent(env, cmd):
+    r = env["make"]("success").run(task(verify=["true", cmd]))
+    assert r["outcome"] == "setup_failed" and "cannot start" in r["error"] and cmd in r["error"]
+    assert not env["argv"].exists() and r["cost"] == 0
+
+
+def test_failures_the_agent_could_fix_do_not_stop_it(env):
+    missing_file = "test -f agent_change.txt || { echo 'ERROR: file or directory not found: tests/new.py'; exit 4; }"
+    r = env["make"]("success").run(task(verify=[missing_file, "echo 'a.py:3 bad style'; exit 1"]))
+    assert env["argv"].exists() and r["outcome"] != "setup_failed"
+
+
 def test_setup_and_agent_get_venv_outside_worktree(env):
     env["make"]("success", setup=['test -n "$VENV" && mkdir -p "$VENV/bin"']).run(task())
     seen = json.loads(env["argv"].read_text())
@@ -359,9 +376,9 @@ def test_green_suite_without_a_failing_test_is_unproven(env):
 
 
 def test_a_failure_that_does_not_repeat_is_flaky_not_new(env, tmp_path):
-    flag = tmp_path / "ran_once"
-    cmd = f'test -f {flag} || {{ touch {flag}; echo "FAILED tests/t.py::flaky"; exit 1; }}'
-    # after-run fails, baseline passes, the re-run passes: flaky, not a regression
+    runs = tmp_path / "runs"
+    cmd = f'echo x >> {runs}; test $(wc -l < {runs}) -ne 2 || {{ echo "FAILED tests/t.py::flaky"; exit 1; }}'
+    # the check before the agent passes, after-run fails, baseline passes, the re-run passes: flaky, not a regression
     r = env["make"]("success").run(task(verify=[cmd]))
     v = r["verification"]
     assert r["outcome"] == "verified" and v["flaky"] == ["tests/t.py::flaky"] and v["new_failures"] == []
@@ -539,7 +556,8 @@ def test_variables_in_front_of_test_commands_are_set_for_the_agent(env):
     """The agent's `PYTHONPATH=src python -m pytest` needs an approval nobody can give, so it must not have to type it."""
     t = task(env={"MODE": "from-env"}, verify=[
         'PYTHONPATH=src TZ="UTC" "$VENV/bin/python" -m pytest', "MODE=inline X=$(whoami) true", "A=1 true", "A=2 true"])
-    env["make"]("success", sandbox_domains=[]).run(t)
+    runner = 'mkdir -p "$VENV/bin" && printf "#!/bin/sh\\n" > "$VENV/bin/python" && chmod +x "$VENV/bin/python"'
+    env["make"]("success", sandbox_domains=[], setup=[runner]).run(t)
     sent = json.loads(env["argv"].read_text())
     settings = json.loads(sent["argv"][sent["argv"].index("--settings") + 1])
     assert settings["env"] == {"PYTHONPATH": "src", "TZ": "UTC", "MODE": "from-env"}  # not A: the commands disagree
