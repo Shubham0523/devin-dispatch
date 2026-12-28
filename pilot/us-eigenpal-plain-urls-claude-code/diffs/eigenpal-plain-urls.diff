@@ -1,0 +1,571 @@
+diff --git a/.changeset/markdown-plain-text-web-addresses.md b/.changeset/markdown-plain-text-web-addresses.md
+new file mode 100644
+index 000000000..a8b41b993
+--- /dev/null
++++ b/.changeset/markdown-plain-text-web-addresses.md
+@@ -0,0 +1,5 @@
++---
++'@docx-editor.dev/docx-to-markdown': patch
++---
++
++Markdown export writes an http or https address that is plain text in the document as a working autolink, such as `<https://example.com/a_b>`. Before, escaped characters made the link point to a wrong address.
+diff --git a/packages/docx-to-markdown/src/markdown-inline.ts b/packages/docx-to-markdown/src/markdown-inline.ts
+index b6ad86996..61dde02db 100644
+--- a/packages/docx-to-markdown/src/markdown-inline.ts
++++ b/packages/docx-to-markdown/src/markdown-inline.ts
+@@ -30,6 +30,8 @@ type MarkdownInlineChunk =
+       readonly sourceStart: number;
+       readonly sourceEnd: number;
+       readonly exact: boolean;
++      /** A plain-text http(s) address written as a CommonMark autolink. */
++      readonly autolink?: boolean;
+     }
+   | { readonly kind: 'boundary'; readonly value: MappedMarkdown };
+ 
+@@ -41,6 +43,8 @@ interface MarkdownInlineContext {
+   readonly displayMode: SemanticLayout['displayMode'];
+   readonly sourceScope: string;
+   readonly sourceCapture?: MarkdownSourceCapture;
++  /** CommonMark does not allow an autolink inside a link label. */
++  readonly linkLabel?: boolean;
+ }
+ 
+ export interface MarkdownSourceCapture {
+@@ -129,6 +133,184 @@ function escapedText(
+   return { markdown, boundaries };
+ }
+ 
++type MarkdownTextChunk = Extract<MarkdownInlineChunk, { kind: 'text' }>;
++
++// Only http and https produce links. The address ends before whitespace, a control character,
++// or a character that could open raw HTML or a code span or is literal in an autolink.
++const PLAIN_URL_SCHEME = /https?:\/\//giu;
++const PLAIN_URL_STOP = /[\s\p{Cc}<>\\`]/u;
++const PLAIN_URL_GLUED = /[\p{L}\p{N}\p{M}]/u;
++// cmark decodes an entity or numeric character reference inside an autolink.
++const PLAIN_URL_ENTITY = /&#?[a-z\d]{1,32};/iy;
++const PLAIN_URL_TRAILING = new Set('.,;:!?"\'*_~\u2018\u2019\u201c\u201d');
++
++function openingBracketOf(character: string): string | undefined {
++  if (character === ')') return '(';
++  if (character === ']') return '[';
++  if (character === '}') return '{';
++  return undefined;
++}
++
++function codePointBefore(value: string, index: number): string | undefined {
++  if (index <= 0) return undefined;
++  const low = value.charCodeAt(index - 1);
++  const high = index > 1 ? value.charCodeAt(index - 2) : 0;
++  const pair = low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff;
++  return value.slice(pair ? index - 2 : index - 1, index);
++}
++
++/**
++ * Find http(s) addresses written as plain text, as `[start, end)` ranges. Sentence punctuation
++ * and a closing bracket without its opening bracket stay outside the address. Each character is
++ * read a bounded number of times, so the scan is linear in the text length.
++ */
++function plainUrlRanges(value: string): (readonly [number, number])[] {
++  const ranges: (readonly [number, number])[] = [];
++  const scheme = new RegExp(PLAIN_URL_SCHEME);
++  let match: RegExpExecArray | null;
++  while ((match = scheme.exec(value)) !== null) {
++    const start = match.index;
++    const bodyStart = start + match[0].length;
++    const counts = new Map<string, number>();
++    let end = bodyStart;
++    while (end < value.length && !PLAIN_URL_STOP.test(value[end]!)) {
++      const character = value[end]!;
++      if (character === '&') {
++        PLAIN_URL_ENTITY.lastIndex = end;
++        if (PLAIN_URL_ENTITY.test(value)) break;
++      }
++      if ('()[]{}'.includes(character)) counts.set(character, (counts.get(character) ?? 0) + 1);
++      end += 1;
++    }
++    scheme.lastIndex = end;
++    const before = codePointBefore(value, start);
++    if (before !== undefined && PLAIN_URL_GLUED.test(before)) continue;
++    while (end > bodyStart) {
++      const last = value[end - 1]!;
++      const opening = openingBracketOf(last);
++      if (opening !== undefined && (counts.get(last) ?? 0) > (counts.get(opening) ?? 0)) {
++        counts.set(last, counts.get(last)! - 1);
++      } else if (!PLAIN_URL_TRAILING.has(last)) {
++        break;
++      }
++      end -= 1;
++    }
++    if (end > bodyStart) ranges.push([start, end]);
++  }
++  return ranges;
++}
++
++function sliceTextChunk(
++  chunk: MarkdownTextChunk,
++  chunkStart: number,
++  from: number,
++  to: number
++): MarkdownTextChunk {
++  const start = from - chunkStart;
++  const end = to - chunkStart;
++  if (start === 0 && end === chunk.sourceText.length) return chunk;
++  return {
++    ...chunk,
++    sourceText: chunk.sourceText.slice(start, end),
++    ...(chunk.exact
++      ? { sourceStart: chunk.sourceStart + start, sourceEnd: chunk.sourceStart + end }
++      : {}),
++  };
++}
++
++/** Write each plain-text address as one autolink chunk when it has one style throughout. */
++function autolinkTextSegment(segment: readonly MarkdownTextChunk[], output: MarkdownInlineChunk[]) {
++  const starts: number[] = [];
++  let text = '';
++  for (const chunk of segment) {
++    starts.push(text.length);
++    text += chunk.sourceText;
++  }
++  starts.push(text.length);
++  // Ranges arrive in order, so each cursor only moves forward and the pass stays linear.
++  const cursor = (): ((from: number, to: number) => MarkdownTextChunk[]) => {
++    let first = 0;
++    return (from, to) => {
++      const sliced: MarkdownTextChunk[] = [];
++      while (first < segment.length && starts[first + 1]! <= from) first += 1;
++      for (let index = first; index < segment.length && starts[index]! < to; index += 1) {
++        const start = Math.max(from, starts[index]!);
++        const end = Math.min(to, starts[index + 1]!);
++        if (end > start) sliced.push(sliceTextChunk(segment[index]!, starts[index]!, start, end));
++      }
++      return sliced;
++    };
++  };
++  const addressPieces = cursor();
++  const plainPieces = cursor();
++  let position = 0;
++  for (const [start, end] of plainUrlRanges(text)) {
++    const address = addressPieces(start, end);
++    const first = address[0]!;
++    if (address.some((piece) => !sameInlineStyles(piece.styles, first.styles))) continue;
++    for (const piece of plainPieces(position, start)) output.push(piece);
++    let exact = true;
++    let sourceStart = first.sourceStart;
++    let sourceEnd = first.sourceEnd;
++    for (let index = 0; index < address.length; index += 1) {
++      const piece = address[index]!;
++      if (!piece.exact || (index > 0 && address[index - 1]!.sourceEnd !== piece.sourceStart)) {
++        exact = false;
++      }
++      sourceStart = Math.min(sourceStart, piece.sourceStart);
++      sourceEnd = Math.max(sourceEnd, piece.sourceEnd);
++    }
++    output.push({
++      ...first,
++      sourceText: text.slice(start, end),
++      sourceStart,
++      sourceEnd,
++      exact,
++      autolink: true,
++    });
++    position = end;
++  }
++  for (const piece of plainPieces(position, text.length)) output.push(piece);
++}
++
++function autolinkPlainUrls(chunks: readonly MarkdownInlineChunk[]): MarkdownInlineChunk[] {
++  const output: MarkdownInlineChunk[] = [];
++  let index = 0;
++  while (index < chunks.length) {
++    const chunk = chunks[index]!;
++    if (chunk.kind !== 'text') {
++      output.push(chunk);
++      index += 1;
++      continue;
++    }
++    const segment: MarkdownTextChunk[] = [];
++    while (index < chunks.length) {
++      const candidate = chunks[index]!;
++      if (candidate.kind !== 'text' || candidate.paragraphId !== chunk.paragraphId) break;
++      segment.push(candidate);
++      index += 1;
++    }
++    autolinkTextSegment(segment, output);
++  }
++  return output;
++}
++
++/**
++ * Backslash escapes and entity references are literal inside an autolink. The table writer
++ * escapes a pipe after this step. A source offset at either end maps outside the brackets.
++ */
++function autolinkText(
++  value: string,
++  requestedBoundaries: ReadonlySet<number>
++): { readonly markdown: string; readonly boundaries: ReadonlyMap<number, number> } {
++  const boundaries = new Map<number, number>();
++  for (const offset of requestedBoundaries) {
++    if (offset < 0 || offset > value.length) continue;
++    boundaries.set(offset, offset === 0 ? 0 : offset === value.length ? offset + 2 : offset + 1);
++  }
++  return { markdown: `<${value}>`, boundaries };
++}
++
+ function mappedTextChunk(
+   chunk: Extract<MarkdownInlineChunk, { kind: 'text' }>,
+   tableCell: boolean,
+@@ -139,8 +321,12 @@ function mappedTextChunk(
+   const requested = capture?.offsetsBySource.get(
+     markdownSourceCaptureKey(sourceScope, chunk.paragraphId)
+   );
++  const markdownFor = (boundaries: ReadonlySet<number>) =>
++    chunk.autolink
++      ? autolinkText(chunk.sourceText, boundaries)
++      : escapedText(chunk.sourceText, tableCell, boundaries, adjacent);
+   if (!capture || (!capture.allSourceScopes.has(sourceScope) && !requested)) {
+-    return literalMarkdown(escapedText(chunk.sourceText, tableCell, new Set(), adjacent).markdown);
++    return literalMarkdown(markdownFor(new Set()).markdown);
+   }
+   const relativeBoundaries = new Set<number>([0, chunk.sourceText.length]);
+   if (chunk.exact) {
+@@ -158,7 +344,7 @@ function mappedTextChunk(
+       relativeBoundaries.add(offset - chunk.sourceStart);
+     }
+   }
+-  const escaped = escapedText(chunk.sourceText, tableCell, relativeBoundaries, adjacent);
++  const escaped = markdownFor(relativeBoundaries);
+   const markdownBoundaries = chunk.exact
+     ? [...escaped.boundaries].map(([sourceOffset, markdownOffset]) => ({
+         sourceOffset: chunk.sourceStart + sourceOffset,
+@@ -336,6 +522,13 @@ function chunkAdjacency(
+   };
+ }
+ 
++/** The first or last Markdown character a chunk writes, for delimiter flanking. */
++function chunkEdge(chunk: MarkdownInlineChunk, edge: 'first' | 'last'): string | undefined {
++  if (chunk.kind === 'boundary') return sourceEdge(chunk.value.markdown, edge);
++  if (chunk.autolink) return edge === 'first' ? '<' : '>';
++  return sourceEdge(chunk.sourceText, edge);
++}
++
+ function inlineIslandNeedsHtml(
+   chunks: readonly MarkdownInlineChunk[],
+   start: number,
+@@ -351,14 +544,10 @@ function inlineIslandNeedsHtml(
+     const nextStyles = index + 1 < end && next?.kind === 'text' ? next.styles : ([] as const);
+     const opensStyle = sharedStylePrefix(previousStyles, chunk.styles) < chunk.styles.length;
+     const closesStyle = sharedStylePrefix(chunk.styles, nextStyles) < chunk.styles.length;
+-    const first = sourceEdge(chunk.sourceText, 'first');
+-    const last = sourceEdge(chunk.sourceText, 'last');
+-    const before = previous
+-      ? sourceEdge(previous.kind === 'text' ? previous.sourceText : previous.value.markdown, 'last')
+-      : undefined;
+-    const after = next
+-      ? sourceEdge(next.kind === 'text' ? next.sourceText : next.value.markdown, 'first')
+-      : undefined;
++    const first = chunkEdge(chunk, 'first');
++    const last = chunkEdge(chunk, 'last');
++    const before = previous ? chunkEdge(previous, 'last') : undefined;
++    const after = next ? chunkEdge(next, 'first') : undefined;
+     // Backslash escaping punctuation does not change CommonMark delimiter flanking. Use fixed
+     // semantic tags for this island when a delimiter would open or close against that boundary.
+     if (
+@@ -479,7 +668,8 @@ export class MarkdownInlineWriter {
+   }
+ 
+   finishMapped(): MappedMarkdown {
+-    const chunks = bridgeMatchingStylesAcrossWhitespace(this.#chunks);
++    const bridged = bridgeMatchingStylesAcrossWhitespace(this.#chunks);
++    const chunks = this.#context.linkLabel ? bridged : autolinkPlainUrls(bridged);
+     const parts: MappedMarkdown[] = [];
+     let openStyles: readonly MarkdownInlineStyle[] = [];
+     const transition = (nextStyles: readonly MarkdownInlineStyle[]): void => {
+@@ -501,7 +691,7 @@ export class MarkdownInlineWriter {
+       }
+       if (chunk.styles.length === 0) {
+         transition([]);
+-        parts.push(this.#mappedSourceChunk(chunk, index));
++        parts.push(this.#mappedSourceChunk(chunk, index, chunks));
+         continue;
+       }
+       let end = index + 1;
+diff --git a/packages/docx-to-markdown/src/markdown-logical.ts b/packages/docx-to-markdown/src/markdown-logical.ts
+index 6727378fc..dfe79ba50 100644
+--- a/packages/docx-to-markdown/src/markdown-logical.ts
++++ b/packages/docx-to-markdown/src/markdown-logical.ts
+@@ -31,6 +31,7 @@ export interface TranslationContext {
+   readonly tableCell: boolean;
+   readonly hardBreakHtml?: boolean;
+   readonly suppressBold?: boolean;
++  readonly linkLabel?: boolean;
+   readonly displayMode: SemanticLayout['displayMode'];
+   /** Translator-local story/part scope disambiguating paragraph ids across DOCX parts. */
+   readonly sourceScope: string;
+diff --git a/packages/docx-to-markdown/src/markdown.ts b/packages/docx-to-markdown/src/markdown.ts
+index fc5624252..0a2e0cc79 100644
+--- a/packages/docx-to-markdown/src/markdown.ts
++++ b/packages/docx-to-markdown/src/markdown.ts
+@@ -213,9 +213,10 @@ function linkedSpansMarkdown(
+   context: TranslationContext
+ ): MappedMarkdown {
+   const { leading, content, trailing } = trimTokenWhitespace(tokens);
+-  const before = textTokensMarkdown(leading, context);
+-  const label = textTokensMarkdown(content, context);
+-  const after = textTokensMarkdown(trailing, context);
++  const labelContext = { ...context, linkLabel: true };
++  const before = textTokensMarkdown(leading, labelContext);
++  const label = textTokensMarkdown(content, labelContext);
++  const after = textTokensMarkdown(trailing, labelContext);
+   if (label.markdown.length === 0 && before.markdown.length + after.markdown.length > 0) {
+     return wrapMarkdown(concatMarkdown([before, after]), '[', `](${destination(href)})`);
+   }
+diff --git a/packages/docx-to-markdown/test/markdown-plain-urls.test.ts b/packages/docx-to-markdown/test/markdown-plain-urls.test.ts
+new file mode 100644
+index 000000000..99469fa1d
+--- /dev/null
++++ b/packages/docx-to-markdown/test/markdown-plain-urls.test.ts
+@@ -0,0 +1,242 @@
++import { expect, test } from 'bun:test';
++import { strToU8, zipSync } from 'fflate';
++import { micromark } from 'micromark';
++import { gfm, gfmHtml } from 'micromark-extension-gfm';
++import type { StyleSpanRecord } from '@docx-editor.dev/core/layout';
++import { openDocumentForExport } from '@docx-editor.dev/core/export';
++import { exportMarkdownFrom } from '../src/index.ts';
++import { MarkdownInlineWriter, type MarkdownSourceCapture } from '../src/markdown-inline.ts';
++import { escapeUnescapedTablePipes } from '../src/markdown-source-map.ts';
++
++const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
++const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
++const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
++const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
++
++function docx(body: string, documentRelationships = ''): Uint8Array {
++  return zipSync({
++    '[Content_Types].xml': strToU8(
++      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
++        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
++    ),
++    '_rels/.rels': strToU8(
++      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
++    ),
++    'word/document.xml': strToU8(
++      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}</w:body></w:document>`
++    ),
++    'word/_rels/document.xml.rels': strToU8(
++      `<Relationships xmlns="${REL}">${documentRelationships}</Relationships>`
++    ),
++  });
++}
++
++async function exportBody(body: string, documentRelationships?: string): Promise<string> {
++  const opened = openDocumentForExport(docx(body, documentRelationships));
++  if (!opened.ok) throw new Error(opened.reason);
++  try {
++    return (await exportMarkdownFrom(opened.session)).markdown;
++  } finally {
++    opened.session.dispose();
++  }
++}
++
++function render(markdown: string): string {
++  return micromark(markdown, {
++    allowDangerousHtml: true,
++    extensions: [gfm()],
++    htmlExtensions: [gfmHtml()],
++  });
++}
++
++type Style = Partial<StyleSpanRecord['style']>;
++
++function token(text: string, start: number, style: Style = {}) {
++  return {
++    paragraphId: 'p',
++    sourceText: text,
++    span: {
++      range: { paragraphId: 'p', start, end: start + text.length },
++      text,
++      style: style as StyleSpanRecord['style'],
++    } as StyleSpanRecord,
++  };
++}
++
++function inline(
++  runs: readonly (readonly [string, Style?])[],
++  options: { tableCell?: boolean; sourceCapture?: MarkdownSourceCapture } = {}
++) {
++  const writer = new MarkdownInlineWriter({
++    tableCell: options.tableCell ?? false,
++    displayMode: 'all-markup',
++    sourceScope: 'body',
++    ...(options.sourceCapture ? { sourceCapture: options.sourceCapture } : {}),
++  });
++  let offset = 0;
++  for (const [text, style] of runs) {
++    writer.writeText(token(text, offset, style));
++    offset += text.length;
++  }
++  return writer.finishMapped();
++}
++
++const plain = (text: string): string => inline([[text]]).markdown;
++
++test('writes a plain-text web address as an autolink with its text unescaped', async () => {
++  const markdown = await exportBody(
++    '<w:p><w:r><w:t>See https://example.com/a_b-c?x=1&amp;y=(2) now.</w:t></w:r></w:p>'
++  );
++  expect(markdown).toBe('See <https://example.com/a_b-c?x=1&y=(2)> now\\.');
++  expect(render(markdown)).toContain(
++    '<a href="https://example.com/a_b-c?x=1&amp;y=(2)">https://example.com/a_b-c?x=1&amp;y=(2)</a>'
++  );
++});
++
++test('keeps sentence punctuation after an address outside it and escaped', () => {
++  expect(plain('Go to https://a.example/x.')).toBe('Go to <https://a.example/x>\\.');
++  expect(plain('https://a.example, then')).toBe('<https://a.example>, then');
++  expect(plain('https://a.example; https://b.example:')).toBe(
++    '<https://a.example>; <https://b.example>:'
++  );
++  expect(plain('https://a.example!?')).toBe('<https://a.example>\\!?');
++  expect(plain('"https://a.example"')).toBe('"<https://a.example>"');
++  expect(plain("'https://a.example'")).toBe("'<https://a.example>'");
++  expect(plain('*https://a.example*')).toBe('\\*<https://a.example>\\*');
++  expect(plain('_https://a.example_')).toBe('\\_<https://a.example>\\_');
++  expect(plain('~https://a.example~')).toBe('\\~<https://a.example>\\~');
++  expect(plain('(see https://a.example/x)')).toBe('\\(see <https://a.example/x>\\)');
++  expect(plain('(https://a.example/wiki/A_(b))')).toBe('\\(<https://a.example/wiki/A_(b)>\\)');
++  expect(plain('[https://a.example]')).toBe('\\[<https://a.example>\\]');
++  expect(plain('https://a.example/x.).')).toBe('<https://a.example/x>\\.\\)\\.');
++});
++
++test('joins one address split over runs with the same style', () => {
++  expect(inline([['See https://exam'], ['ple.com/a_b'], ['.']]).markdown).toBe(
++    'See <https://example.com/a_b>\\.'
++  );
++  expect(
++    inline([
++      ['https://exam', { bold: true }],
++      ['ple.com', { bold: true }],
++    ]).markdown
++  ).toBe('**<https://example.com>**');
++});
++
++test('keeps the escaped text of an address whose style changes inside it', () => {
++  expect(inline([['See https://exam'], ['ple.com/a_b', { bold: true }]]).markdown).toBe(
++    'See https://exam**ple\\.com/a\\_b**'
++  );
++  expect(inline([['https://a.example/'], ['x', { italic: true }], ['y']]).markdown).toBe(
++    'https://a\\.example/*x*y'
++  );
++});
++
++test('ends an address where the style changes after sentence punctuation', () => {
++  expect(inline([['https://a.example'], ['.', { bold: true }]]).markdown).toBe(
++    '<https://a.example><strong>\\.</strong>'
++  );
++});
++
++test('keeps emphasis around and beside an address valid', () => {
++  const cases: readonly (readonly (readonly [string, Style?])[])[] = [
++    [['see '], ['https://a.example', { bold: true }], [' now']],
++    [['('], ['https://a.example', { bold: true }], [')']],
++    [['x: '], ['https://a.example', { italic: true }]],
++    [['https://a.example', { strike: true }], ['. x']],
++    [['bold:', { bold: true }], ['https://a.example']],
++    [['https://a.example'], [' bold', { bold: true }]],
++    [['https://a.example'], ['.', { bold: true }], [' x']],
++  ];
++  for (const runs of cases) {
++    const html = render(inline(runs).markdown);
++    expect(html).toContain('<a href="https://a.example">https://a.example</a>');
++    expect(html).not.toContain('*');
++    expect(html).not.toContain('~');
++  }
++  expect(render(inline(cases[1]!).markdown)).toContain(
++    '<strong><a href="https://a.example">https://a.example</a></strong>'
++  );
++  expect(render(inline(cases[6]!).markdown)).toContain('<strong>.</strong>');
++});
++
++test('keeps a scheme without an address and a scheme glued to a word escaped', () => {
++  expect(plain('https://')).toBe('https://');
++  expect(plain('see https://.')).toBe('see https://\\.');
++  expect(plain('xhttps://a.b')).toBe('xhttps://a\\.b');
++  expect(plain('9http://a.b')).toBe('9http://a\\.b');
++  expect(plain('ftp://a.b')).toBe('ftp://a\\.b');
++  expect(plain('www.a.example')).toBe('www\\.a\\.example');
++  expect(plain('javascript:https://a.b')).toBe('javascript:<https://a.b>');
++});
++
++test('ends an address before characters that could open raw HTML or code', () => {
++  expect(plain('https://a.b/<script>')).toBe('<https://a.b/>&lt;script&gt;');
++  expect(plain('https://a.b/`x`')).toBe('<https://a.b/>\\`x\\`');
++  expect(plain('https://a.b/\\x')).toBe('<https://a.b/>\\\\x');
++  expect(plain('https://a.b/x\ty')).toBe('<https://a.b/x> y');
++  expect(plain('https://a.b/?x=&lt;y')).toBe('<https://a.b/?x=>&amp;lt;y');
++  expect(plain('https://a.b/?x=&#60;y')).toBe('<https://a.b/?x=>&amp;\\#60;y');
++  expect(plain('https://a.b/?x=1&y=2;z')).toBe('<https://a.b/?x=1&y=2;z>');
++});
++
++test('keeps the visible label of a hyperlink as it is', async () => {
++  const markdown = await exportBody(
++    '<w:p><w:hyperlink r:id="rLink"><w:r><w:t>https://a.example/x_y</w:t></w:r></w:hyperlink></w:p>',
++    `<Relationship Id="rLink" Type="${R}/hyperlink" Target="https://a.example/x_y" TargetMode="External"/>`
++  );
++  expect(markdown).toBe('[https://a\\.example/x\\_y](https://a.example/x_y)');
++});
++
++test('escapes a pipe inside an address in a table cell and maps its source offsets', async () => {
++  const table =
++    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
++    '<w:tr><w:tc><w:p><w:r><w:t>Link</w:t></w:r></w:p></w:tc></w:tr>' +
++    '<w:tr><w:tc><w:p><w:r><w:t>a https://b.example/x|y.</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
++  const markdown = await exportBody(table);
++  expect(markdown).toContain('| a <https://b.example/x\\|y>\\. |');
++  // GFM removes the backslash of `\|` in a cell before it reads the autolink.
++
++  const text = 'a https://b.example/x|y.';
++  const mapped = escapeUnescapedTablePipes(
++    inline([[text]], {
++      tableCell: true,
++      sourceCapture: {
++        allSourceScopes: new Set(),
++        offsetsBySource: new Map([['body\0p', [0, 2, 10, 21, 22, 23, 24]]]),
++      },
++    })
++  );
++  expect(mapped.markdown).toBe('a <https://b.example/x\\|y>\\.');
++  const boundaries = new Map(
++    mapped.sources.flatMap((source) =>
++      (source.markdownBoundaries ?? []).map(
++        (boundary) => [boundary.sourceOffset, boundary.markdownOffset] as const
++      )
++    )
++  );
++  const at = (sourceOffset: number) => mapped.markdown.slice(0, boundaries.get(sourceOffset));
++  expect(at(0)).toBe('');
++  expect(at(2)).toBe('a ');
++  expect(at(10)).toBe('a <https://');
++  expect(at(21)).toBe('a <https://b.example/x');
++  expect(at(22)).toBe('a <https://b.example/x\\|');
++  expect(at(23)).toBe('a <https://b.example/x\\|y>');
++  expect(at(24)).toBe(mapped.markdown);
++});
++
++test('finds addresses in linear time', () => {
++  const sizes = [20_000, 80_000];
++  const elapsed = sizes.map((size) => {
++    const inputs = [
++      'https://'.repeat(size / 8),
++      `https://${')'.repeat(size)}`,
++      `https://a${'.'.repeat(size)}`,
++      'xhttp'.repeat(size / 5),
++    ];
++    const started = performance.now();
++    for (const input of inputs) plain(input);
++    return performance.now() - started;
++  });
++  expect(elapsed[1]!).toBeLessThan(Math.max(elapsed[0]! * 16, 200));
++});

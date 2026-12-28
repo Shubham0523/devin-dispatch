@@ -1,0 +1,38 @@
+setup:
+- bun install --frozen-lockfile --ignore-scripts
+- cd packages/i18n && bun run build
+- cd packages/fonts && bun run build
+verify:
+- cd packages/docx-to-markdown && for f in test/markdown*.test.ts; do bun test "$f" 2>&1 || exit 1; done
+- cd packages/docx-to-markdown && bun run typecheck 2>&1
+- bun lint --no-script packages/docx-to-markdown/src/ packages/docx-to-markdown/test/ 2>&1 && bun fmt --check "packages/docx-to-markdown/src/**/*.ts" 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read AGENTS.md and CONTRIBUTING.md first and follow them. The hooks are not installed here.
+- There is no outside network, so do not run reference:fetch. If a test needs the network, say it was not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep it to one topic: http and https addresses written as plain text. Leave www. addresses, email addresses and every other escape as they are.'
+- 'Security matters here: file text must not be able to open raw HTML, another link scheme or another Markdown construct. Only http:// and https:// may produce an autolink.'
+- Add a changeset in the style of the others in .changeset.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: eigenpal-plain-urls
+  repo: eigenpal/docx-editor
+  type: bugfix
+  title: Markdown export breaks web addresses that are plain text in the document
+  description: >-
+    packages/docx-to-markdown escapes Markdown punctuation in all file text (escapedText in src/markdown-inline.ts). A paragraph with the plain text "See https://example.com/a_b-c?x=1&y=(2) now." is exported as
+    "See https://example\.com/a\_b-c?x\=1&amp;y\=\(2\) now\." GitHub Flavored Markdown turns a bare address into a link, and inside such a link a backslash and &amp; are literal characters. GitHub's own renderer
+    produces href="https://example%5C.com/a%5C_b-c?x%5C=1&amp;amp;y%5C=%5C(2%5C)" and shows the backslashes to the reader, so the link is dead. The package's output is GFM (it writes ~~ and tables).
+    Suggested fix: write such an address as a CommonMark autolink, <https://example.com/a_b-c?x=1&y=(2)>, with its text unescaped. It works in any CommonMark parser and ends at a fixed place, so styled text or a
+    footnote reference right after it cannot be swallowed into the link.
+  acceptance:
+  - 'Plain text "See https://example.com/a_b-c?x=1&y=(2) now." is exported as "See <https://example.com/a_b-c?x=1&y=(2)> now\.", with a test that fails without the change'
+  - 'Sentence punctuation after the address stays outside it and stays escaped: a trailing . , ; : ! ? quote, asterisk, underscore or tilde, and a closing bracket without its opening bracket in the address'
+  - 'Word often splits one address over several runs with the same style. "https://exam" followed by "ple.com/a_b" gives one autolink. If the style changes inside the address, keep the output of today'
+  - The visible label of a real hyperlink stays as it is today, because an autolink inside a link label is not valid
+  - 'Bold, italic and strikethrough around or beside an address still parse correctly: the angle brackets count as punctuation for delimiter flanking in inlineIslandNeedsHtml'
+  - 'In table cells a pipe inside the address is still escaped, and the review source map (markdownBoundaries) still points at the right offsets, with a test'
+  - 'A scheme with nothing after it, such as "https://", and a scheme glued to a letter or digit before it, such as "xhttps://a.b", stay escaped as today'
+  - Matching stays linear in the length of the text
+  max_budget_usd: 4

@@ -1,0 +1,31 @@
+setup:
+- cargo fetch --locked
+- cargo test -p txcript --no-default-features --features opencode,hermes,search,codex_zstd --no-run
+verify:
+- cargo test -p txcript --no-default-features --features opencode,hermes,search,codex_zstd --lib --test integration --test regression 2>&1
+- cargo fmt --all -- --check
+- cargo clippy -p txcript --no-default-features --features opencode,hermes,search,codex_zstd --all-targets -- -D warnings 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md and tests/README.md first and follow them. Write plain, short English.
+- There is no outside network. cmake is not installed, so the claude_chat, cowork_remote and chatgpt features and the CLI crate cannot be built here. Use the features in the verify commands and say so.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep it to one topic: lines of an update hunk that the Codex apply_patch reader drops. Do not change export, Add File content, or the raw fallback.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: txcript-codex-patch-lines
+  repo: skillsynchq/txcript
+  type: bugfix
+  title: Codex apply_patch reader drops blank context lines and changes before the first @@
+  description: >-
+    normalize_apply_patch_input in src/harness/codex.rs turns a lone single-hunk update into an Edit. It drops two kinds of line that Codex's own parser (codex-rs/apply-patch/src/streaming_parser.rs) accepts.
+    (1) A completely empty line inside an update hunk is a blank context line for Codex, added to both old and new lines. Here it has no ' ', '-' or '+' prefix and is ignored, so old_string becomes "import os\nx = 1" instead of "import os\n\nx = 1".
+    (2) Codex lets the first change in a file come without an @@ line, and starts a hunk when a change or context line arrives and there is none. Here such lines are treated as envelope noise, so "-x = 1 / +x = 2 / @@ / -y = 1 / +y = 2" becomes an Edit with only the y change.
+    An empty line right after "*** End of File" is skipped by Codex and is not context.
+  acceptance:
+  - 'A blank line inside a hunk is in both old_string and new_string, with a test that fails without the change'
+  - 'A patch with a change before the first @@ and another after it stays a raw ApplyPatch with nothing lost, with a test that fails without the change'
+  - 'A patch with one change and no @@ at all becomes one Edit'
+  - 'An empty line after "*** End of File" adds nothing, and single-hunk, multi-hunk, add, delete and move patches behave as before'
+  - 'The regression tests follow tests/README.md, with the story in the doc comment, and CHANGELOG.md has an entry under Unreleased / Fixed that links issue 113'
+  max_budget_usd: 3

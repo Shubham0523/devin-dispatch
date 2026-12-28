@@ -1,0 +1,378 @@
+diff --git a/packages/clients/client-helpers/src/mutator.ts b/packages/clients/client-helpers/src/mutator.ts
+index 451b59fd..6a32aa3c 100644
+--- a/packages/clients/client-helpers/src/mutator.ts
++++ b/packages/clients/client-helpers/src/mutator.ts
+@@ -204,7 +204,13 @@ function createMutate(
+         }
+ 
+         if (newDataFields.includes(name)) {
+-            insert[name] = clone(newData[name]);
++            const value = newData[name];
++            if (field.array && value && typeof value === 'object' && Array.isArray(value.set)) {
++                // scalar list given as `{ set: [...] }`
++                insert[name] = clone(value.set);
++            } else {
++                insert[name] = clone(value);
++            }
+         } else {
+             const defaultAttr = field.attributes?.find((attr) => attr.name === '@default');
+             if (field.type === 'DateTime') {
+@@ -300,6 +306,14 @@ function updateMutate(
+             continue;
+         }
+ 
++        let newValue: unknown;
++        if (!fieldInfo.relation) {
++            newValue = computeScalarUpdate(schema, fieldInfo, currentData, key, value);
++            if (newValue === SKIP_UPDATE) {
++                continue;
++            }
++        }
++
+         if (!updated) {
+             // clone
+             resultData = { ...currentData };
+@@ -309,7 +323,7 @@ function updateMutate(
+             // deal with "connect"
+             assignForeignKeyFields(fieldInfo, resultData, value);
+         } else {
+-            resultData[key] = clone(value);
++            resultData[key] = newValue;
+         }
+         resultData.$optimistic = true;
+         updated = true;
+@@ -322,6 +336,179 @@ function updateMutate(
+     return updated ? resultData : undefined;
+ }
+ 
++const NUMERIC_FIELD_TYPES = ['Int', 'Float', 'BigInt', 'Decimal'];
++const NUMERIC_UPDATE_OPS = ['increment', 'decrement', 'multiply', 'divide', 'set'];
++
++// marks a scalar update that can't be applied to the cached row, which then keeps its current value
++const SKIP_UPDATE = Symbol('skip-update');
++
++/**
++ * Computes the new value of a scalar field from update data, resolving the numeric
++ * (increment, decrement, multiply, divide, set) and scalar list (push, set) operations
++ * the same way the ORM does.
++ */
++function computeScalarUpdate(schema: SchemaDef, fieldDef: FieldDef, currentData: any, key: string, value: any) {
++    const fieldType = schema.typeDefs?.[fieldDef.type]?.base ?? fieldDef.type;
++    const isNumeric = NUMERIC_FIELD_TYPES.includes(fieldType) && !fieldDef.array;
++
++    if (isNumeric && value && typeof value === 'object' && NUMERIC_UPDATE_OPS.some((op) => op in value)) {
++        return computeNumericUpdate(fieldType, currentData, key, value);
++    }
++
++    if (fieldDef.array && value && typeof value === 'object' && !Array.isArray(value)) {
++        return computeListUpdate(currentData, key, value);
++    }
++
++    return clone(value);
++}
++
++function computeNumericUpdate(fieldType: string, currentData: any, key: string, payload: Record<string, any>) {
++    const ops = Object.keys(payload);
++    if (ops.length !== 1) {
++        return SKIP_UPDATE;
++    }
++    const op = ops[0]!;
++    const operand = payload[op];
++    if (operand === undefined) {
++        return SKIP_UPDATE;
++    }
++
++    if (op === 'set') {
++        return clone(operand);
++    }
++
++    if (!Object.hasOwn(currentData, key)) {
++        // the field is not part of the cached row, don't invent a value
++        return SKIP_UPDATE;
++    }
++
++    const current = currentData[key];
++    if (current === null || operand === null) {
++        // arithmetic with null yields null, as in SQL
++        return null;
++    }
++
++    try {
++        if (typeof current === 'bigint') {
++            const b = BigInt(operand);
++            if (op === 'divide' && b === 0n) {
++                return SKIP_UPDATE;
++            }
++            return applyArithmetic(
++                op,
++                current,
++                b,
++                (x, y) => x + y,
++                (x, y) => x - y,
++                (x, y) => x * y,
++                (x, y) => x / y,
++            );
++        }
++
++        if (typeof current === 'number' && typeof operand === 'number') {
++            const isInteger = fieldType === 'Int' || fieldType === 'BigInt';
++            const result = applyArithmetic(
++                op,
++                current,
++                operand,
++                (x, y) => x + y,
++                (x, y) => x - y,
++                (x, y) => x * y,
++                // integer division truncates, as in SQL
++                (x, y) => (isInteger ? Math.trunc(x / y) : x / y),
++            );
++            return typeof result === 'number' && Number.isFinite(result) ? result : SKIP_UPDATE;
++        }
++
++        if (isDecimalLike(current)) {
++            // use the cached Decimal's own methods to keep its class and precision
++            const result = applyArithmetic(
++                op,
++                current,
++                operand,
++                (x, y) => x.plus(y),
++                (x, y) => x.minus(y),
++                (x, y) => x.times(y),
++                (x, y) => x.div(y),
++            );
++            return isDecimalLike(result) && result.isFinite() ? result : SKIP_UPDATE;
++        }
++    } catch {
++        // operand can't be converted to the cached value's type
++        return SKIP_UPDATE;
++    }
++
++    return SKIP_UPDATE;
++}
++
++function applyArithmetic<T, O>(
++    op: string,
++    current: T,
++    operand: O,
++    add: (x: T, y: O) => T,
++    subtract: (x: T, y: O) => T,
++    multiply: (x: T, y: O) => T,
++    divide: (x: T, y: O) => T,
++) {
++    switch (op) {
++        case 'increment':
++            return add(current, operand);
++        case 'decrement':
++            return subtract(current, operand);
++        case 'multiply':
++            return multiply(current, operand);
++        case 'divide':
++            return divide(current, operand);
++        default:
++            return SKIP_UPDATE;
++    }
++}
++
++function isDecimalLike(value: any): value is {
++    plus(v: unknown): any;
++    minus(v: unknown): any;
++    times(v: unknown): any;
++    div(v: unknown): any;
++    isFinite(): boolean;
++} {
++    return (
++        !!value &&
++        typeof value === 'object' &&
++        ['plus', 'minus', 'times', 'div', 'isFinite'].every((m) => typeof value[m] === 'function')
++    );
++}
++
++function computeListUpdate(currentData: any, key: string, payload: Record<string, any>) {
++    const ops = Object.keys(payload);
++    if (ops.length !== 1) {
++        return SKIP_UPDATE;
++    }
++    const op = ops[0]!;
++    const operand = payload[op];
++    if (operand === undefined) {
++        return SKIP_UPDATE;
++    }
++
++    if (op === 'set') {
++        return clone(operand);
++    }
++
++    if (op === 'push') {
++        if (!Object.hasOwn(currentData, key)) {
++            // the field is not part of the cached row, don't invent a value
++            return SKIP_UPDATE;
++        }
++        const current = currentData[key];
++        if (current !== null && !Array.isArray(current)) {
++            return SKIP_UPDATE;
++        }
++        // appending to a null list gives the pushed values, as in SQL array concatenation
++        return [...(current ?? []), ...clone(Array.isArray(operand) ? operand : [operand])];
++    }
++
++    return SKIP_UPDATE;
++}
++
+ function upsertMutate(
+     queryModel: string,
+     currentData: any,
+diff --git a/packages/clients/client-helpers/test/mutator.test.ts b/packages/clients/client-helpers/test/mutator.test.ts
+index 5e81afd4..cabc0249 100644
+--- a/packages/clients/client-helpers/test/mutator.test.ts
++++ b/packages/clients/client-helpers/test/mutator.test.ts
+@@ -1,3 +1,5 @@
++import type { SchemaDef } from '@zenstackhq/schema';
++import Decimal from 'decimal.js';
+ import { describe, expect, it, vi } from 'vitest';
+ import type { Logger } from '../src/logging';
+ import { applyMutation } from '../src/mutator';
+@@ -1677,4 +1679,144 @@ describe('applyMutation', () => {
+             expect(result?.[0]).toHaveProperty('name', 'Johnny');
+         });
+     });
++
++    describe('scalar update operations', () => {
++        const schema = {
++            ...createSchema({
++                Post: {
++                    name: 'Post',
++                    fields: {
++                        id: createField('id', 'String'),
++                        viewCount: createField('viewCount', 'Int', true),
++                        rating: createField('rating', 'Float'),
++                        big: createField('big', 'BigInt'),
++                        price: createField('price', 'Decimal'),
++                        score: createField('score', 'Score'),
++                        tags: { ...createField('tags', 'String'), array: true },
++                        meta: createField('meta', 'Json'),
++                        address: createField('address', 'Address'),
++                    },
++                    uniqueFields: {},
++                    idFields: ['id'],
++                },
++            }),
++            typeDefs: {
++                Score: { name: 'Score', base: 'Int', fields: {} },
++                Address: { name: 'Address', fields: { set: createField('set', 'String') } },
++            },
++        } as SchemaDef;
++
++        async function update(queryData: any, data: any) {
++            return applyMutation(
++                'Post',
++                'findUnique',
++                queryData,
++                'Post',
++                'update',
++                { where: { id: '1' }, data },
++                schema,
++                undefined,
++            );
++        }
++
++        it('applies arithmetic operations on Int and Float fields', async () => {
++            const row = { id: '1', viewCount: 5, rating: 1.5 };
++            expect((await update(row, { viewCount: { increment: 1 } }))?.viewCount).toBe(6);
++            expect((await update(row, { viewCount: { decrement: 2 } }))?.viewCount).toBe(3);
++            expect((await update(row, { viewCount: { multiply: 3 } }))?.viewCount).toBe(15);
++            expect((await update(row, { viewCount: { divide: 2 } }))?.viewCount).toBe(2);
++            expect((await update(row, { viewCount: { set: 10 } }))?.viewCount).toBe(10);
++            expect((await update(row, { rating: { increment: 0.25 } }))?.rating).toBe(1.75);
++            expect((await update(row, { rating: { divide: 2 } }))?.rating).toBe(0.75);
++            expect((await update(row, { rating: { set: null } }))?.rating).toBeNull();
++            // original data is not changed
++            expect(row).toEqual({ id: '1', viewCount: 5, rating: 1.5 });
++        });
++
++        it('applies arithmetic operations on fields of a numeric type def', async () => {
++            const result = await update({ id: '1', score: 5 }, { score: { increment: 2 } });
++            expect(result?.score).toBe(7);
++        });
++
++        it('applies arithmetic operations on BigInt fields', async () => {
++            const row = { id: '1', big: 9007199254740993n };
++            expect((await update(row, { big: { increment: 1 } }))?.big).toBe(9007199254740994n);
++            expect((await update(row, { big: { decrement: 3n } }))?.big).toBe(9007199254740990n);
++            expect((await update(row, { big: { multiply: 2 } }))?.big).toBe(18014398509481986n);
++            expect((await update(row, { big: { divide: 2n } }))?.big).toBe(4503599627370496n);
++            expect((await update(row, { big: { set: 7n } }))?.big).toBe(7n);
++        });
++
++        it('applies arithmetic operations on Decimal fields', async () => {
++            const row = { id: '1', price: new Decimal('0.1') };
++            const inc = (await update(row, { price: { increment: '0.2' } }))?.price;
++            expect(inc).toBeInstanceOf(Decimal);
++            expect(inc.toString()).toBe('0.3');
++            const dec = (await update(row, { price: { decrement: new Decimal('0.3') } }))?.price;
++            expect(dec.toString()).toBe('-0.2');
++            const mul = (await update(row, { price: { multiply: 3 } }))?.price;
++            expect(mul.toString()).toBe('0.3');
++            const div = (await update(row, { price: { divide: 4 } }))?.price;
++            expect(div.toString()).toBe('0.025');
++            expect(row.price.toString()).toBe('0.1');
++        });
++
++        it('keeps a null column null after an arithmetic operation', async () => {
++            const result = await update({ id: '1', viewCount: null }, { viewCount: { increment: 1 } });
++            expect(result?.viewCount).toBeNull();
++        });
++
++        it('does not invent a value for a field not held in the cached row', async () => {
++            const result = await update({ id: '1', rating: 1 }, { viewCount: { increment: 1 }, tags: { push: 'x' } });
++            expect(result).toBeUndefined();
++        });
++
++        it('applies push and set on list fields', async () => {
++            const row = { id: '1', tags: ['a'] };
++            expect((await update(row, { tags: { push: 'b' } }))?.tags).toEqual(['a', 'b']);
++            expect((await update(row, { tags: { push: ['b', 'c'] } }))?.tags).toEqual(['a', 'b', 'c']);
++            expect((await update(row, { tags: { set: ['z'] } }))?.tags).toEqual(['z']);
++            expect((await update(row, { tags: ['y'] }))?.tags).toEqual(['y']);
++            expect(row.tags).toEqual(['a']);
++        });
++
++        it('copies Json and custom typed values with operation-like keys as they are', async () => {
++            const row = { id: '1', meta: { a: 1 }, address: { set: 'x' } };
++            const result = await update(row, { meta: { increment: 1 }, address: { set: 'y' } });
++            expect(result?.meta).toEqual({ increment: 1 });
++            expect(result?.address).toEqual({ set: 'y' });
++        });
++
++        it('applies operations in the update side of an upsert', async () => {
++            const result = await applyMutation(
++                'Post',
++                'findMany',
++                [{ id: '1', viewCount: 5, tags: ['a'] }],
++                'Post',
++                'upsert',
++                {
++                    where: { id: '1' },
++                    create: { id: '1', viewCount: 0 },
++                    update: { viewCount: { increment: 1 }, tags: { push: 'b' } },
++                },
++                schema,
++                undefined,
++            );
++            expect(result?.[0]).toMatchObject({ viewCount: 6, tags: ['a', 'b'] });
++        });
++
++        it('applies set on list fields in create data', async () => {
++            const result = await applyMutation(
++                'Post',
++                'findMany',
++                [],
++                'Post',
++                'create',
++                { data: { id: '2', tags: { set: ['a', 'b'] } } },
++                schema,
++                undefined,
++            );
++            expect(result?.[0]?.tags).toEqual(['a', 'b']);
++        });
++    });
+ });

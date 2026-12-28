@@ -246,6 +246,13 @@ def checks_note(root: Path) -> str:
             "on those files if you can, and name any you could not run.")
 
 
+def quote_hint(commands: list[str], venv: Path) -> str:
+    """How to fix a command that uses $VENV without quotes when the path has a space in it."""
+    if " " in str(venv) and any(re.search(r"""(?<!["'\w=])\$\{?VENV\b""", c) for c in commands):
+        return ' (the path of $VENV has a space in it, so write "$VENV/bin/..." with the double quotes)'
+    return ""
+
+
 def cannot_start(commands: list[str], cwd: Path, env: dict[str, str], timeout: float = 120) -> str | None:
     """Why a verify command can never pass here, or None. Run on the original code, before paying for an agent.
 
@@ -803,7 +810,7 @@ class ClaudeCodeBackend:
             if r.returncode != 0:
                 return {**result, "outcome": "setup_failed", "error": f"{cmd}: {r.stderr[-1500:]}", "finished_at": _now()}
         if task.verify and (why := cannot_start(task.verify, worktree, shell_env)):
-            return {**result, "outcome": "setup_failed", "error": f"the verify command cannot start: {_public(why)}",
+            return {**result, "outcome": "setup_failed", "error": f"the verify command cannot start: {_public(why)}{quote_hint(task.verify, venv)}",
                     "finished_at": _now()}
         setup_dirt = self._ignore_setup_artifacts(worktree)
 

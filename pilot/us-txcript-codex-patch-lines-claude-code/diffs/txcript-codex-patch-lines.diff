@@ -1,0 +1,209 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 113c340..bc03819 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -13,6 +13,7 @@ Each release is published to [crates.io](https://crates.io/crates/txcript),
+ 
+ ### Fixed
+ 
++- Keep every line of a Codex `apply_patch` update hunk ([#113](https://github.com/skillsynchq/txcript/issues/113)). An empty line inside a hunk is blank context for Codex, but it used to be dropped from the `Edit`'s `old_string` and `new_string`. A change before the first `@@` was dropped too, so a patch with one change before it and one after became an `Edit` with only the second change; it now stays a raw `ApplyPatch`, and a lone change with no `@@` becomes an `Edit`.
+ - Keep the results of parallel tool calls when converting to OpenCode ([#98](https://github.com/skillsynchq/txcript/issues/98)). A source that records each call in its own assistant message, with each result in its own later user message, used to be written with every call's output empty, because the writer only looked for a result in the very next message; it now looks through the following user messages of the turn.
+ - Drop the compaction summary from `claude_code` conversions ([#100](https://github.com/skillsynchq/txcript/issues/100)). The `user` line flagged `isCompactSummary` used to become a user prompt that repeated, condensed, the earlier history the file still holds before the `compact_boundary`. It now stays in the native body only.
+ - Resolve a session id that exists in several stores to the most recently modified copy. `view`, `export`, `continue` and `crop` used to load whichever copy the file system listed first; discovery now breaks start-time ties by file mtime.
+diff --git a/src/harness/codex.rs b/src/harness/codex.rs
+index 18c584f..0701c8d 100644
+--- a/src/harness/codex.rs
++++ b/src/harness/codex.rs
+@@ -1412,12 +1412,21 @@ fn normalize_apply_patch_input(input: Value) -> (String, Value) {
+     struct Parser {
+         ops: Vec<Op>,
+         current: Option<Pending>,
++        /// The previous line was `*** End of File`; Codex skips one empty
++        /// line after it, so it is not blank context.
++        after_eof: bool,
+     }
+     impl Parser {
+         /// Fold one patch line into the state; `None` means the patch does
+         /// not normalize and the caller keeps the raw envelope.
+         fn feed(&mut self, line: &str) -> Option<()> {
+-            if line == "*** Begin Patch" || line == "*** End Patch" || line == "*** End of File" {
++            let after_eof = std::mem::replace(&mut self.after_eof, line == "*** End of File");
++            if after_eof && line.is_empty() {
++                Some(())
++            } else if line == "*** Begin Patch"
++                || line == "*** End Patch"
++                || line == "*** End of File"
++            {
+                 // Envelope framing carries no file content.
+                 Some(())
+             } else if let Some(fp) = line.strip_prefix("*** Add File: ") {
+@@ -1454,18 +1463,28 @@ fn normalize_apply_patch_input(input: Value) -> (String, Value) {
+                                 old: Vec::new(),
+                                 new: Vec::new(),
+                             });
+-                        } else if let Some(h) = current.as_mut() {
+-                            if let Some(c) = line.strip_prefix(' ') {
+-                                h.old.push(c.to_string());
+-                                h.new.push(c.to_string());
+-                            } else if let Some(c) = line.strip_prefix('-') {
+-                                h.old.push(c.to_string());
+-                            } else if let Some(c) = line.strip_prefix('+') {
+-                                h.new.push(c.to_string());
++                        } else if line.starts_with([' ', '-', '+']) || line.is_empty() {
++                            // Codex lets the first hunk come without an @@,
++                            // so a change or context line opens one. An empty
++                            // line is blank context, but only inside a hunk.
++                            if current.is_none() && !line.is_empty() {
++                                *current = Some(Hunk {
++                                    old: Vec::new(),
++                                    new: Vec::new(),
++                                });
++                            }
++                            if let Some(h) = current.as_mut() {
++                                if let Some(c) = line.strip_prefix('-') {
++                                    h.old.push(c.to_string());
++                                } else if let Some(c) = line.strip_prefix('+') {
++                                    h.new.push(c.to_string());
++                                } else {
++                                    let c = line.strip_prefix(' ').unwrap_or(line);
++                                    h.old.push(c.to_string());
++                                    h.new.push(c.to_string());
++                                }
+                             }
+                         }
+-                        // Update lines before the first @@ have no hunk to
+-                        // join; they are envelope noise.
+                     }
+                     // Content before any file header has no home.
+                     None => {}
+@@ -1496,6 +1515,7 @@ fn normalize_apply_patch_input(input: Value) -> (String, Value) {
+             let mut parser = Parser {
+                 ops: Vec::new(),
+                 current: None,
++                after_eof: false,
+             };
+             let single = patch
+                 .lines()
+diff --git a/tests/regression/codex_apply_patch_lines.rs b/tests/regression/codex_apply_patch_lines.rs
+new file mode 100644
+index 0000000..222b6dc
+--- /dev/null
++++ b/tests/regression/codex_apply_patch_lines.rs
+@@ -0,0 +1,105 @@
++//! Issue #113: the Codex `apply_patch` reader turns a lone single-hunk
++//! update into an `Edit`, but it dropped two kinds of line that Codex's own
++//! parser (`codex-rs/apply-patch/src/streaming_parser.rs`) accepts.
++//!
++//! - A completely empty line inside a hunk is a blank context line for
++//!   Codex. The reader skipped it because it has no ` `, `-` or `+` prefix,
++//!   so `import os` / blank / `x = 1` became `old_string` "import os\nx = 1".
++//! - Codex lets the first change in a file come without an `@@` line. The
++//!   reader treated those lines as envelope noise, so a patch with one change
++//!   before the first `@@` and one after it became an `Edit` holding only the
++//!   second change.
++//!
++//! An empty line right after `*** End of File` is skipped by Codex and is
++//! not context.
++
++use serde_json::json;
++use txcript::common::{Block, Tool};
++use txcript::harness::codex;
++use txcript::{Codec, TextCodec};
++
++fn tool_for(patch: &str) -> Tool {
++    let source = [
++        json!({"type": "session_meta", "payload": {"id": "patch-lines", "cwd": "/work/repo"}}),
++        json!({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "edit it"}]}}),
++        json!({"type": "response_item", "payload": {"type": "custom_tool_call", "status": "completed", "call_id": "call-1", "name": "apply_patch", "input": patch}}),
++        json!({"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call-1", "output": "Success."}}),
++    ]
++    .map(|mut line| {
++        line["timestamp"] = json!("2026-12-01T00:00:00.000Z");
++        line.to_string()
++    })
++    .join("\n");
++    let common = codex::Codex::to_common(&codex::Codex::from_text(&source).unwrap()).unwrap();
++    common
++        .body
++        .iter()
++        .flat_map(|m| &m.content)
++        .find_map(|b| match b {
++            Block::ToolUse { tool, .. } => Some(tool.clone()),
++            _ => None,
++        })
++        .expect("tool call")
++}
++
++fn edit(old: &str, new: &str) -> Tool {
++    Tool::from_canonical(
++        "Edit",
++        json!({"file_path": "a.py", "old_string": old, "new_string": new}),
++    )
++}
++
++fn assert_raw(patch: &str) {
++    match tool_for(patch) {
++        Tool::Raw { tool_name, input } => {
++            assert_eq!(tool_name, "ApplyPatch");
++            assert_eq!(input["patch"], patch, "the raw patch must be kept whole");
++        }
++        other => panic!("expected a raw ApplyPatch, got {other:?}"),
++    }
++}
++
++#[test]
++fn codex_blank_line_inside_a_hunk_is_context() {
++    let patch =
++        "*** Begin Patch\n*** Update File: a.py\n@@\n import os\n\n-x = 1\n+x = 2\n*** End Patch";
++    assert_eq!(
++        tool_for(patch),
++        edit("import os\n\nx = 1", "import os\n\nx = 2")
++    );
++}
++
++#[test]
++fn codex_change_before_the_first_hunk_header_is_not_dropped() {
++    assert_raw(
++        "*** Begin Patch\n*** Update File: a.py\n-x = 1\n+x = 2\n@@\n-y = 1\n+y = 2\n*** End Patch",
++    );
++}
++
++#[test]
++fn codex_single_change_without_a_hunk_header_is_an_edit() {
++    let patch = "*** Begin Patch\n*** Update File: a.py\n-x = 1\n+x = 2\n*** End Patch";
++    assert_eq!(tool_for(patch), edit("x = 1", "x = 2"));
++}
++
++#[test]
++fn codex_blank_line_after_end_of_file_adds_nothing() {
++    let patch = "*** Begin Patch\n*** Update File: a.py\n@@\n-x = 1\n+x = 2\n*** End of File\n\n*** End Patch";
++    assert_eq!(tool_for(patch), edit("x = 1", "x = 2"));
++}
++
++#[test]
++fn codex_other_patch_shapes_are_unchanged() {
++    let patch = "*** Begin Patch\n*** Update File: a.py\n@@ def f():\n a\n-b\n+c\n*** End Patch";
++    assert_eq!(tool_for(patch), edit("a\nb", "a\nc"));
++    let patch = "*** Begin Patch\n*** Add File: a.py\n+one\n+two\n*** End Patch";
++    assert_eq!(
++        tool_for(patch),
++        Tool::from_canonical("Write", json!({"file_path": "a.py", "content": "one\ntwo"})),
++    );
++    assert_raw("*** Begin Patch\n*** Update File: a.py\n@@\n-x\n+y\n@@\n-z\n+w\n*** End Patch");
++    assert_raw("*** Begin Patch\n*** Delete File: a.py\n*** End Patch");
++    assert_raw(
++        "*** Begin Patch\n*** Update File: a.py\n*** Move to: b.py\n@@\n-x\n+y\n*** End Patch",
++    );
++}
+diff --git a/tests/regression/main.rs b/tests/regression/main.rs
+index 6efa55b..c95b52f 100644
+--- a/tests/regression/main.rs
++++ b/tests/regression/main.rs
+@@ -7,6 +7,7 @@
+ //! belong in `tests/integration/`; see `tests/README.md`.
+ 
+ mod claude_tool_result;
++mod codex_apply_patch_lines;
+ mod codex_code_mode;
+ #[cfg(feature = "codex_zstd")]
+ mod codex_compressed;

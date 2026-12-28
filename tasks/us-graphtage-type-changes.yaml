@@ -1,0 +1,32 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --frozen --python 3.12 --all-extras
+verify:
+- '"$VENV/bin/python" -m pytest -q 2>&1'
+- '"$VENV/bin/python" -m ruff check graphtage test 2>&1'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CLAUDE.md first and follow it.
+- There is no outside network. If a test needs it, say it was not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep the change to one topic: two inputs that differ must produce an edit with a non-zero cost, so the exit status is 1 and the change is shown. Do not change the exit codes, the matching algorithms or the performance paths beyond what this needs.'
+- An int and a float with the same value, such as 1 and 1.0, must stay equal.
+- 'Costs also decide which nodes are matched, and bounds must stay consistent, so lower and upper bounds that are computed from sizes must still contain the final cost. Say in the summary how you checked that.'
+- The CSV, XML, INI and other non-JSON formats share these node classes, so check that no existing test output changes.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: graphtage-type-changes
+  repo: trailofbits/graphtage
+  type: bugfix
+  title: Changes between a string and a number of the same text are reported as no difference
+  description: >-
+    graphtage a.json b.json with {"port":"8080"} and {"port":8080} prints the file as unchanged and exits 0, the status documented in __main__.py as semantically identical. LeafNode.edits in graphtage/graphtage.py
+    returns a Match whose cost is the edit distance of str(a) and str(b), which is 0 when only the type differs. LeafNode.__eq__ compares the wrapped Python objects, so true and 1, and false and 0, are also equal.
+    A second way to get exit 0 for different files is adding or removing an item of size 0 in a list, such as [] and [""], or [] and [null]. The insertion is printed as ++""++ but its cost is 0, so
+    has_non_zero_cost is false and the exit status is 0.
+  acceptance:
+  - '{"k":"1"} against {"k":1}, in both directions, exits 1 and prints the change, with a test that fails without the change'
+  - '{"k":true} against {"k":1}, and false against 0, exit 1 and print the change, also inside lists and with YAML input'
+  - '[] against [""] and [] against [null], in both directions, exit 1, and so does ["a"] against ["a",""]'
+  - '{"k":1} against {"k":1.0} and any file against itself still exit 0'
+  - The same change nested in a list or a mapping is found too
+  max_budget_usd: 3

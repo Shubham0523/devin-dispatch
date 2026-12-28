@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from devin_dispatch.backends import (
-    ALLOWED_TOOLS, DISALLOWED_TOOLS, ClaudeCodeBackend, checks_note, classify_claude, project_checks,
+    ALLOWED_TOOLS, DISALLOWED_TOOLS, ClaudeCodeBackend, checks_note, classify_claude, project_checks, quote_hint,
 )
 from devin_dispatch.report import summarise, to_markdown
 from devin_dispatch.runner import run_all
@@ -192,6 +192,13 @@ def test_failed_setup_stops_before_agent(env):
     r = env["make"]("success", setup=["exit 3"]).run(task())
     assert r["outcome"] == "setup_failed"
     assert not env["argv"].exists()
+
+
+def test_an_unquoted_venv_path_with_a_space_says_how_to_fix_it():
+    spaced, plain = Path("/work/my projects/venv"), Path("/work/venv")
+    assert '"$VENV/bin/..."' in quote_hint(["$VENV/bin/python -m pytest"], spaced)
+    assert quote_hint(['"$VENV/bin/python" -m pytest'], spaced) == ""
+    assert quote_hint(["$VENV/bin/python -m pytest"], plain) == ""
 
 
 @pytest.mark.parametrize("cmd", [

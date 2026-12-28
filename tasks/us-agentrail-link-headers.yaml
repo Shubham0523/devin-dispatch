@@ -1,0 +1,35 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+- pnpm --filter "@agentrail/agent-readiness^..." --filter "@agentrail/agent-readiness" --filter "@agentrail/readiness-probe^..." --if-present run build
+verify:
+- cd packages/agent-readiness && npx vitest run --reporter=default 2>&1
+- pnpm --filter "@agentrail/agent-readiness" run typecheck 2>&1
+- cd packages/agent-readiness && npx eslint src/checks/foundations test/checks 2>&1
+- npx prettier --check packages/agent-readiness/src/checks/foundations/links.ts packages/agent-readiness/test/checks/foundations.test.ts 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read AGENTS.md and CONTRIBUTING.md first and follow them.
+- 'Sign off the commit: end the message with "Signed-off-by: Shubham Arora <95907789+Shubham0523@users.noreply.github.com>".'
+- There is no outside network. If a test needs it, say it was not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep it to one topic: reading Link fields that the parsing steps of RFC 8288 appendix B accept. A field those steps cannot read must stay incomplete.'
+- Keep the test fixtures synthetic (example.com). After changing links.ts, rebuild the package before running tests of a package that imports it.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: agentrail-link-headers
+  repo: agentrail-co/agentrail
+  type: bugfix
+  title: Link headers with an unquoted type are dropped, so a site that sends them fails the Link header check
+  description: >-
+    LinkCursor in packages/agent-readiness/src/checks/foundations/links.ts reads an unquoted parameter value with token(), which stops at "/". For the common field
+    "Link: </openapi.json>; rel=service-desc; type=application/json" the parser then expects a comma, throws LinkFieldStop, and the whole field is lost: parseLinkFields returns no links and complete false.
+    The scan reports link-headers-discovery as failed with link_headers.none on a site that does send an agent Link header, and the service description it names is not discovered from that header. RFC 8288 appendix B.3
+    reads an unquoted value up to the next ";" or ",". The same steps also allow a trailing ";" with nothing after it, and appendix B.2 allows empty list elements (", ," and a trailing comma with spaces after it),
+    which RFC 9110 section 5.6.1 requires recipients to accept. Those also drop the rest of the field today.
+  acceptance:
+  - '"</openapi.json>; rel=service-desc; type=application/json" gives one link with relation service-desc and type application/json, and complete true, with a test that fails without the change'
+  - 'When such a link is followed by a comma and another link, both are read'
+  - 'A trailing ";", a trailing "," with whitespace after it, and empty list elements do not lose any link or make the field incomplete'
+  - 'link-headers-discovery passes on an entry page that sends that header, with a test at the check level'
+  - 'Quoted values, commas inside quotes, the first rel winning, and repeated parameters behave as before. A field with no "<", an unclosed "<" or an unclosed quote is still incomplete'
+  max_budget_usd: 3

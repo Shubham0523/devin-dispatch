@@ -1,0 +1,35 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+- pnpm --filter "@zenstackhq/client-helpers^..." --if-present run build
+verify:
+- pnpm --filter @zenstackhq/client-helpers exec vitest run 2>&1
+- pnpm --filter @zenstackhq/client-helpers exec tsc --noEmit 2>&1
+- pnpm --filter @zenstackhq/client-helpers run test:typecheck 2>&1
+- pnpm --filter @zenstackhq/client-helpers run lint 2>&1
+- npx prettier --check packages/clients/client-helpers/src/mutator.ts packages/clients/client-helpers/test/mutator.test.ts 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CLAUDE.md and CONTRIBUTING.md first and follow them. Committing locally is explicitly asked for here.
+- There is no outside network and no database server. If a test needs one, say it was not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep it to one topic: update operations on scalar fields in optimistic updates. Do not change relation handling, how undefined values are treated, or anything outside packages/clients/client-helpers. Do not add a runtime dependency.'
+- Match what the ORM does with the same payloads (processScalarFieldUpdateData, transformIncrementalUpdate, transformScalarListUpdate and the create path in packages/orm/src/client/crud/operations/base.ts), including null columns.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: zenstack-optimistic-increment
+  repo: zenstackhq/zenstack
+  type: bugfix
+  title: Optimistic updates put the operation object in the cache for increment, push and set
+  description: >-
+    updateMutate in packages/clients/client-helpers/src/mutator.ts copies every scalar value of the mutation data straight into the cached row. The ORM also accepts atomic operations there: increment, decrement,
+    multiply, divide and set on number fields, and push and set on list fields. With optimisticUpdate on, update of a Post with data { viewCount { increment 1 } } replaces the cached viewCount 5 with the object { increment 1 },
+    and tags { push "x" } replaces the cached list with { push "x" }. The query result then breaks its own type until the refetch: a component that renders the number gets an object (React throws on that) and one that maps over the list crashes.
+    The same goes for the update side of upsert, and for { set [...] } on a list field in create data, which createMutate copies as an object.
+  acceptance:
+  - 'increment, decrement, multiply, divide and set on Int and Float fields give the resulting number in the cached row, with tests that fail without the change'
+  - 'BigInt fields work with a bigint in the cache, and Decimal fields work with a Decimal instance in the cache, without precision loss and without a new dependency'
+  - 'push of one value and of a list, and set, on a list field give the resulting list without mutating the original data'
+  - 'A null column stays null after an arithmetic operation, as in SQL. When the cached row does not hold the field (it was not selected), the operation does not invent a value for it'
+  - 'Json fields and custom typed fields whose value happens to have a key like "set" or "increment" are still copied as they are'
+  - 'The update side of an upsert, and { set [...] } on a list field in create data, work too'
+  max_budget_usd: 3
