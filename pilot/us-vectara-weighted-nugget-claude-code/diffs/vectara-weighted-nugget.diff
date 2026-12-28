@@ -1,0 +1,120 @@
+diff --git a/open_rag_eval/metrics/autonugget_metric.py b/open_rag_eval/metrics/autonugget_metric.py
+index dba6d6f..18d850a 100644
+--- a/open_rag_eval/metrics/autonugget_metric.py
++++ b/open_rag_eval/metrics/autonugget_metric.py
+@@ -420,18 +420,24 @@ class AutoNuggetMetric(AugmentedGenerationMetric):
+ 
+         num_nuggets = max(len(nuggets), 1)
+         num_vital = max(len(vital_scores), 1)
+-        num_okay = max(len(okay_scores), 1)
+ 
+         all_score = sum(all_scores) / num_nuggets
+         all_strict_score = sum(all_strict_scores) / num_nuggets
+         vital_score = sum(vital_scores) / num_vital
+         vital_strict_score = sum(strict_vital_scores) / num_vital
+-        weighted_score = (sum(vital_scores) + 0.5 * sum(okay_scores)) / (
+-            num_vital + 0.5 * num_okay
+-        )
+-        weighted_strict_score = (
+-            sum(strict_vital_scores) + 0.5 * sum(strict_okay_scores)
+-        ) / (num_vital + 0.5 * num_okay)
++        # Use the actual group sizes here: clamping an empty group to 1 would
++        # inflate the denominator when only vital or only okay nuggets exist.
++        weighted_denominator = len(vital_scores) + 0.5 * len(okay_scores)
++        if weighted_denominator > 0:
++            weighted_score = (
++                sum(vital_scores) + 0.5 * sum(okay_scores)
++            ) / weighted_denominator
++            weighted_strict_score = (
++                sum(strict_vital_scores) + 0.5 * sum(strict_okay_scores)
++            ) / weighted_denominator
++        else:
++            weighted_score = 0.0
++            weighted_strict_score = 0.0
+ 
+         return {
+             "All": all_score,
+diff --git a/tests/test_autonugget_metric.py b/tests/test_autonugget_metric.py
+index c740615..28dc0e1 100644
+--- a/tests/test_autonugget_metric.py
++++ b/tests/test_autonugget_metric.py
+@@ -94,6 +94,79 @@ class TestAutoNuggetMetric(unittest.TestCase):
+                 msg=f"Mismatch for {key}"
+             )
+ 
++    def test_evaluate_answer_only_vital_nuggets(self):
++        nuggets = ["nugget1", "nugget2"]
++        labels = ["vital", "vital"]
++        nugget_assignments = ["support", "support"]
++
++        scores = self.metric._evaluate_answer(nuggets, labels, nugget_assignments)
++        expected_scores = {
++            "All": 1.0,
++            "All Strict": 1.0,
++            "Vital": 1.0,
++            "Vital Strict": 1.0,
++            "Weighted": 1.0,
++            "Weighted Strict": 1.0,
++        }
++
++        for key in expected_scores:
++            self.assertAlmostEqual(
++                scores[key], expected_scores[key], places=3, msg=f"Mismatch for {key}"
++            )
++
++    def test_evaluate_answer_only_okay_nuggets(self):
++        nuggets = ["nugget1", "nugget2"]
++        labels = ["okay", "okay"]
++        nugget_assignments = ["support", "support"]
++
++        scores = self.metric._evaluate_answer(nuggets, labels, nugget_assignments)
++        expected_scores = {
++            "All": 1.0,
++            "All Strict": 1.0,
++            "Vital": 0.0,
++            "Vital Strict": 0.0,
++            "Weighted": 1.0,
++            "Weighted Strict": 1.0,
++        }
++
++        for key in expected_scores:
++            self.assertAlmostEqual(
++                scores[key], expected_scores[key], places=3, msg=f"Mismatch for {key}"
++            )
++
++    def test_evaluate_answer_only_okay_nuggets_partial_support(self):
++        nuggets = ["nugget1", "nugget2"]
++        labels = ["okay", "okay"]
++        nugget_assignments = ["support", "partial_support"]
++
++        scores = self.metric._evaluate_answer(nuggets, labels, nugget_assignments)
++        expected_scores = {
++            "All": 0.75,
++            "All Strict": 0.5,
++            "Vital": 0.0,
++            "Vital Strict": 0.0,
++            "Weighted": 0.75,
++            "Weighted Strict": 0.5,
++        }
++
++        for key in expected_scores:
++            self.assertAlmostEqual(
++                scores[key], expected_scores[key], places=3, msg=f"Mismatch for {key}"
++            )
++
++    def test_evaluate_answer_no_nuggets(self):
++        scores = self.metric._evaluate_answer([], [], [])
++
++        for key in [
++            "All",
++            "All Strict",
++            "Vital",
++            "Vital Strict",
++            "Weighted",
++            "Weighted Strict",
++        ]:
++            self.assertEqual(scores[key], 0.0, msg=f"Mismatch for {key}")
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

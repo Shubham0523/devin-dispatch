@@ -1,0 +1,28 @@
+setup:
+- cd python && UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --frozen --python 3.10
+verify:
+- cd python && "$VENV/bin/python" -m pytest -q -p no:cacheprovider mcap-ros2-support 2>&1
+- cd python && "$VENV/bin/python" -m flake8 mcap-ros2-support && "$VENV/bin/black" -q --check --extend-exclude="_vendor" mcap-ros2-support && "$VENV/bin/isort" --check-only mcap-ros2-support
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network and Git LFS files are not downloaded. Run the tests with the venv's python, not with uv run. If a test needs an LFS file, or pyright cannot start, say it was not run.
+- Read AGENTS.md first and follow it. Do not add dependencies.
+- Prove it first. Write tests in the existing test files under python/mcap-ros2-support/tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: mcap-ros2-duration-type
+  repo: foxglove/mcap
+  type: bugfix
+  title: ROS 2 Duration fields are decoded as builtin_interfaces/Time when the schema has no nested definition
+  description: >-
+    In python/mcap-ros2-support/mcap_ros2/_dynamic.py, generate_dynamic and serialize_dynamic register the built-in fallback for
+    "builtin_interfaces/Duration" as TimeDefinition. The byte layout is the same (int32 sec, uint32 nanosec), so the values are
+    right, but a decoded Duration gets the class name "Time" and _type "builtin_interfaces/Time", and prints as Time(...).
+    When a message has both kinds of field, both values share one generated class. When the schema does include a
+    "MSG: builtin_interfaces/Duration" section, the same field decodes correctly as Duration, so the result depends on how the
+    file was written.
+  acceptance:
+  - A Duration field in a schema without a nested definition decodes to a class named Duration whose _type is builtin_interfaces/Duration, with a test that fails without the change
+  - In a message with a Time and a Duration field, each keeps its own type and the two do not share a class
+  - The encoded bytes for Time and Duration are unchanged, and schemas that do include a definition still use it
+  max_budget_usd: 2

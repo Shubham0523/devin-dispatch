@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -505,6 +506,23 @@ def _git(args: list[str], cwd: Path, check: bool = True, strip: bool = True) -> 
     return r.stdout.strip() if strip else r.stdout
 
 
+# git's own settings for "leave Git LFS files as pointers". Needed when a user's git config names git-lfs but the program
+# is not installed: the checkout then fails. Given to `clone`, they stay in that repo's config only.
+NO_LFS = [arg for name, value in (("smudge", ""), ("clean", ""), ("process", ""), ("required", "false"))
+          for arg in ("-c", f"filter.lfs.{name}={value}")]
+
+
+def clone_repo(url: str, dest: Path) -> None:
+    """Clone url into dest, which must not exist. A failed clone leaves nothing behind for the next run to pick up."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    lfs = [] if shutil.which("git-lfs") else NO_LFS
+    try:
+        _git(["clone", "--quiet", *lfs, url, str(dest)], cwd=dest.parent)
+    except RuntimeError:
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
+
+
 RUNNING: set[int] = set()  # process groups of agents started here and not finished yet
 
 
@@ -585,8 +603,7 @@ class ClaudeCodeBackend:
             raise FileExistsError(f"worktree {worktree} already exists; remove it to re-run this task")
         with self._locks.setdefault(task.repo, threading.Lock()):
             if not base.exists():
-                repo_dir.mkdir(parents=True, exist_ok=True)
-                _git(["clone", "--quiet", self.repo_url(task.repo), str(base)], cwd=repo_dir)
+                clone_repo(self.repo_url(task.repo), base)
             else:
                 _git(["fetch", "--quiet", "origin"], cwd=base)
             if task.replay:

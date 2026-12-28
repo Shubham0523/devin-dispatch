@@ -24,7 +24,7 @@ from typing import Any
 
 import yaml
 
-from .backends import _git
+from .backends import _git, clone_repo
 
 TEST_FILE = re.compile(r"(^|/)tests?/(.*/)?test_[^/]*\.py$")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -107,8 +107,7 @@ def ensure_base(workdir: Path, repo: str) -> Path:
     repo_dir = workdir / repo.replace("/", "__")
     base = repo_dir / "base"
     if not base.exists():
-        repo_dir.mkdir(parents=True, exist_ok=True)
-        _git(["clone", "--quiet", f"https://github.com/{repo}.git", str(base)], cwd=repo_dir)
+        clone_repo(f"https://github.com/{repo}.git", base)
     else:
         _git(["fetch", "--quiet", "origin"], cwd=base)
     return base

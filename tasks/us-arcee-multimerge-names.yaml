@@ -1,0 +1,29 @@
+setup:
+- uv venv -q --python 3.11 "$VENV" && uv pip install -q --python "$VENV/bin/python" -e '.[test]' "ruff==0.14.2"
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/test_multimerge.py tests/test_modelref.py tests/test_config_parameters.py 2>&1'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network, so tests that download models or tokenizers cannot run; say which were not run. Use the venv's python.
+- Prove it first. Write tests in a new file tests/test_multimerge.py that fail on the current code for the reasons described, then make the smallest change that makes them pass. Test load_config and make_tasks directly; no model files are needed.
+- New files start with the same licence header, with the same copyright holder and year, as the other files in tests.
+- Read CONTRIBUTING.md and .pre-commit-config.yaml, and format with the tools and settings they name.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: mergekit-multimerge-names
+  repo: arcee-ai/mergekit
+  type: bugfix
+  title: mergekit-multi rewrites settings that happen to equal an intermediate merge's name
+  description: >-
+    patched_config in mergekit/scripts/multimerge.py replaces references to intermediate merges with their paths. It walks the
+    dumped configuration and replaces every string that equals a merge name, not only model references. A config whose
+    intermediate merge is named "linear" and uses merge_method linear gets merge_method "<intermediate dir>/linear" and a
+    dependency on itself, so mergekit-multi stops with "Circular dependency detected involving linear". An intermediate merge
+    named "chatml" turns chat_template chatml into a path, and one named "base" or "union" turns tokenizer_source base, or
+    tokenizer source union, into a model reference. These keywords have a fixed meaning in a merge configuration.
+  acceptance:
+  - A merge named after its own merge method loads with merge_method unchanged and no dependency on itself, and make_tasks accepts it, with tests that fail without the change
+  - chat_template, dtype, merge_method and the tokenizer keywords base and union are never rewritten, whatever the merges are named
+  - Every real model reference to an intermediate merge is still replaced and counted as a dependency, including models, slices sources, modules, base_model, a tokenizer source that names a merge which is not a keyword, and a token's embedding source; a lora or revision on the reference is kept
+  - A genuine circular dependency still raises
+  max_budget_usd: 2
