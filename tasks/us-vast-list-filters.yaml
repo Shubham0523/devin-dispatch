@@ -1,0 +1,26 @@
+setup:
+- uv venv -q --python 3.12 "$VENV" && uv pip install -q --python "$VENV/bin/python" -e . pytest
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/api/test_query.py tests/test_unparse_query.py tests/test_georegions.py 2>&1'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. The tests in the verify command run offline; if others need a network, say they were not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- 'Keep the change to one topic: parse_query in vastai/api/query.py, with tests in tests/api/test_query.py. Open pull request 521 changes how other fields are handled in the same function, so keep the diff small. Leave vast.py alone, it is deprecated.'
+tasks:
+- id: vast-list-filters
+  repo: vast-ai/vast-cli
+  type: bugfix
+  title: Search filters with in or notin crash for RAM, duration and driver version
+  description: >-
+    parse_query in vastai/api/query.py turns "gpu_ram>=24" into a value in MB by multiplying with field_multiplier, and turns a dotted driver version into a number with numeric_version.
+    Both steps expect one value. With the documented in and notin operators the value is a list. "gpu_ram in [24,48]" stops with
+    TypeError float() argument must be a string or a real number, not 'list', and so do cpu_ram, gpu_total_ram and duration. "driver_version in [535.86.05,550.54.15]"
+    is sent to numeric_version as one string, which prints "Invalid version string format" and then stops with AttributeError 'NoneType' object has no attribute 'split'.
+  acceptance:
+  - 'gpu_ram in [24,48] gives {"gpu_ram" in [24000.0, 48000.0]}, and notin, cpu_ram, gpu_total_ram and duration work the same way, with tests that fail without the change'
+  - 'driver_version in [535.86.05,550.54.15] gives the numbers that the single value form gives for each version, and a list of versions that are already numbers still works'
+  - 'Every query that works today gives the same result, with single values, quoted names and gpu_name lists covered by tests'
+  - 'A list with an item that is not a number, or not a valid version, gives a ValueError that names the field, and not a TypeError or AttributeError'
+  max_budget_usd: 2

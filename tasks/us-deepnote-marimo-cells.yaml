@@ -1,0 +1,29 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts
+verify:
+- 'pnpm exec vitest run packages/convert --coverage.enabled=false 2>&1'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. The tests in the verify command run offline; if others need a network, say they were not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- 'Keep the change to one topic: parseMarimoFormat in packages/convert/src/marimo-to-deepnote.ts, with tests in packages/convert/src/marimo-to-deepnote.test.ts. Open pull requests 706, 716 and 721 change how mo.md and mo.sql strings are read and how export works, so leave those parts alone.'
+- 'Run the type check and the linter for the files you touch (see AGENTS.md at the root for the commands) and say what they printed.'
+tasks:
+- id: deepnote-marimo-cells
+  repo: deepnote/deepnote
+  type: bugfix
+  title: Importing a marimo notebook silently loses async cells, the setup block and class cells
+  description: >-
+    parseMarimoFormat in packages/convert/src/marimo-to-deepnote.ts finds cells with one regular expression that only matches @app.cell or @app.function followed by "def". Marimo also writes
+    "async def" for a cell with a top level await and for async functions, a "with app.setup:" block for shared imports and constants, and @app.class_definition for a class. None of those match.
+    An async cell disappears without a message, together with its code. A setup block before the first cell disappears too, so the imports of the whole notebook are gone. A class cell that follows
+    a normal cell is swallowed by it, with the decorator, and its body loses its indentation, so the result is not valid Python. The end of a cell is also found by searching for the decorators anywhere, so a line such as
+    if __name__ inside a cell cuts it short.
+  acceptance:
+  - 'An async cell is imported with its code, dependencies and exports like a normal cell, and an async @app.function keeps "async def", with tests that fail without the change'
+  - 'A with app.setup block (also with arguments, such as app.setup(hide_code=True)) becomes a code cell with its code dedented, in its place in the notebook'
+  - 'An @app.class_definition cell becomes a code cell with the class, indentation kept, and does not end up inside the cell before it'
+  - 'A cell ends only at the next top level marimo construct, so an indented "if __name__" line or the text "@app.cell" in a string inside a cell does not cut it, while the final if __name__ block of the file is still left out'
+  - 'Existing tests pass unchanged. If marimo has other constructs that would still be lost, say which in the notes'
+  max_budget_usd: 2

@@ -52,7 +52,7 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 The list updates itself every 15 minutes from GitHub ([how](devin_dispatch/prs.py)). More are waiting for review: [open pull requests](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Aopen+created%3A%3E%3D2026-12-01). Claude Code wrote the fixes. For the newest ones it also did the review and opened the pull requests, with my go-ahead.
 
 **What the runs showed:**
-- The agent's own word on whether the tests pass was right in 80 of 108 checked runs. It said "pass" wrongly 2 times and was too cautious 26 times. That is why the tool runs the tests itself.
+- The agent's own word on whether the tests pass was right in 83 of 111 checked runs. It said "pass" wrongly 2 times and was too cautious 26 times. That is why the tool runs the tests itself.
 - "Tests pass" is not the whole story either. The Browserless fix passed every check and still broke one case, which the agent had mentioned in its notes. The tool now prints those notes next to the result ([details](pilot/us-browserless-claude-code/REVIEW.md)).
 - On 10 bugs that dask had already fixed, the agent solved 3, scored by dask's own tests ([details](pilot/dask-replay-10-claude-code/RESULTS.md)).
 - Finding work that is free to take is harder than writing the fix: only 66 of 2,753 recent issues were ([details](pilot/scout-2026-12-08/RESULTS.md)).
@@ -62,7 +62,7 @@ Every run is on the [dashboard](dashboard/index.html) (download it and open it i
 ## How it works
 
 1. **Describe the task** in a small file: which repo, what to do, and how to run its tests. The tool first checks that the repo accepts outside pull requests and that its tests can start.
-2. **The agent works on a private copy.** It can edit and test, but it is blocked from pushing code or opening pull requests.
+2. **The agent works on a private copy.** It is told which lint, format, type and spelling checks the project has. It can edit and test, but it is blocked from pushing code or opening pull requests.
 3. **The tool runs the project's tests itself** and ignores failures that were there before.
 4. **It asks for proof.** A new test must fail on the old code and pass on the new code.
 5. **It looks for duplicates**, in case someone already has a fix open.
@@ -74,7 +74,7 @@ You need [uv](https://docs.astral.sh/uv/) and a logged-in [Claude Code](https://
 
 ```bash
 uv sync
-uv run pytest    # 161 tests, no network needed
+uv run pytest    # 163 tests, no network needed
 
 # Preview the instructions the agent would get
 uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code --dry-run

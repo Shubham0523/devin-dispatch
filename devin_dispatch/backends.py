@@ -213,6 +213,39 @@ _DID_NOT_RUN = (None, 126, 127)  # timed out, not executable, command not found
 _CANNOT_START = re.compile(r"ImportError while loading conftest|No module named pytest\b")
 
 
+_CHECK_NAME = re.compile(r"(?:^|[:_-])(?:lint\w*|format|fmt|prettier|spell\w*|type-?check\w*|check|style\w*)(?:$|[:_-])", re.I)
+_CHANGES_FILES = re.compile(r"(?:^|[:_-])(?:fix|write)(?:$|[:_-])", re.I)
+
+
+def project_checks(root: Path) -> list[str]:
+    """The project's own lint, format, type and spelling checks, by the names its files give them."""
+    found = []
+    try:
+        package = json.loads((root / "package.json").read_text())
+        scripts = package.get("scripts") if isinstance(package, dict) else None
+        found += [f"package.json script `{n}`" for n, cmd in (scripts if isinstance(scripts, dict) else {}).items()
+                  if _CHECK_NAME.search(n) and not _CHANGES_FILES.search(n) and not re.search(r"--(?:write|fix)\b", str(cmd))]
+    except (OSError, ValueError):
+        pass
+    try:
+        targets = re.findall(r"^([\w-]+)\s*::?(?!=)", (root / "Makefile").read_text(), re.M)
+        found += [f"Makefile target `{n}`" for n in dict.fromkeys(targets)
+                  if _CHECK_NAME.search(n) and not _CHANGES_FILES.search(n)]
+    except (OSError, ValueError):
+        pass
+    if (root / ".pre-commit-config.yaml").is_file():
+        found.append("the hooks in `.pre-commit-config.yaml`")
+    return found
+
+
+def checks_note(root: Path) -> str:
+    found = project_checks(root)
+    if not found:
+        return ""
+    return ("\n\nThis project has its own checks: " + ", ".join(found) + ". Run the ones that cover the files you changed, "
+            "on those files if you can, and name any you could not run.")
+
+
 def cannot_start(commands: list[str], cwd: Path, env: dict[str, str], timeout: float = 120) -> str | None:
     """Why a verify command can never pass here, or None. Run on the original code, before paying for an agent.
 
@@ -775,7 +808,7 @@ class ClaudeCodeBackend:
         setup_dirt = self._ignore_setup_artifacts(worktree)
 
         self._say(f"{task.id}: {self.name} is working")
-        out, timed_out, err, usage = self._run_claude(task.to_prompt(agent=self.name), worktree, env,
+        out, timed_out, err, usage = self._run_claude(task.to_prompt(agent=self.name) + checks_note(worktree), worktree, env,
                                                task.max_budget_usd or self.budget_usd, task.agent_env(venv))
 
         if _git(["status", "--porcelain"], cwd=worktree):

@@ -10,7 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from devin_dispatch.backends import ALLOWED_TOOLS, DISALLOWED_TOOLS, ClaudeCodeBackend, classify_claude
+from devin_dispatch.backends import (
+    ALLOWED_TOOLS, DISALLOWED_TOOLS, ClaudeCodeBackend, checks_note, classify_claude, project_checks,
+)
 from devin_dispatch.report import summarise, to_markdown
 from devin_dispatch.runner import run_all
 from devin_dispatch.tasks import Task, load_tasks
@@ -567,3 +569,21 @@ def test_variables_in_front_of_test_commands_are_set_for_the_agent(env):
 
 def test_no_word_about_variables_when_there_are_none():
     assert "already set" not in task(verify=["pytest -q --opt=a"]).to_prompt(agent="claude-code")
+
+
+def test_project_checks_reads_the_names_a_project_gives_them(tmp_path):
+    assert project_checks(tmp_path) == [] and checks_note(tmp_path) == ""
+    scripts = ["test", "build", "spell-check", "spell-check:fix", "typecheck", "prettier:check", "lintAndFormat", "checkout"]
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {**{n: "x" for n in scripts}, "format": "prettier --write ."}}))
+    (tmp_path / "Makefile").write_text("CHECK := 1\nlint::\n\tmypy\nformat-fix:\n\tblack .\ntest:\n\tpytest\n")
+    (tmp_path / ".pre-commit-config.yaml").write_text("repos: []\n")
+    assert project_checks(tmp_path) == [
+        "package.json script `spell-check`", "package.json script `typecheck`", "package.json script `prettier:check`",
+        "package.json script `lintAndFormat`", "Makefile target `lint`", "the hooks in `.pre-commit-config.yaml`"]
+    (tmp_path / "package.json").write_text("[]")
+    assert len(project_checks(tmp_path)) == 2
+
+
+def test_agent_is_told_about_the_projects_own_checks(env):
+    env["make"]("success", setup=["echo '{\"scripts\": {\"spell-check\": \"cspell\"}}' > package.json"]).run(task())
+    assert "package.json script `spell-check`" in json.loads(env["argv"].read_text())["prompt"]

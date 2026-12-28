@@ -1,0 +1,310 @@
+diff --git a/packages/convert/src/marimo-to-deepnote.test.ts b/packages/convert/src/marimo-to-deepnote.test.ts
+index 3cd6fd9..f5b617d 100644
+--- a/packages/convert/src/marimo-to-deepnote.test.ts
++++ b/packages/convert/src/marimo-to-deepnote.test.ts
+@@ -700,6 +700,177 @@ if __name__ == "__main__":
+     expect(app.cells[0].content).toBe('SELECT id, name FROM products')
+     expect(app.cells[0].exports).toEqual(['data'])
+   })
++
++  it('parses async cells with dependencies and exports', () => {
++    const content = `import marimo
++
++app = marimo.App()
++
++@app.cell
++def _():
++    import asyncio
++    return (asyncio,)
++
++@app.cell
++async def _(asyncio):
++    await asyncio.sleep(0)
++    result = 42
++    return (result,)
++
++@app.cell
++def _(result):
++    print(result)
++    return
++
++if __name__ == "__main__":
++    app.run()
++`
++    const app = parseMarimoFormat(content)
++
++    expect(app.cells).toHaveLength(3)
++    expect(app.cells[1]).toEqual({
++      cellType: 'code',
++      content: 'await asyncio.sleep(0)\nresult = 42',
++      functionName: '_',
++      dependencies: ['asyncio'],
++      exports: ['result'],
++    })
++    expect(app.cells[2].content).toBe('print(result)')
++  })
++
++  it('keeps async def for async @app.function', () => {
++    const content = `import marimo
++
++app = marimo.App()
++
++@app.function
++async def fetch(url):
++    return url
++
++if __name__ == "__main__":
++    app.run()
++`
++    const app = parseMarimoFormat(content)
++
++    expect(app.cells).toHaveLength(1)
++    expect(app.cells[0].cellType).toBe('code')
++    expect(app.cells[0].functionName).toBe('fetch')
++    expect(app.cells[0].content).toBe('async def fetch(url):\n    return url')
++  })
++
++  it('parses a with app.setup block as a dedented code cell in its place', () => {
++    const content = `import marimo
++
++app = marimo.App()
++
++with app.setup:
++    import numpy as np
++    if True:
++        SCALE = 2
++
++@app.cell
++def _():
++    x = np.ones(3) * SCALE
++    return (x,)
++
++if __name__ == "__main__":
++    app.run()
++`
++    const app = parseMarimoFormat(content)
++
++    expect(app.cells).toHaveLength(2)
++    expect(app.cells[0].cellType).toBe('code')
++    expect(app.cells[0].content).toBe('import numpy as np\nif True:\n    SCALE = 2')
++    expect(app.cells[0].hidden).toBeUndefined()
++    expect(app.cells[1].content).toBe('x = np.ones(3) * SCALE')
++  })
++
++  it('parses a with app.setup block with arguments', () => {
++    const content = `import marimo
++
++app = marimo.App()
++
++with app.setup(hide_code=True):
++    import pandas as pd
++
++@app.cell
++def _():
++    df = pd.DataFrame()
++    return (df,)
++`
++    const app = parseMarimoFormat(content)
++
++    expect(app.cells).toHaveLength(2)
++    expect(app.cells[0]).toEqual({ cellType: 'code', content: 'import pandas as pd', hidden: true })
++    expect(app.cells[1].content).toBe('df = pd.DataFrame()')
++  })
++
++  it('parses an @app.class_definition cell as its own code cell', () => {
++    const content = `import marimo
++
++app = marimo.App()
++
++@app.cell
++def _():
++    x = 1
++    return (x,)
++
++@app.class_definition
++class Point:
++    def __init__(self, x):
++        self.x = x
++
++@app.cell
++def _(x):
++    p = Point(x)
++    return
++
++if __name__ == "__main__":
++    app.run()
++`
++    const app = parseMarimoFormat(content)
++
++    expect(app.cells).toHaveLength(3)
++    expect(app.cells[0].content).toBe('x = 1')
++    expect(app.cells[0].exports).toEqual(['x'])
++    expect(app.cells[1]).toEqual({
++      cellType: 'code',
++      content: 'class Point:\n    def __init__(self, x):\n        self.x = x',
++      functionName: 'Point',
++    })
++    expect(app.cells[2].content).toBe('p = Point(x)')
++  })
++
++  it('ends a cell only at the next top level marimo construct', () => {
++    const content = `import marimo
++
++app = marimo.App()
++
++@app.cell
++def _():
++    template = "@app.cell"
++    if __name__ == "__main__":
++        print(template)
++    done = True
++    return (done,)
++
++@app.cell
++def _(done):
++    print(done)
++    return
++
++if __name__ == "__main__":
++    app.run()
++`
++    const app = parseMarimoFormat(content)
++
++    expect(app.cells).toHaveLength(2)
++    expect(app.cells[0].content).toBe(
++      'template = "@app.cell"\nif __name__ == "__main__":\n    print(template)\ndone = True'
++    )
++    expect(app.cells[0].exports).toEqual(['done'])
++    expect(app.cells[1].content).toBe('print(done)')
++  })
+ })
+ 
+ describe('convertMarimoAppToBlocks', () => {
+diff --git a/packages/convert/src/marimo-to-deepnote.ts b/packages/convert/src/marimo-to-deepnote.ts
+index 692427b..f9c123f 100644
+--- a/packages/convert/src/marimo-to-deepnote.ts
++++ b/packages/convert/src/marimo-to-deepnote.ts
+@@ -147,38 +147,88 @@ export function parseMarimoFormat(content: string): MarimoApp {
+   const titleMatch = /(?:marimo|mo)\.App\([^)]*title\s*=\s*["']([^"']+)["']/.exec(content)
+   const title = titleMatch?.[1]
+ 
+-  // Parse cells - look for @app.cell and @app.function decorated functions
+-  // This regex matches @app.cell or @app.function (with optional parameters) followed by def
++  // Split the file into segments at top level marimo constructs. A construct only counts
++  // at the start of a line, so indented code (such as an `if __name__` inside a cell) or
++  // an indented string mentioning `@app.cell` does not end a cell. The final
++  // `if __name__` block becomes its own segment, which matches nothing below and is skipped.
++  const boundaryRegex = /^(?:@app\.(?:cell|function|class_definition)\b|with[ \t]+app\.setup\b|if[ \t]+__name__\b)/gm
++  const segmentStarts = Array.from(content.matchAll(boundaryRegex), m => m.index)
++
++  // Matches a segment that is an @app.cell or @app.function (with optional parameters) followed by def
+   // Capture group 1: decorator type ('cell' or 'function')
+   // Capture group 2: decorator arguments (if any)
+-  // Capture group 3: function name
+-  // Capture group 4: function parameters
+-  // Capture group 5: function body
++  // Capture group 3: 'async' prefix (if any)
++  // Capture group 4: function name
++  // Capture group 5: function parameters
++  // Capture group 6: return type annotation (if any)
++  // Capture group 7: function body
+   const cellRegex =
+-    /@app\.(cell|function)(?:\(([^)]*)\))?\s*\n\s*def\s+(\w+)\s*\(([^)]*)\)\s*(?:->.*?)?\s*:\s*\n([\s\S]*?)(?=@app\.cell|@app\.function|if\s+__name__|$)/g
++    /^@app\.(cell|function)(?:\(([^)]*)\))?\s*\n\s*(async\s+)?def\s+(\w+)\s*\(([^)]*)\)\s*(->.*?)?\s*:\s*\n([\s\S]*)$/
++  // @app.class_definition: group 1 decorator arguments, group 2 the class (kept as written)
++  const classRegex = /^@app\.class_definition(?:\(([^)]*)\))?\s*\n([\s\S]*)$/
++  // with app.setup: group 1 arguments, group 2 the indented block
++  const setupRegex = /^with\s+app\.setup(?:\(([^)]*)\))?\s*:\s*\n([\s\S]*)$/
++
++  for (let segmentIndex = 0; segmentIndex < segmentStarts.length; segmentIndex++) {
++    const segment = content.slice(segmentStarts[segmentIndex], segmentStarts[segmentIndex + 1] ?? content.length)
++
++    const classMatch = classRegex.exec(segment)
++    if (classMatch) {
++      const classArgs = classMatch[1] || ''
++      const classBody = classMatch[2].trim()
++      if (classBody) {
++        const className = /^class\s+(\w+)/.exec(classBody)?.[1]
++        cells.push({
++          cellType: 'code',
++          content: classBody,
++          ...(className ? { functionName: className } : {}),
++          ...(/hide_code\s*=\s*True/.test(classArgs) ? { hidden: true } : {}),
++          ...(/disabled\s*=\s*True/.test(classArgs) ? { disabled: true } : {}),
++        })
++      }
++      continue
++    }
+ 
+-  let match: RegExpExecArray | null = cellRegex.exec(content)
++    const setupMatch = setupRegex.exec(segment)
++    if (setupMatch) {
++      const setupArgs = setupMatch[1] || ''
++      const setupLines = setupMatch[2].split('\n')
++      const firstSetupLine = setupLines.find(l => l.trim().length > 0)
++      const setupIndent = firstSetupLine ? (/^(\s*)/.exec(firstSetupLine)?.[1] ?? '') : ''
++      const setupBody = setupLines
++        .map(l => (l.startsWith(setupIndent) ? l.slice(setupIndent.length) : l))
++        .join('\n')
++        .trim()
++      if (setupBody) {
++        cells.push({
++          cellType: 'code',
++          content: setupBody,
++          ...(/hide_code\s*=\s*True/.test(setupArgs) ? { hidden: true } : {}),
++        })
++      }
++      continue
++    }
++
++    const match = cellRegex.exec(segment)
++    if (!match) {
++      continue
++    }
+ 
+-  while (match !== null) {
+     const decoratorType = match[1] // 'cell' or 'function'
+     const decoratorArgs = match[2] || ''
+-    const functionName = match[3]
+-    const params = match[4].trim()
+-    let body = match[5]
++    const asyncPrefix = match[3] ? 'async ' : ''
++    const functionName = match[4]
++    const params = match[5].trim()
++    const returnType = match[6] || ''
++    let body = match[7]
+ 
+     // @app.function creates a reusable function, convert to code cell
+     const isAppFunction = decoratorType === 'function'
+ 
+     // For @app.function, reconstruct the full function definition
+     if (isAppFunction) {
+-      // Get the return type if present (captured separately)
+-      const returnTypeMatch = /@app\.function(?:\([^)]*\))?\s*\n\s*def\s+\w+\s*\([^)]*\)\s*(->.*?)?\s*:/.exec(
+-        content.slice(match.index)
+-      )
+-      const returnType = returnTypeMatch?.[1] || ''
+-
+       // Reconstruct the function definition
+-      const funcDef = `def ${functionName}(${params})${returnType}:\n${body}`
++      const funcDef = `${asyncPrefix}def ${functionName}(${params})${returnType}:\n${body}`
+ 
+       cells.push({
+         cellType: 'code',
+@@ -188,7 +238,6 @@ export function parseMarimoFormat(content: string): MarimoApp {
+         disabled: /disabled\s*=\s*True/.test(decoratorArgs),
+       })
+ 
+-      match = cellRegex.exec(content)
+       continue
+     }
+ 
+@@ -324,8 +373,6 @@ export function parseMarimoFormat(content: string): MarimoApp {
+         ...(disabled ? { disabled } : {}),
+       })
+     }
+-
+-    match = cellRegex.exec(content)
+   }
+ 
+   return {
