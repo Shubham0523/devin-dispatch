@@ -1,0 +1,26 @@
+setup:
+- uv venv -q --python 3.11 "$VENV" && uv pip install -q --python "$VENV/bin/python" -r requirements.txt -e . && uv pip install -q --python "$VENV/bin/python" pytest pyfakefs responses
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/components/util/test_live_utils.py tests/commands/test_live.py tests/commands/cloud/live 2>&1'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network and no Docker. Run only the test files named in the verify command; say the others were not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- Keep the change to one topic. Do not touch cash balances or anything outside lean/components/util/live_utils.py and tests.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: quantconnect-fractional-holdings
+  repo: QuantConnect/lean-cli
+  type: bugfix
+  title: Initial live holdings lose the fractional part of the quantity
+  description: >-
+    lean/components/util/live_utils.py turns the quantity of an initial holding into an int in three places. LEAN's Holding.Quantity is a
+    decimal, and crypto positions are usually fractional. In _configure_initial_holdings_interactively, reusing the last portfolio runs
+    int(holding["Quantity"]), so a previous holding of 0.3 BTCUSD is silently offered and deployed as 0, and 1.75 becomes 1. The manual
+    prompt uses type=int and rejects 0.3. In configure_initial_holdings, --live-holdings "BTCUSD:BTCUSD 2XR:0.3:64778.92" fails with
+    "invalid literal for int()". Both lean live deploy and lean cloud live deploy use these functions.
+  acceptance:
+  - A fractional quantity is kept in all three paths (last portfolio, manual prompt, --live-holdings), including negative ones, with tests that fail without the change
+  - Whole quantities are still passed on as an int (1, not 1.0), whether they arrive as 1, 1.0 or "1", so the request and the config do not change for them
+  - A quantity that is not a number, nan or infinity is still rejected with an error
+  max_budget_usd: 2

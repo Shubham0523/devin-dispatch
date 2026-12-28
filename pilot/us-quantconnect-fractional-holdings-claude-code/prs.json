@@ -1,0 +1,6 @@
+{
+  "quantconnect-fractional-holdings": {
+    "url": "https://github.com/QuantConnect/lean-cli/pull/827",
+    "pr_state": "open"
+  }
+}

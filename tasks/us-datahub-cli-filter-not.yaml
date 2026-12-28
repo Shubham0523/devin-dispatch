@@ -1,0 +1,26 @@
+setup:
+- uv venv -q --python 3.11 "$VENV" && uv pip install -q --python "$VENV/bin/python" acryl-datahub pytest ruff
+verify:
+- 'SP=$("$VENV/bin/python" -c "import datahub,os;print(os.path.dirname(datahub.__file__))"); cp metadata-ingestion/src/datahub/cli/search_filter_parser.py "$SP/cli/search_filter_parser.py" && "$VENV/bin/python" -m pytest -q -p no:cacheprovider --noconftest -c /dev/null --rootdir . metadata-ingestion/tests/unit/cli/test_search_filter_parser.py 2>&1'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network and no Gradle build. The verify command copies the parser over the installed datahub package and runs its test file; test it the same way and run no other tests.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- Change only metadata-ingestion/src/datahub/cli/search_filter_parser.py and metadata-ingestion/tests/unit/cli/test_search_filter_parser.py. Run ruff format and ruff check on both.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: datahub-cli-filter-not
+  repo: datahub-project/datahub
+  type: bugfix
+  title: datahub search rejects NOT in front of a group that contains OR or env
+  description: >-
+    The filter grammar in metadata-ingestion/src/datahub/cli/search_filter_parser.py allows NOT before a parenthesised expression, but
+    "NOT (platform = snowflake OR platform = bigquery)" and "NOT (env = DEV AND platform = snowflake)" fail with "Cannot negate a filter
+    with multiple OR clauses [not yet supported]". So does "NOT env IS NOT NULL". _negate_filter only handles a bare env filter. The copy of this parser in
+    packages/datahub-core-mcp-tools/src/datahub_core_mcp_tools/search_filter_parser.py already solves it by pushing the NOT inward with
+    De Morgan's laws; bring the same _negate_filter (and its use in _make_negated_filter) here.
+  acceptance:
+  - The three filters above parse and compile to the right clauses, checked against an evaluation of the filter over sample entities, with tests that fail without the change
+  - Nested groups and double NOT also work
+  - Filters that worked before compile to the same result
+  max_budget_usd: 2

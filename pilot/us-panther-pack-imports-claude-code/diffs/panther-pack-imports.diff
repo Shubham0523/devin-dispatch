@@ -1,0 +1,200 @@
+diff --git a/panther_analysis_tool/util.py b/panther_analysis_tool/util.py
+index 8923fdc..6df0878 100644
+--- a/panther_analysis_tool/util.py
++++ b/panther_analysis_tool/util.py
+@@ -1,3 +1,4 @@
++import ast
+ import logging
+ import os
+ import re
+@@ -189,27 +190,27 @@ def get_spec_id(spec: dict) -> str:
+ 
+ def get_imports(spec: dict, path: Union[str, Path, os.PathLike]) -> set[str]:
+     """Checks if an analysis item has a Python file, and if so, what Python imports are used.
+-    'path' is the directory where this item resides."""
+-    # Define some useful regex expressions
+-    pattern_import = re.compile(r"(?:from (\w+) import \w+)|(?:import (\w+))")
+-    pattern_block_comment = re.compile(r'"{3}.*?"{3}', flags=re.DOTALL)
+-    pattern_line_comment = re.compile(r"#.*?\n")
++    'path' is the directory where this item resides.
+ 
+-    imports = set()  # Holds the set of imports
++    Returns the top level module name of every absolute import anywhere in the file. Relative
++    imports are skipped, since they cannot name a global helper."""
++    imports: set[str] = set()  # Holds the set of imports
+     if spec.get("Filename", "").endswith(".py"):
+         pyfile = Path(path) / spec["Filename"]
+         with pyfile.open("r") as file_:
+             contents = file_.read()
+-            contents = pattern_block_comment.sub("", contents)
+-            contents = pattern_line_comment.sub("", contents)
+-            matches = pattern_import.finditer(contents)
+-            for match in matches:
+-                # Extract module name
+-                for module_name in match.groups():
+-                    if module_name is not None:
+-                        # Handle nested imports
+-                        module_name = module_name.split(".")[0]
+-                        imports.add(module_name)
++        try:
++            tree = ast.parse(contents, filename=str(pyfile))
++        except (SyntaxError, ValueError) as err:
++            # A file that does not parse cannot run, so its imports are unknown. Warn and report
++            # no imports rather than abort the whole check; the file fails when it is tested.
++            logging.warning("Could not parse %s to find its imports: %s", pyfile, err)
++            return imports
++        for node in ast.walk(tree):
++            if isinstance(node, ast.Import):
++                imports.update(alias.name.split(".")[0] for alias in node.names)
++            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
++                imports.add(node.module.split(".")[0])
+ 
+     return imports
+ 
+diff --git a/tests/unit/panther_analysis_tool/test_check_packs.py b/tests/unit/panther_analysis_tool/test_check_packs.py
+index 1cc18cd..faa187d 100644
+--- a/tests/unit/panther_analysis_tool/test_check_packs.py
++++ b/tests/unit/panther_analysis_tool/test_check_packs.py
+@@ -173,3 +173,45 @@ class TestCheckPacks(unittest.TestCase):
+             assert "excluded tags are not allowed in packs" in res
+             assert "Test.ExcludedTag.Rule" in res
+             assert "no pack" in res
++
++    def test_missing_global_imported_with_parentheses(self) -> None:
++        # A helper imported in black's multi-line parenthesized form must still be detected
++        import tempfile
++
++        with tempfile.TemporaryDirectory() as tmpdir:
++            root = Path(tmpdir)
++            for subdir in ("rules", "global_helpers", "packs"):
++                (root / subdir).mkdir()
++            (root / "global_helpers/okta_helpers.yml").write_text(
++                "AnalysisType: global\nGlobalID: panther_okta_helpers\nFilename: okta_helpers.py\n"
++            )
++            (root / "global_helpers/okta_helpers.py").write_text(
++                "def okta_alert_context(event):\n    return {}\n"
++            )
++            (root / "rules/okta_rule.yml").write_text(
++                "AnalysisType: rule\n"
++                "Filename: okta_rule.py\n"
++                "RuleID: Test.Okta.Parens\n"
++                "Enabled: true\n"
++                "Severity: Low\n"
++                "LogTypes:\n  - Okta.SystemLog\n"
++            )
++            (root / "rules/okta_rule.py").write_text(
++                "from panther_okta_helpers import (\n"
++                "    okta_alert_context,\n"
++                ")\n\n\n"
++                "def rule(event):\n"
++                "    return True\n"
++            )
++            (root / "packs/okta.yml").write_text(
++                "AnalysisType: pack\n"
++                "PackID: Test.Okta.Pack\n"
++                "DisplayName: Okta Pack\n"
++                "PackDefinition:\n  IDs:\n    - Test.Okta.Parens\n"
++            )
++
++            exit_code, res = check_packs(tmpdir)
++
++            assert exit_code == 1, res
++            assert "okta.yml" in res
++            assert "panther_okta_helpers" in res
+diff --git a/tests/unit/panther_analysis_tool/test_util.py b/tests/unit/panther_analysis_tool/test_util.py
+index b6bc215..fa8b39c 100644
+--- a/tests/unit/panther_analysis_tool/test_util.py
++++ b/tests/unit/panther_analysis_tool/test_util.py
+@@ -1,4 +1,7 @@
++import tempfile
++import textwrap
+ import unittest
++from pathlib import Path
+ from unittest import mock
+ 
+ import responses
+@@ -216,3 +219,84 @@ class TestBatched(unittest.TestCase):
+             self.assertEqual(len(list(batch)), n)
+         # Confirm the last batch has the expected number of entries
+         self.assertEqual(len(list(batches[-1])), modulo)
++
++
++class TestGetImports(unittest.TestCase):
++    def get_imports_from_source(self, source: str) -> set:
++        with tempfile.TemporaryDirectory() as tmpdir:
++            (Path(tmpdir) / "item.py").write_text(textwrap.dedent(source))
++            return pat_utils.get_imports({"Filename": "item.py"}, tmpdir)
++
++    def test_simple_imports(self):
++        source = """
++            import json
++            from panther_base_helpers import deep_get
++        """
++        self.assertEqual(self.get_imports_from_source(source), {"json", "panther_base_helpers"})
++
++    def test_parenthesized_from_import(self):
++        source = """
++            from panther_okta_helpers import (
++                okta_alert_context,
++                okta_other_helper,
++            )
++        """
++        self.assertEqual(self.get_imports_from_source(source), {"panther_okta_helpers"})
++
++    def test_star_import(self):
++        self.assertEqual(
++            self.get_imports_from_source("from panther_okta_helpers import *\n"),
++            {"panther_okta_helpers"},
++        )
++
++    def test_comma_separated_imports(self):
++        self.assertEqual(
++            self.get_imports_from_source("import json, panther_okta_helpers\n"),
++            {"json", "panther_okta_helpers"},
++        )
++
++    def test_dotted_imports_return_top_level_module(self):
++        source = """
++            from pkg.mod import name
++            import other.sub.mod as alias
++        """
++        self.assertEqual(self.get_imports_from_source(source), {"pkg", "other"})
++
++    def test_import_inside_function(self):
++        source = """
++            def rule(event):
++                from panther_okta_helpers import okta_alert_context
++                import panther_base_helpers
++                return True
++        """
++        self.assertEqual(
++            self.get_imports_from_source(source), {"panther_okta_helpers", "panther_base_helpers"}
++        )
++
++    def test_strings_docstrings_and_comments_are_ignored(self):
++        source = """
++            '''Docstring: from docstring_mod import name'''
++            # from comment_mod import name
++            import json  # import trailing_comment_mod
++
++            def title(event):
++                return "please import string_mod"
++        """
++        self.assertEqual(self.get_imports_from_source(source), {"json"})
++
++    def test_relative_imports_are_ignored(self):
++        source = """
++            from . import sibling
++            from .helpers import name
++            from ..pkg import other
++        """
++        self.assertEqual(self.get_imports_from_source(source), set())
++
++    def test_unparseable_file_logs_and_returns_empty(self):
++        with self.assertLogs(level="WARNING") as logs:
++            result = self.get_imports_from_source("from panther_okta_helpers import (\n")
++        self.assertEqual(result, set())
++        self.assertIn("item.py", logs.output[0])
++
++    def test_non_python_item(self):
++        self.assertEqual(pat_utils.get_imports({"Filename": "item.sql"}, "."), set())

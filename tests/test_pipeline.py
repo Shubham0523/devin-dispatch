@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -125,6 +126,11 @@ def test_prompt_contains_scope_and_rules():
     assert "https://github.com/acme/widgets" in p
     assert "Done means:\n- tests pass" in p
     assert "stop and explain instead of guessing" in p
+
+
+def test_prompt_names_the_verify_commands_but_not_a_replays_hidden_tests():
+    assert "- `pytest -q tests/test_a.py`" in replace(task("p"), verify=["pytest -q tests/test_a.py"]).to_prompt()
+    assert "test_a.py" not in replace(task("p"), verify=["pytest -q tests/test_a.py"], replay={"base_sha": "0"}).to_prompt()
 
 
 def test_unquoted_rule_with_colon_is_rejected(tmp_path):

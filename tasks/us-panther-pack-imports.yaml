@@ -1,0 +1,27 @@
+setup:
+- uv venv -q --python 3.11 "$VENV" && uv pip install -q --python "$VENV/bin/python" -r requirements.txt -e . && uv pip install -q --python "$VENV/bin/python" pytest pytest-cov pyfakefs moto responses nose parameterized black isort mypy pylint pytest-asyncio types-python-dateutil types-PyYAML types-requests
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider --no-cov tests/unit/panther_analysis_tool/test_check_packs.py tests/unit/panther_analysis_tool/test_util.py 2>&1'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. The two test files in the verify command run offline; if others need a network, say they were not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- Keep the change to one topic, in get_imports in panther_analysis_tool/util.py and its tests. Do not change version numbers. Run black and isort on the files you touch.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: panther-pack-imports
+  repo: panther-labs/panther_analysis_tool
+  type: bugfix
+  title: check-packs misses helpers that a detection imports with parentheses
+  description: >-
+    check-packs uses get_imports in panther_analysis_tool/util.py to find the global helpers a detection needs, and reports those that a pack
+    leaves out. get_imports searches the source with a regex that only knows "from x import name" and "import x". It returns nothing for
+    "from panther_okta_helpers import (" followed by names on their own lines, which is how black formats a long import, and nothing for
+    "from x import *". For "import json, panther_okta_helpers" it returns only json, for "from pkg.mod import name" it returns name, and it
+    counts the word import inside a string. So check-packs says packs are up to date when a helper is missing. The standard ast module gives the right answer.
+  acceptance:
+  - get_imports returns the top level module for every absolute import form above, including imports inside functions, with tests that fail without the change
+  - A check_packs test shows a pack that omits a helper imported with parentheses is now reported
+  - Text in strings, docstrings and comments is not counted, and a relative import does not add a name
+  - A Python file that does not parse does not crash check-packs with a traceback; say in the code or notes what happens instead and why
+  max_budget_usd: 2

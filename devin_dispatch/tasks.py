@@ -109,6 +109,9 @@ class Task:
             lines.append(f"- These variables are already set in your shell: {', '.join(preset)}. Don't put them in front "
                          "of a command; that form can be refused.")
         lines += [f"- {rule.replace('{agent_name}', agent_name)}" for rule in self.extra_rules]
+        if self.verify and not self.replay:  # in a replay these name the hidden tests
+            lines += ["", "Verify commands, run on your commit when you finish. A new test counts only if one of them runs it:"]
+            lines += [f"- `{cmd}`" for cmd in self.verify]
         return "\n".join(lines)
 
 
