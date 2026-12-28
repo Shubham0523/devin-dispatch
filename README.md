@@ -52,7 +52,7 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 The list updates itself every 15 minutes from GitHub ([how](devin_dispatch/prs.py)). More are waiting for review: [open pull requests](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Aopen+created%3A%3E%3D2026-12-01). Claude Code wrote the fixes. For the newest ones it also did the review and opened the pull requests, with my go-ahead.
 
 **What the runs showed:**
-- The agent's own word on whether the tests pass was right in 78 of 105 checked runs. It said "pass" wrongly 2 times and was too cautious 25 times. That is why the tool runs the tests itself.
+- The agent's own word on whether the tests pass was right in 80 of 108 checked runs. It said "pass" wrongly 2 times and was too cautious 26 times. That is why the tool runs the tests itself.
 - "Tests pass" is not the whole story either. The Browserless fix passed every check and still broke one case, which the agent had mentioned in its notes. The tool now prints those notes next to the result ([details](pilot/us-browserless-claude-code/REVIEW.md)).
 - On 10 bugs that dask had already fixed, the agent solved 3, scored by dask's own tests ([details](pilot/dask-replay-10-claude-code/RESULTS.md)).
 - Finding work that is free to take is harder than writing the fix: only 66 of 2,753 recent issues were ([details](pilot/scout-2026-12-08/RESULTS.md)).
