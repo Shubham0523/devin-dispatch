@@ -1,0 +1,27 @@
+setup:
+- uv venv -q --python 3.12 "$VENV" && uv pip install -q --python "$VENV/bin/python" -e ".[test,dev]" ruff
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider mixpanel/flags 2>&1'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. The tests in the verify command run offline; if others need a network, say they were not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- 'Keep the change to one topic: _handle_response in mixpanel/flags/local_feature_flags.py, with tests in mixpanel/flags/test_local_feature_flags.py. Other open pull requests touch the runtime evaluation code in the same file; leave that alone. Do not edit the changelog or version. Run ruff check and ruff format on the files you touch.'
+tasks:
+- id: mixpanel-keep-flags
+  repo: mixpanel/mixpanel-python
+  type: bugfix
+  title: Local flags are all dropped when one definitions response cannot be parsed
+  description: >-
+    The local flags provider polls for definitions. When a poll gets an HTTP error, the exception is logged and the definitions already loaded stay in use. When a poll gets
+    a 200 whose body cannot be parsed, such as an HTML page from a proxy or one flag missing a field, _handle_response in mixpanel/flags/local_feature_flags.py logs
+    "Failed to parse flag definitions" and then still replaces the loaded definitions with an empty dict. Every flag then returns its fallback until a later poll succeeds,
+    so features switch off for everybody. It also logs that 0 definitions were fetched successfully, and marks flags as ready even if none was ever loaded,
+    although are_flags_ready is documented as saying whether the call was made successfully.
+  acceptance:
+  - 'After a good load, a 200 with a body that is not JSON, and a 200 with one malformed flag, both leave the earlier definitions in use, for the sync and the async fetch, with tests that fail without the change'
+  - 'A valid response with an empty flags list still clears the definitions, since that means the flags were removed'
+  - 'If the first response cannot be parsed, are_flags_ready stays False, matching what an HTTP error does, and a later good response makes it True'
+  - 'The failure is still logged and nothing is raised to the caller'
+  max_budget_usd: 2

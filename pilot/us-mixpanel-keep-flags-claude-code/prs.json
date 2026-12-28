@@ -1,0 +1,6 @@
+{
+  "mixpanel-keep-flags": {
+    "url": "https://github.com/mixpanel/mixpanel-python/pull/229",
+    "pr_state": "open"
+  }
+}

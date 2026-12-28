@@ -1,0 +1,27 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --frozen --python 3.12
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/api tests/tools 2>&1'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. The tests in the verify command run offline; if others need a network, say they were not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- 'Keep the change to one topic: src/dremioai/api/dremio/usage.py, with tests in a new tests/api/dremio/test_usage.py.'
+tasks:
+- id: dremio-usage-filters
+  repo: dremio/dremio-mcp
+  type: bugfix
+  title: BuildUsageReport asks for the last period every time and labels every row with the last project
+  description: >-
+    get_consolidated_usage in src/dremioai/api/dremio/usage.py asks for engine usage once per project usage row, each with its own start time, end time
+    and project id. get_usage builds those requests with params.model_copy(), which is shallow, so every copy shares one filter dict, and for_times and
+    for_project_id write into it. All the copies are built before any request runs, so every request carries the last row's period and every
+    result is labelled with the last project_id. With three project rows on three days the report asks for the third day three times and never asks for the first two.
+    The caller's own Params is changed as well.
+  acceptance:
+  - 'Each request made by get_usage for a list of usages carries that usage''s own start and end time, and each result row has that usage''s project_id, with tests that fail without the change'
+  - 'The same holds for a list of project_ids, and the Params object passed in is not changed by the call'
+  - 'A test covers get_consolidated_usage end to end with several project rows and a stubbed HTTP client'
+  - 'The filter text sent to Dremio does not change otherwise; if you see other problems in this file, list them in the notes and leave them'
+  max_budget_usd: 2

@@ -1,0 +1,26 @@
+setup:
+- uv venv -q --python 3.12 "$VENV" && uv pip install -q --python "$VENV/bin/python" -e . --group dev
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider --no-cov tests/unit/test_oncall_metrics.py tests/unit/test_oncall_shift_windows.py tests/unit/test_oncall_handoff.py tests/unit/test_shift_includes.py 2>&1'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- There is no outside network. The tests in the verify command run offline; if others need a network, say they were not run.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+- 'Keep the change to one topic: days_on_call in get_oncall_shift_metrics in src/rootly_mcp_server/tools/oncall.py, with tests in tests/unit/test_oncall_metrics.py. Run ruff check and ruff format on the files you touch. Do not edit CHANGELOG.md, release-please owns it.'
+tasks:
+- id: rootly-days-on-call
+  repo: rootlyhq/rootly-mcp-server
+  type: bugfix
+  title: days_on_call counts an extra day for a shift that ends at midnight
+  description: >-
+    get_oncall_shift_metrics counts the calendar days each shift spans, from the date of starts_at to the date of ends_at, both included. A shift that ends at
+    00:00 does not touch the day it ends on, but that day is counted. A single 24 hour shift from 2026-08-02T00:00 to 2026-08-03T00:00 reports days_on_call 2 with
+    total_hours 24, and a week from Monday 00:00 to Monday 00:00 reports 8 days. The tool is meant for comparing workload fairly, and somebody whose shifts hand over
+    at midnight looks busier than somebody whose shifts hand over at another hour. ends_at is exclusive elsewhere in this file (starts_at <= now < ends_at).
+  acceptance:
+  - 'A shift that ends exactly at midnight does not count the day it ends on, for one day and for a whole week, with tests that call the real tool and fail without the change'
+  - 'A shift that ends after midnight still counts both days, and back to back daily shifts for one person count each day once'
+  - 'The day is still taken in the offset the API sent, as today, and total_hours and shift_count do not change'
+  - 'Say in the notes what happens to a shift whose start and end are the same instant'
+  max_budget_usd: 2
