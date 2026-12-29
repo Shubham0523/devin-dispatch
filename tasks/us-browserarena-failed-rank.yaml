@@ -1,0 +1,23 @@
+setup:
+- cd web && npm ci --no-audit --no-fund
+verify:
+- cd web && npm test
+- cd web && npx tsc --noEmit
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md and AGENTS.md first and follow them. Change only web/lib/data.ts and tests under web/lib. Do not touch results, package.json or lock files. Reuse hasSuccessfulRuns and sortRanked from web/lib/ranking.ts.
+- 'Prove it first. Write failing tests through loadLeaderboard on a temporary results folder, in the style of web/lib/data-concurrency.test.ts, then make the smallest change that passes. No new dependencies.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: browserarena-failed-rank
+  repo: nottelabs/browserarena
+  type: bugfix
+  title: "The leaderboard API ranks providers whose every run failed first"
+  description: >-
+    GET /api/leaderboard/{percentile} returns loadLeaderboard's providers as they are. A provider whose every measured run failed has no timings, so its totals are 0, and sorting by latency puts it first with rank 1. On 2026-12-29 the live API lists SPECSTREAM and STEEL as joint rank 1 with totalTimeMs 0 and successRate 0, and the fastest provider that works, TILION, as rank 3. The website's table already avoids this with hasSuccessfulRuns and sortRanked in web/lib/ranking.ts, and the throughput leaderboard gives such a provider rank 0 after the ranked ones (rankBrowserThroughput). loadLeaderboard in web/lib/data.ts does neither, for any percentile and also for the price sort.
+  acceptance:
+  - loadLeaderboard lists providers with no successful run after all the others, for every sort key and percentile, and gives them rank 0 like rankBrowserThroughput
+  - The first provider with a successful run gets rank 1, and ties between providers with successful runs still share a rank
+  - Providers with no successful run stay in the result, with their failure information, in a stable order by name
+  - Order and ranks are unchanged when every provider has a successful run
+  max_budget_usd: 2

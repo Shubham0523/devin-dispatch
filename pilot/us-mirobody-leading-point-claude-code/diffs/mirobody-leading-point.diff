@@ -1,0 +1,244 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 448fb1ec..6e714284 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -47,6 +47,17 @@
+ 
+ ### Fixed
+ 
++- **A result printed without the zero before its point keeps its value.**
++  `numerals.DIGITS` needed a digit before the point, so the value-anywhere
++  fallback of `parse_value_unit` took the digits after it and dropped the
++  point, the sign and the comparator: `.5 mg/dL` was stored as 5.0,
++  `<.01 ng/mL` as 1.0, `-.5 mmol/L` as plus 5.0. It dropped a typographic
++  minus the same way, so a base excess printed `−2.5 mmol/L` was plus 2.5.
++  With the unit in its own column these values were text with no number,
++  and a range such as `.5-1.5`, `<.5` or `−2.0–2.0` was no range. How to
++  tell: `standardize.parse_value("<.01 ng/mL")` gives `<` 0.01 ng/mL,
++  `parse_value("−2.5", "mmol/L")` gives -2.5, `parse_range(".5-1.5")` gives
++  `(0.5, 1.5)`, and `parse_value_unit("No.5 mg")` gives no value.
+ - **An argument an MCP call leaves out takes the tool's own default (#485).**
+   `call_tool` started every call from the `{name: None}` list that
+   `parse_function` builds, so a parameter the caller omitted was passed
+diff --git a/mirobody/kernel/units/normalize.py b/mirobody/kernel/units/normalize.py
+index cd5e547c..58cbac41 100644
+--- a/mirobody/kernel/units/normalize.py
++++ b/mirobody/kernel/units/normalize.py
+@@ -108,8 +108,9 @@ def _clean(s: str) -> str:
+ # Canonical UCUM forms that legitimately start with digits (``10*9/L``,
+ # ``10*12/L``) hit the alias table before this pattern runs, so they're not
+ # clobbered. A comma in the number is read by :func:`.numerals.plain`; an
+-# exponent is already in the number, put there by :func:`written_out`.
+-_VALUE_PREFIX = re.compile(rf"^([<>=~≤≥≈]*[-+]?)({DIGITS})")
++# exponent is already in the number, put there by :func:`written_out`. A
++# U+2212 minus or en dash before it is its sign: `−2.5` was stored as 2.5.
++_VALUE_PREFIX = re.compile(rf"^([<>=~≤≥≈]*[-+−–]?)({DIGITS})")
+ 
+ # A power-of-ten COUNT unit (``10*9/L``, ``10^4/uL``, ``10⁴/μL`` once NFKC has
+ # folded the superscript to a digit) must never reach ``_VALUE_PREFIX``, whose
+@@ -431,7 +432,10 @@ def written_out(text: str, unit_text: str = "") -> str:
+     return _POWERED.sub(one, text)
+ 
+ 
+-_VALUE_ANYWHERE = re.compile(DIGITS)
++# Never the digits after a point: in `..5 mg/dL` or `No.5 mg` they are the
++# fraction of a number this fallback cannot read, or of none, and were stored
++# as a whole 5.
++_VALUE_ANYWHERE = re.compile(rf"(?<![0-9.])(?!\.){DIGITS}")
+ 
+ 
+ def _number(m: re.Match[str] | None) -> re.Match[str] | None:
+@@ -449,7 +453,7 @@ def _comparator_and_value(raw_cmp: str, raw_num: str) -> tuple[str, float | None
+     and ``+2.5``).
+     """
+     sign = ""
+-    if raw_cmp.endswith("-"):
++    if raw_cmp.endswith(("-", "−", "–")):
+         sign, raw_cmp = "-", raw_cmp[:-1]
+     elif raw_cmp.endswith("+"):
+         raw_cmp = raw_cmp[:-1]
+diff --git a/mirobody/kernel/units/numerals.py b/mirobody/kernel/units/numerals.py
+index 81cb99fb..4a945f2c 100644
+--- a/mirobody/kernel/units/numerals.py
++++ b/mirobody/kernel/units/numerals.py
+@@ -48,9 +48,12 @@ from decimal import Decimal
+ __all__ = ["DIGITS", "POWER", "exponent", "fold", "is_factor", "plain", "scaled"]
+ 
+ #: One printed number without its sign: digit runs joined by commas, then an
+-#: optional decimal point and fraction. A regex fragment for callers that put
+-#: their own sign, comparator or exponent around it; `plain` reads a match.
+-DIGITS = r"[0-9]+(?:,[0-9]+)*(?:\.[0-9]+)?"
++#: optional decimal point and fraction; or the point and fraction alone, as a
++#: report prints `.5 mg/dL` and `<.01 ng/mL`: without it the value did not
++#: match, and the `5` after the point was read as the number. A regex fragment
++#: for callers that put their own sign, comparator or exponent around it;
++#: `plain` reads a match.
++DIGITS = r"(?:[0-9]+(?:,[0-9]+)*(?:\.[0-9]+)?|\.[0-9]+)"
+ 
+ _POWER_END = r"(?![0-9]|[.,][0-9])"
+ # `×10^4`, `*10**4`, `x 10⁴`: a power printed as a factor.
+diff --git a/mirobody/kernel/value_scale.py b/mirobody/kernel/value_scale.py
+index 4c4ddc2c..693d20c1 100644
+--- a/mirobody/kernel/value_scale.py
++++ b/mirobody/kernel/value_scale.py
+@@ -65,9 +65,10 @@ _VALUE_ORD_RE = re.compile(
+ # "-2.5", "1.2e-3", "<10", ">100", "20 mg/dL", "5.0×10^6/L". The comparator is
+ # for below- and above-limit reports, which are numbers with an edge, not
+ # prose. A bare "+" or "-" never gets here: the ordinal test runs first.
++# ".5" is a number printed without its zero; ".5.5" is not one.
+ _VALUE_QN_RE = re.compile(
+     r"^\s*[<>≤≥]?\s*[-+]?"
+-    r"\d+(?:\.\d+)?(?:[eE][+-]?\d+)?"
++    r"(?:\d+(?:\.\d+)?|\.\d+(?!\.))(?:[eE][+-]?\d+)?"
+     r"(?:\s*[×x*]\s*10[\^]?[+-]?\d+)?"
+     r"(?:\s*[^\d].*)?$"              # any trailing unit/text
+ )
+diff --git a/mirobody/standardize/parse.py b/mirobody/standardize/parse.py
+index fb79182d..194d316a 100644
+--- a/mirobody/standardize/parse.py
++++ b/mirobody/standardize/parse.py
+@@ -40,8 +40,10 @@ ABSENT_UNKNOWN = "unknown"
+ _COMPARATORS = {"<": "<", "<=": "<=", "≤": "<=", ">": ">", ">=": ">=", "≥": ">="}
+ _SCALE_TO_KIND = {"qn": KIND_QUANTITY, "ord": KIND_ORDINAL, "nom": KIND_NOMINAL, "nar": KIND_NARRATIVE}
+ 
+-#: A number whose commas `numerals.fold` has already read.
+-_NUM = r"[-+]?\d+(?:\.\d+)?"
++#: A number whose commas `numerals.fold` has already read. With no zero before
++#: its point (`.5-1.5`, `<.5`) and with a typographic minus (`−2.0–2.0`) it
++#: was no range.
++_NUM = r"[-+−]?(?:\d+(?:\.\d+)?|\.\d+)"
+ #: What a printed range puts between its two ends, as a regex alternation:
+ #: dashes and tildes in both widths, and 至. A doubled dash is one separator:
+ #: check-up books print "120--200", and with a single dash the second number
+@@ -61,7 +63,7 @@ _UNREAD_POWER = re.compile(r"^(?:[xX×*·⋅]\s*10|[eE][-+−]?\d)")
+ #: cell with its powers of ten written out (`units.written_out`) and its
+ #: commas as printed: without them `250,000 /uL` kept `,000 /uL` as its
+ #: printed unit.
+-_NUMBER_HEAD = re.compile(rf"^\s*[-<>=+~≤≥≈]*\s*[-+]?{numerals.DIGITS}")
++_NUMBER_HEAD = re.compile(rf"^\s*[-<>=+~≤≥≈]*\s*[-+−–]?{numerals.DIGITS}")
+ _CONTINUES_UNIT = re.compile(r"^(?:[/^·×]|[*.](?=[0-9A-Za-z{(]))")
+ 
+ 
+@@ -175,7 +177,7 @@ def _ends(m: re.Match[str], after: str, value_text: str, unit_text: str) -> list
+     (5200 /uL). Any other is the number's own, except a factor printed once,
+     after both ends: `1.0-5.0×10^3` may scale one of them or both."""
+     ranged = m.re is _RANGE
+-    printed = [m.group("first"), m.group("last")] if ranged else [m.group("last")]
++    printed = [n.replace("−", "-") for n in ([m.group("first"), m.group("last")] if ranged else [m.group("last")])]
+     marks = [m.group("first_power"), m.group("power")] if ranged else [m.group("power")]
+     unread = not marks[-1] and _UNREAD_POWER.match(after) is not None
+     if not any(marks) and not unread:
+diff --git a/mirobody/tests/test_leading_point.py b/mirobody/tests/test_leading_point.py
+new file mode 100644
+index 00000000..12ec3613
+--- /dev/null
++++ b/mirobody/tests/test_leading_point.py
+@@ -0,0 +1,108 @@
++"""A number printed without the zero before its point (`units.numerals`).
++
++`numerals.DIGITS` needed a digit before the point, so `.5 mg/dL` did not
++match as a value at the start of the cell, and the parser's last fallback,
++a number anywhere in the text, took the `5` after the point: `.5 mg/dL` was
++stored as 5.0, `<.01 ng/mL` as 1.0 with no comparator, `-.5 mmol/L` as plus
++5.0. The same fallback dropped a typographic minus (U+2212), so a base excess
++printed `−2.5 mmol/L` was stored as plus 2.5. With the unit in its own column
++the value was kept as text with no number, and a range such as `.5-1.5` was
++read as no range.
++"""
++
++from __future__ import annotations
++
++import pytest
++
++from mirobody import standardize
++from mirobody.kernel.units import ParsedQuantity, parse_value_unit
++from mirobody.kernel.value_scale import classify_value
++from mirobody.standardize.parse import KIND_QUANTITY
++
++#: printed value, its unit, comparator and number
++LEADING_POINT = [
++    (".5 mg/dL", "mg/dL", "", 0.5),
++    ("<.5 mg/dL", "mg/dL", "<", 0.5),
++    ("< .01 ng/mL", "ng/mL", "<", 0.01),
++    ("<.01ng/mL", "ng/mL", "<", 0.01),
++    (".25 mg", "mg", "", 0.25),
++    (".9%", "%", "", 0.9),
++    ("-.5 mmol/L", "mmol/L", "", -0.5),
++    ("≤.5 mg/L", "mg/L", "<=", 0.5),
++    # A typographic minus or an en dash where the value starts is its sign.
++    ("−2.5 mmol/L", "mmol/L", "", -2.5),
++    ("–2.5 mmol/L", "mmol/L", "", -2.5),
++]
++
++
++@pytest.mark.parametrize("printed,unit,comparator,number", LEADING_POINT)
++def test_the_unit_in_the_cell(printed, unit, comparator, number):
++    parsed = standardize.parse_value(printed)
++    assert (parsed.value_kind, parsed.comparator, parsed.value_num, parsed.unit_ucum) == (
++        KIND_QUANTITY, comparator, number, unit)
++
++
++@pytest.mark.parametrize("printed,unit,comparator,number", LEADING_POINT)
++def test_the_unit_in_its_own_column(printed, unit, comparator, number):
++    value = printed.removesuffix(unit).strip()
++    parsed = standardize.parse_value(value, unit)
++    assert (parsed.value_kind, parsed.comparator, parsed.value_num, parsed.unit_ucum) == (
++        KIND_QUANTITY, comparator, number, unit)
++
++
++def test_a_bare_leading_point_is_a_number():
++    assert parse_value_unit(".5") == ParsedQuantity("", 0.5, None)
++    parsed = standardize.parse_value(".5")
++    assert (parsed.value_kind, parsed.value_num, parsed.unit_ucum) == (KIND_QUANTITY, 0.5, "")
++    assert classify_value(".5") == "qn"
++
++
++@pytest.mark.parametrize("printed", ["..5 mg/dL", "No.5 mg", ".5.5"])
++def test_the_digits_after_a_point_are_not_a_whole_number(printed):
++    assert parse_value_unit(printed).value is None
++    assert standardize.parse_value(printed).value_num is None
++
++
++@pytest.mark.parametrize("printed,number,unit", [
++    ("每分钟90次", 90.0, "/min"),
++    ("葡萄糖70克", 70.0, "g"),
++])
++def test_the_number_anywhere_still_reads(printed, number, unit):
++    assert parse_value_unit(printed) == ParsedQuantity("", number, unit)
++
++
++@pytest.mark.parametrize("printed", [".5E3 IU/mL", ".5×10^3 IU/mL"])
++def test_a_power_of_ten_after_a_leading_point(printed):
++    parsed = standardize.parse_value(printed)
++    assert (parsed.value_num, parsed.unit_ucum) == (500.0, "[IU]/mL")
++
++
++@pytest.mark.parametrize("printed,bounds", [
++    (".5-1.5", (0.5, 1.5)),
++    ("<.5", (None, 0.5)),
++    ("0-.5", (0.0, 0.5)),
++    ("−2.0–2.0", (-2.0, 2.0)),
++    # Unchanged readings beside them.
++    ("7.35-7.45", (7.35, 7.45)),
++    ("-2.0-2.0", (-2.0, 2.0)),
++    (".5.5", (None, None)),
++    ("2026.08.01", (None, None)),
++])
++def test_a_range(printed, bounds):
++    assert standardize.parse_range(printed) == bounds
++
++
++@pytest.mark.parametrize("printed,number,unit", [
++    ("7.35", 7.35, ""),
++    ("<-2.5", -2.5, ""),
++    ("5.62 mmol/L", 5.62, "mmol/L"),
++    ("250,000 /uL", 250000.0, "/uL"),
++])
++def test_other_printed_values_keep_their_reading(printed, number, unit):
++    parsed = standardize.parse_value(printed)
++    assert (parsed.value_num, parsed.unit_ucum) == (number, unit)
++
++
++@pytest.mark.parametrize("printed", ["120/80", "72,66,65", "1.250,5", "5.6/3.2 mmol/L", "2026.08.01"])
++def test_other_printed_text_stays_text(printed):
++    assert standardize.parse_value(printed).value_num is None

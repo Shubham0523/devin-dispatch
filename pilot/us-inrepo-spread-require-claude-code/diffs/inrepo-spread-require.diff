@@ -1,0 +1,131 @@
+diff --git a/.changeset/rewire-spread-require.md b/.changeset/rewire-spread-require.md
+new file mode 100644
+index 0000000..13b02d4
+--- /dev/null
++++ b/.changeset/rewire-spread-require.md
+@@ -0,0 +1,5 @@
++---
++"inrepo": patch
++---
++
++Rewire `require()` and `import()` calls written directly after a spread, such as `{ ...require("dep") }`, `[...require("dep")]` and `f(...require("dep"))`. The three dots of the spread were mistaken for a property access, so the specifier was neither rewritten nor reported as unresolved, and the vendored package failed with "Cannot find module" when there was no `node_modules` copy. Published CommonJS like fs-extra, hono's and drizzle-orm's cjs builds, and `@prisma/client` uses this form. Property calls such as `obj.require("a")` and `obj?.require("a")` are still left alone.
+diff --git a/src/rewire/rewire-tree.test.ts b/src/rewire/rewire-tree.test.ts
+index f101599..b475a02 100644
+--- a/src/rewire/rewire-tree.test.ts
++++ b/src/rewire/rewire-tree.test.ts
+@@ -224,6 +224,28 @@ describe("rewireTree", () => {
+     );
+   });
+ 
++  test("rewrites a spread require and unrewireTree restores it", async () => {
++    const original =
++      '0 && (module.exports = { ...require("beta"), ...require("@scope/gamma") });\n';
++    alpha = await writeModule("alpha", { "index.js": original });
++
++    const report = await rewireTree(
++      alpha,
++      await planFor("alpha", ["beta", "@scope/gamma"])
++    );
++
++    expect(report.specifiers).toBe(2);
++    expect(report.unresolved).toEqual([]);
++    expect(await read("index.js")).toBe(
++      '0 && (module.exports = { ...require("../beta/lib/beta.js"), ...require("../@scope/gamma/index.js") });\n'
++    );
++
++    const restored = await unrewireTree(alpha, report.rewrites);
++
++    expect(restored).toBe(2);
++    expect(await read("index.js")).toBe(original);
++  });
++
+   test("write: false records the same rewrites without touching the tree", async () => {
+     alpha = await writeModule("alpha", {
+       "index.js": 'import beta from "beta";\n',
+diff --git a/src/rewire/scan-module-specifiers.test.ts b/src/rewire/scan-module-specifiers.test.ts
+index d07c43f..1136cae 100644
+--- a/src/rewire/scan-module-specifiers.test.ts
++++ b/src/rewire/scan-module-specifiers.test.ts
+@@ -101,11 +101,40 @@ describe("scanModuleSpecifiers", () => {
+     const source = [
+       'const a = obj.require("a");',
+       'const b = mod.import("b");',
++      'const c = obj?.require("c");',
++      'const d = mod?.import("d");',
++      'const e = { ...obj.require("e") };',
++      'const f = [...mod.import("f")];',
+     ].join("\n");
+ 
+     expect(found(source)).toEqual([]);
+   });
+ 
++  test("finds require and dynamic import calls written after a spread", () => {
++    const source = [
++      'module.exports = { ...require("a"), ...import("b") };',
++      'const list = [...require("c"), ...import("d")];',
++      'call(...require("e"), ... import("f"));',
++    ].join("\n");
++    const specifiers = scanModuleSpecifiers(source);
++
++    expect(found(source)).toEqual([
++      "require:a",
++      "dynamic-import:b",
++      "require:c",
++      "dynamic-import:d",
++      "require:e",
++      "dynamic-import:f",
++    ]);
++    for (const specifier of specifiers) {
++      expect(source.slice(specifier.start, specifier.end)).toBe(
++        specifier.value
++      );
++      expect(source[specifier.start - 1]).toBe('"');
++      expect(source[specifier.end]).toBe('"');
++    }
++  });
++
+   test("does not confuse import.meta with an import statement", () => {
+     const source = [
+       "const dir = import.meta.dirname;",
+diff --git a/src/rewire/scan-module-specifiers.ts b/src/rewire/scan-module-specifiers.ts
+index a9ab658..adbac10 100644
+--- a/src/rewire/scan-module-specifiers.ts
++++ b/src/rewire/scan-module-specifiers.ts
+@@ -323,6 +323,28 @@ const isPunct = function isPunct(
+   return token?.type === "punct" && token.value === value;
+ };
+ 
++/**
++ * Whether the identifier at `index` follows a member-access `.`, as opposed to
++ * the last of the three adjacent dots of a spread (`...require("a")`).
++ */
++const isPropertyName = function isPropertyName(
++  tokens: Token[],
++  index: number
++): boolean {
++  const dot = tokens[index - 1];
++  if (!isPunct(dot, ".")) {
++    return false;
++  }
++  const second = tokens[index - 2];
++  const first = tokens[index - 3];
++  const spread =
++    isPunct(second, ".") &&
++    isPunct(first, ".") &&
++    first.end === second.start &&
++    second.end === dot.start;
++  return !spread;
++};
++
+ /** `f(<string>` followed by `)` or `,`, i.e. a call whose first argument is a literal. */
+ const callArgument = function callArgument(
+   tokens: Token[],
+@@ -371,7 +393,7 @@ export const scanModuleSpecifiers = function scanModuleSpecifiers(
+       continue;
+     }
+     // `obj.import(…)` / `obj.require(…)` are ordinary property calls.
+-    if (isPunct(tokens[i - 1], ".")) {
++    if (isPropertyName(tokens, i)) {
+       continue;
+     }
+ 

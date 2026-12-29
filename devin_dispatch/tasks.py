@@ -105,6 +105,8 @@ class Task:
             "- Read CONTRIBUTING and follow the repo's existing style and tooling.",
             "- Run the existing test suite before and after your change and say what you ran.",
             "- Keep the diff to what the task needs. No drive-by refactors.",
+            "- If you change how something is parsed, converted or calculated, run the old and new code over a few hundred "
+            "varied inputs and read every difference. List any result that got worse, even if all tests pass.",
             DELIVERY_RULES[agent],
             "- If you are blocked or the task is ambiguous, stop and explain instead of guessing.",
         ]

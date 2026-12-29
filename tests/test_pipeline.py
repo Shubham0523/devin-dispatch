@@ -123,6 +123,7 @@ def test_file_level_rules_reach_every_prompt(tmp_path):
 
 def test_prompt_contains_scope_and_rules():
     p = task("p").to_prompt()
+    assert "read every difference" in p  # a passing fix once read other values wrongly
     assert "https://github.com/acme/widgets" in p
     assert "Done means:\n- tests pass" in p
     assert "stop and explain instead of guessing" in p

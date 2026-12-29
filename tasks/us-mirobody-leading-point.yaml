@@ -1,0 +1,31 @@
+setup:
+- uv venv -q --allow-existing --python 3.12 "$VENV"
+- uv pip install -q --python "$VENV/bin/python" -e '.[test]' ruff import-linter
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider mirobody/tests/test_printed_commas.py mirobody/tests/test_unit_spellings.py mirobody/tests/test_unit_conversions.py mirobody/tests/test_citations.py mirobody/tests/test_leading_point.py'
+- '"$VENV/bin/python" -m ruff check mirobody examples demo'
+- '"$VENV/bin/python" scripts/check_comment_style.py mirobody'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read AGENTS.md and CONTRIBUTING.md first and follow them, above all the parts on comments, correctness and compatibility shims.
+- 'The big data files in mirobody/res are Git LFS pointer files here, so every test that looks up a LOINC code fails before you start. That is expected. Do not touch those files, do not run git lfs, and do not download them.'
+- 'Prove it first. Write failing tests in a new file mirobody/tests/test_leading_point.py, in the style of mirobody/tests/test_printed_commas.py and test_scientific_notation.py, using parse_value, parse_range and parse_value_unit only, so they run without the data files. Then make the smallest change that passes. No new dependencies.'
+- 'Change only files under mirobody/kernel/units, mirobody/kernel/value_scale.py, mirobody/standardize/parse.py, the new test file, and a short entry under Fixed in the Unreleased part of CHANGELOG.md.'
+- 'Another open pull request (515) edits normalize.py and tokens.py to add copies/mL. Stay away from that topic.'
+- 'Before finishing, run many printed values through the old and new code, and list every one whose reading changed. Each change must be one the task asks for. Review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: mirobody-leading-point
+  repo: thetahealth/mirobody
+  type: bugfix
+  title: "A result printed as .5 mg/dL is stored as 5.0, and <.01 ng/mL as 1.0"
+  description: >-
+    A number printed without the zero before its point is read wrong when the unit is in the same cell. standardize.parse_value(".5 mg/dL") gives the quantity 5.0 mg/dL, "<.5 mg/dL" gives 5.0 with no comparator, "<.01 ng/mL" gives 1.0 with no comparator, ".25 mg" gives 25.0 and "-.5 mmol/L" gives plus 5.0. The number pattern numerals.DIGITS needs a digit before the point, so the value at the start of the text does not match in parse_value_unit (mirobody/kernel/units/normalize.py), and its last fallback, value anywhere, takes the digits after the point and drops everything in front of them, the point, the sign and the comparator. The same fallback drops a typographic minus, so "−2.5 mmol/L" (U+2212), as a base excess is often printed, is stored as plus 2.5. When the unit is in its own column (".5" beside "mg/dL", "<.01" beside "ng/mL", "−2.5" beside "mmol/L") the value is kept as text with no number, and a reference range such as ".5-1.5", "<.5" or "−2.0–2.0" is read as no range.
+  acceptance:
+  - '".5 mg/dL", "<.5 mg/dL", "< .01 ng/mL", "<.01ng/mL", ".25 mg", ".9%", "-.5 mmol/L" and "≤.5 mg/L" give 0.5, <0.5, <0.01, <0.01, 0.25, 0.9, -0.5 and <=0.5 in the printed unit, and the same with the unit in its own column'
+  - 'A bare ".5" is the quantity 0.5 with no unit, and classify_value reads it as a number too'
+  - '"−2.5 mmol/L" with U+2212, and "–2.5 mmol/L" with an en dash at the start of the value, give -2.5, in one cell or two'
+  - 'The fallback that finds a number anywhere in the text never takes the digits after a point as a whole number, so text such as "..5 mg/dL" or "No.5 mg" is not stored as 5.0, while inputs it is meant for, such as 每分钟90次 and 葡萄糖70克, still work'
+  - 'A power of ten still works after such a number, for example ".5E3 IU/mL" and ".5×10^3 IU/mL" give 500'
+  - 'parse_range reads ".5-1.5", "<.5", "0-.5" and "−2.0–2.0" as (0.5, 1.5), (None, 0.5), (0.0, 0.5) and (-2.0, 2.0)'
+  - 'Every other printed value keeps its reading, including "7.35-7.45", "120/80", "72,66,65", "1.250,5", "5.6/3.2 mmol/L", ".5.5", "10^9/L", "·" and "." used as a multiplication sign in units, dates and versions such as 2026.08.01'
+  max_budget_usd: 3

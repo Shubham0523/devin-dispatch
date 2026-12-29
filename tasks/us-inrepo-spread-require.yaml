@@ -1,0 +1,22 @@
+setup:
+- bun install --frozen-lockfile
+verify:
+- bun run test src/rewire
+- bun run typecheck
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Change only src/rewire/scan-module-specifiers.ts, its tests, a test in src/rewire/rewire-tree.test.ts, and one new changeset file in .changeset (patch bump of inrepo, same style as past entries in CHANGELOG.md).'
+- 'Prove it first with failing tests, then make the smallest change that passes. No new dependencies.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: inrepo-spread-require
+  repo: inthhq/inrepo
+  type: bugfix
+  title: "rewireImports skips require() and import() calls written after a spread"
+  description: >-
+    scanModuleSpecifiers skips `obj.require(...)` and `obj.import(...)` by checking that the token before the identifier is a dot. The three dots of a spread are tokenized as three dot tokens, so `{ ...require("dep") }`, `[...require("dep")]` and `f(...require("dep"))` are skipped as property calls too. The specifier is then neither rewritten nor listed as unresolved, and the vendored package fails with "Cannot find module 'dep'" when there is no node_modules copy. The form is common in published CommonJS: fs-extra lib/index.js, hono's and drizzle-orm's cjs builds ("0 && (module.exports = { ...require(...) })") and @prisma/client all use it.
+  acceptance:
+  - A require or dynamic import call directly after a spread is reported with the right kind, value and offsets, in an object, an array and call arguments
+  - Property calls, including optional chaining (obj?.require("a")) and a property call on a spread value (...obj.require("a")), are still left alone
+  - A rewireTree test shows a spread require of a vendored dependency being rewritten to the relative path, and unrewireTree restoring it
+  max_budget_usd: 2

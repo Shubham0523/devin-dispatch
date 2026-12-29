@@ -57,6 +57,7 @@ The list updates itself every 15 minutes from GitHub ([how](devin_dispatch/prs.p
 **What the runs showed:**
 - The agent's own word on whether the tests pass was right in 129 of 166 checked runs. It said "pass" wrongly 3 times and was too cautious 34 times. That is why the tool runs the tests itself.
 - "Tests pass" is not the whole story either. The Browserless fix passed every check and still broke one case, which the agent had mentioned in its notes. The tool now prints those notes next to the result ([details](pilot/us-browserless-claude-code/REVIEW.md)).
+- The same happened on Theta Health: the fix passed every test but misread some new values. Comparing old and new results over 17,424 inputs showed it, and it was corrected by hand. The agent is now told to make that comparison itself ([details](pilot/us-mirobody-leading-point-claude-code/REVIEW.md)).
 - On 10 bugs that dask had already fixed, the agent solved 3, scored by dask's own tests ([details](pilot/dask-replay-10-claude-code/RESULTS.md)).
 - Finding work that is free to take is harder than writing the fix: only 66 of 2,753 recent issues were ([details](pilot/scout-2026-12-08/RESULTS.md)).
 
