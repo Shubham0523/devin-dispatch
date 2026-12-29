@@ -1,0 +1,27 @@
+setup:
+- '[ -d "$VENV" ] || uv venv --python 3.12 "$VENV"'
+- uv pip install --python "$VENV/bin/python" pip maturin pytest
+- VIRTUAL_ENV="$VENV" PATH="$VENV/bin:$PATH" maturin develop
+verify:
+- PATH="$VENV/bin:$PATH" "$VENV/bin/python" -m pytest tests/test_har_replay.py tests/test_changelog.py tests/test_async_generated_fresh.py -q
+- git diff --check
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md and AGENTS.md first and follow them. AGENTS.md says no test that launches a browser may run on this machine, so do not launch one. Change only python/rustwright/sync_api.py, tests/test_har_replay.py (new) and one bullet under Unreleased, Fixed in CHANGELOG.md.
+- 'Prove it first. Write failing tests in tests/test_har_replay.py that run without a browser, through _make_har_route_handler with a small fake route and real Request objects, then make the smallest change that passes. No new dependencies.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: rustwright-har-replay
+  repo: Skyvern-AI/rustwright
+  type: bugfix
+  title: "route_from_har answers every POST to one URL with the last recorded response"
+  description: >-
+    _load_har_entries in python/rustwright/sync_api.py stores the entries of a HAR file in a dict keyed by (method, url), so a later recording replaces an earlier one with the same method and URL. A GraphQL or JSON-RPC app sends every query to one URL and differs only in the POST body, so page.route_from_har and context.route_from_har give every query the answer of the last one recorded. A URL recorded twice with different request headers (for example Accept) has the same problem.
+    Playwright (packages/playwright-core/src/server/harBackend.ts, _harFindResponse) keeps all entries. For a POST where both the request and the recording have a body, it skips recordings whose body differs; two multipart bodies are equal if they are equal after their own boundaries are removed. If several recordings remain it takes the one with the most request headers equal by lowercase name and exact value, and the first one on a tie. If none remains, the request has no entry (abort or fallback). A recorded body can be text, base64 (encoding "base64") or an attachment (_file). Match that. Redirects need no change here, because each hop of a redirect reaches the handler.
+  acceptance:
+  - Two POSTs to one URL with different bodies each get their own recorded response, for text, base64 and _file bodies
+  - A POST whose body was not recorded for that URL counts as not found, unless a recording has no body at all
+  - Multipart bodies that differ only in the boundary match
+  - Among recordings that fit, the one sharing the most request headers is used, and the first on a tie
+  - A HAR with one entry per method and URL replays as before, for plain files and zip archives, and a handler can still be called many times without reading the file again
+  max_budget_usd: 2

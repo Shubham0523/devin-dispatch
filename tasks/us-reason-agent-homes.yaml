@@ -1,0 +1,29 @@
+setup:
+- cargo fetch --locked
+- cargo test --locked --no-run
+verify:
+- cargo test --locked setup
+- cargo test --locked --test update_wiring
+- cargo clippy --locked --all-targets -- -D warnings
+- cargo fmt -- --check
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md, DESIGN.md and SECURITY.md first and follow them. Match the code around you, with plain names and few comments that say why.
+- 'Never run the built program, its setup command or a test script with the real home folder: setup edits the settings of every agent it finds. Use an empty environment (env -i) with HOME, REASON_NETWORK_HOME and the other folders inside a temp folder, and pass --dry-run --no-service where you can.'
+- No new dependencies. Do not touch src/net.rs, src/team.rs or src/invite.rs.
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Follow the pattern of gemini_dir_in and its test, and never change the environment of the test process.'
+- 'Keep it to these two folders. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: reason-agent-homes
+  repo: reason-machines/reason-network
+  type: bugfix
+  title: "Setup ignores COPILOT_HOME and XDG_CONFIG_HOME, so Copilot CLI and opencode never load Reason Network"
+  description: >-
+    src/setup.rs follows CODEX_HOME, GROK_HOME, GEMINI_CLI_HOME, PI_CODING_AGENT_DIR and DSH_HOME, but always uses ~/.copilot for Copilot CLI and ~/.config/opencode for opencode. Copilot CLI documents that COPILOT_HOME replaces the entire ~/.copilot path, for mcp-config.json and hooks/ too, and an empty value counts as unset. opencode reads its settings and plugins from $XDG_CONFIG_HOME/opencode on every platform, and an empty value counts as unset (packages/util/src/global-roots.ts in anomalyco/opencode). With either variable set, setup either does not find the agent, or reports "updated ~/.copilot/mcp-config.json" and the agent never reads that file. The same fixed paths are used by the installed, wired and wired_for_refresh checks, so doctor agrees that all is well.
+  acceptance:
+  - With COPILOT_HOME set, setup, setup --remove, the installed and wired checks and refresh-wiring all use that folder itself, for mcp-config.json and hooks/reason-network.json
+  - With XDG_CONFIG_HOME set, the same is true of the opencode folder inside it, for opencode.json, opencode.jsonc and plugins/
+  - Unset or empty, both stay where they are today
+  - A test runs the built program with an empty environment and temp folders and shows the files land in the folders the variables name and nothing is made in ~/.copilot or ~/.config/opencode
+  max_budget_usd: 3
