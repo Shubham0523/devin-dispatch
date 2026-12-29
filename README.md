@@ -4,6 +4,10 @@ An AI coding agent fixes real bugs in other people's open source projects, and t
 
 **Live proof board:** [shubham0523.github.io/patch-and-prove](https://shubham0523.github.io/patch-and-prove/), updated every 15 minutes.
 
+![A real run: the agent fixes a login bug in better-fetch, and new tests fail on the old code and pass on the new code](docs/demo.gif)
+
+A real run on [better-fetch](https://github.com/better-auth/better-fetch), a library for calling web APIs: 2 min 49 s, $0.96, waiting time shortened. It dropped the login when the password was empty ([task file](tasks/us-better-fetch-basic-auth.yaml)). The fix from an earlier run of the same task is [waiting for review](https://github.com/better-auth/better-fetch/pull/158).
+
 This project was called devin-dispatch until 29 December 2026.
 
 ## Results
@@ -29,22 +33,6 @@ A few of the merged fixes:
 <!-- merged-prs:end -->
 
 These numbers and the list update themselves every 15 minutes from GitHub and the run records in [`pilot/`](pilot). More fixes are [waiting for review](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Aopen+created%3A%3E%3D2026-12-01).
-
-## One run, start to finish
-
-The bug: in HarnessRouter, a link in an agent's reply could open the wrong file, or one that doesn't exist ([task file](tasks/us-harnessrouter-reply-links.yaml)).
-
-```console
-$ uv run patch-and-prove run tasks/us-harnessrouter-reply-links.yaml --agent claude-code --sandbox \
-    --workdir ../pilot-work --log pilot/us-harnessrouter-claude-code/results.jsonl
-harnessrouter-reply-links: verified (0.6029 USD)
-```
-
-- **What the agent changed:** 2 files, 24 lines added, 1 removed, in about 3 minutes.
-- **Proof:** the new test in `src/lib/reply-links.test.ts` fails on the old code and passes with the fix. The tool checked that itself.
-- **Outcome:** reviewed by hand, sent in, and merged as [HarnessRouter #991](https://github.com/HarnessRouter/harnessrouter/pull/991).
-
-The run's full record is in [`pilot/us-harnessrouter-claude-code`](pilot/us-harnessrouter-claude-code).
 
 ## How it works
 
