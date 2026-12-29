@@ -2,7 +2,7 @@
  "author": "Shubham0523",
  "since": "2026-12-01",
  "merged_count": 38,
- "open_count": 72,
+ "open_count": 110,
  "merged": [
   {
    "repo": "astronomer/astronomer-cosmos",
@@ -311,6 +311,318 @@
  ],
  "open": [
   {
+   "repo": "infinitered/reactotron",
+   "number": 1634,
+   "title": "fix(reactotron-core-ui): make \"Copy as cURL\" send the logged request",
+   "url": "https://github.com/infinitered/reactotron/pull/1634",
+   "created_at": "2026-12-29T01:43:12Z",
+   "merged_at": null
+  },
+  {
+   "repo": "verygoodplugins/automem",
+   "number": 353,
+   "title": "fix(api): set updated_at to the current time on PATCH /memory",
+   "url": "https://github.com/verygoodplugins/automem/pull/353",
+   "created_at": "2026-12-29T01:39:26Z",
+   "merged_at": null
+  },
+  {
+   "repo": "datajoint/datajoint-python",
+   "number": 1852,
+   "title": "fix(blob): refuse arrays with masked elements instead of storing their fill values",
+   "url": "https://github.com/datajoint/datajoint-python/pull/1852",
+   "created_at": "2026-12-29T01:37:11Z",
+   "merged_at": null
+  },
+  {
+   "repo": "latchbio/latch",
+   "number": 638,
+   "title": "Record.load: keep InvalidValue for empty cells in required columns",
+   "url": "https://github.com/latchbio/latch/pull/638",
+   "created_at": "2026-12-29T01:27:31Z",
+   "merged_at": null
+  },
+  {
+   "repo": "protomaps/PMTiles",
+   "number": 714,
+   "title": "python: keep JPEG type and vector_layers when converting MBTiles",
+   "url": "https://github.com/protomaps/PMTiles/pull/714",
+   "created_at": "2026-12-29T01:11:26Z",
+   "merged_at": null
+  },
+  {
+   "repo": "interfere-inc/landmines",
+   "number": 141,
+   "title": "fix(no-self-container-query): allow child utilities and pseudo-element variants",
+   "url": "https://github.com/interfere-inc/landmines/pull/141",
+   "created_at": "2026-12-29T01:05:45Z",
+   "merged_at": null
+  },
+  {
+   "repo": "alumnium-hq/alumnium",
+   "number": 552,
+   "title": "fix(clients): typecast negative numbers in get()",
+   "url": "https://github.com/alumnium-hq/alumnium/pull/552",
+   "created_at": "2026-12-29T01:05:35Z",
+   "merged_at": null
+  },
+  {
+   "repo": "dapr/dapr-agents",
+   "number": 1070,
+   "title": "fix(anthropic): send tool_choice \"required\" as {\"type\": \"any\"}",
+   "url": "https://github.com/dapr/dapr-agents/pull/1070",
+   "created_at": "2026-12-29T00:57:02Z",
+   "merged_at": null
+  },
+  {
+   "repo": "statelyai/xstate",
+   "number": 6125,
+   "title": "fix(python): keep atomic self-transitions from re-entering an exited state",
+   "url": "https://github.com/statelyai/xstate/pull/6125",
+   "created_at": "2026-12-29T00:27:20Z",
+   "merged_at": null
+  },
+  {
+   "repo": "elmohq/elmo",
+   "number": 1473,
+   "title": "Join the cited pieces of Claude and Mistral answers without line breaks",
+   "url": "https://github.com/elmohq/elmo/pull/1473",
+   "created_at": "2026-12-29T00:15:09Z",
+   "merged_at": null
+  },
+  {
+   "repo": "gristlabs/grist-core",
+   "number": 2931,
+   "title": "Accept DateTime values in WEEKNUM, DAYS and YEARFRAC",
+   "url": "https://github.com/gristlabs/grist-core/pull/2931",
+   "created_at": "2026-12-29T00:08:19Z",
+   "merged_at": null
+  },
+  {
+   "repo": "AnswerDotAI/fasthtml",
+   "number": 996,
+   "title": "Send every cookie when a route returns more than one",
+   "url": "https://github.com/AnswerDotAI/fasthtml/pull/996",
+   "created_at": "2026-12-28T23:59:55Z",
+   "merged_at": null
+  },
+  {
+   "repo": "gajus/slonik",
+   "number": 847,
+   "title": "fix: do not skip rows with NULL sort values in the connection loader",
+   "url": "https://github.com/gajus/slonik/pull/847",
+   "created_at": "2026-12-28T23:48:39Z",
+   "merged_at": null
+  },
+  {
+   "repo": "apostrophecms/apostrophe",
+   "number": 5884,
+   "title": "db-connect: return the right documents for $not and $nin on SQLite and PostgreSQL",
+   "url": "https://github.com/apostrophecms/apostrophe/pull/5884",
+   "created_at": "2026-12-28T23:46:56Z",
+   "merged_at": null
+  },
+  {
+   "repo": "BuilderIO/mitosis",
+   "number": 1836,
+   "title": "fix: keep the old value in compound state updates (+=, ++) for React, Solid and Angular signals",
+   "url": "https://github.com/BuilderIO/mitosis/pull/1836",
+   "created_at": "2026-12-28T23:45:42Z",
+   "merged_at": null
+  },
+  {
+   "repo": "skillsynchq/txcript",
+   "number": 114,
+   "title": "fix(codex): keep blank context and pre-@@ lines in apply_patch hunks",
+   "url": "https://github.com/skillsynchq/txcript/pull/114",
+   "created_at": "2026-12-28T23:26:29Z",
+   "merged_at": null
+  },
+  {
+   "repo": "digitalbazaar/pyld",
+   "number": 419,
+   "title": "Fix compact() crash on node references in @id maps",
+   "url": "https://github.com/digitalbazaar/pyld/pull/419",
+   "created_at": "2026-12-28T23:19:10Z",
+   "merged_at": null
+  },
+  {
+   "repo": "zenstackhq/zenstack",
+   "number": 3007,
+   "title": "fix(client-helpers): apply increment, push and set in optimistic updates",
+   "url": "https://github.com/zenstackhq/zenstack/pull/3007",
+   "created_at": "2026-12-28T23:04:38Z",
+   "merged_at": null
+  },
+  {
+   "repo": "eigenpal/docx-editor",
+   "number": 3260,
+   "title": "fix(docx-to-markdown): keep plain-text web addresses working as links",
+   "url": "https://github.com/eigenpal/docx-editor/pull/3260",
+   "created_at": "2026-12-28T23:03:03Z",
+   "merged_at": null
+  },
+  {
+   "repo": "agentrail-co/agentrail",
+   "number": 95,
+   "title": "fix(readiness): read Link headers with an unquoted type",
+   "url": "https://github.com/agentrail-co/agentrail/pull/95",
+   "created_at": "2026-12-28T22:58:25Z",
+   "merged_at": null
+  },
+  {
+   "repo": "trailofbits/graphtage",
+   "number": 232,
+   "title": "Report type changes and empty insertions as differences",
+   "url": "https://github.com/trailofbits/graphtage/pull/232",
+   "created_at": "2026-12-28T22:49:56Z",
+   "merged_at": null
+  },
+  {
+   "repo": "unkeyed/sdks",
+   "number": 159,
+   "title": "fix(cache): stop the encrypted store from changing shared entries",
+   "url": "https://github.com/unkeyed/sdks/pull/159",
+   "created_at": "2026-12-28T22:06:13Z",
+   "merged_at": null
+  },
+  {
+   "repo": "axiomhq/ai",
+   "number": 349,
+   "title": "fix: record every assistant text block in spans",
+   "url": "https://github.com/axiomhq/ai/pull/349",
+   "created_at": "2026-12-28T22:06:11Z",
+   "merged_at": null
+  },
+  {
+   "repo": "instantdb/instant",
+   "number": 2965,
+   "title": "Parse date filters on the client the way the server does",
+   "url": "https://github.com/instantdb/instant/pull/2965",
+   "created_at": "2026-12-28T22:02:59Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Mentra-Community/MentraOS",
+   "number": 5002,
+   "title": "Label a caption line only when the speaker changes",
+   "url": "https://github.com/Mentra-Community/MentraOS/pull/5002",
+   "created_at": "2026-12-28T21:52:18Z",
+   "merged_at": null
+  },
+  {
+   "repo": "jitsucom/jitsu",
+   "number": 1741,
+   "title": "fix(destination-functions): send the ISO country code to Braze on identify",
+   "url": "https://github.com/jitsucom/jitsu/pull/1741",
+   "created_at": "2026-12-28T21:38:14Z",
+   "merged_at": null
+  },
+  {
+   "repo": "deepnote/deepnote",
+   "number": 730,
+   "title": "fix(convert): import marimo async cells, setup blocks and class cells",
+   "url": "https://github.com/deepnote/deepnote/pull/730",
+   "created_at": "2026-12-28T21:22:00Z",
+   "merged_at": null
+  },
+  {
+   "repo": "vast-ai/vast-cli",
+   "number": 562,
+   "title": "fix(query): support in/notin lists for RAM, duration and driver_version",
+   "url": "https://github.com/vast-ai/vast-cli/pull/562",
+   "created_at": "2026-12-28T21:21:50Z",
+   "merged_at": null
+  },
+  {
+   "repo": "pulumi/pulumi-policy",
+   "number": 467,
+   "title": "python: compare list inputs by content, and check unknown values in slices",
+   "url": "https://github.com/pulumi/pulumi-policy/pull/467",
+   "created_at": "2026-12-28T21:21:39Z",
+   "merged_at": null
+  },
+  {
+   "repo": "mixpanel/mixpanel-python",
+   "number": 229,
+   "title": "fix(analytics): keep loaded local flags when a definitions response cannot be parsed",
+   "url": "https://github.com/mixpanel/mixpanel-python/pull/229",
+   "created_at": "2026-12-28T20:11:09Z",
+   "merged_at": null
+  },
+  {
+   "repo": "rootlyhq/rootly-mcp-server",
+   "number": 392,
+   "title": "fix(oncall): don't count the end day of a shift that ends at midnight",
+   "url": "https://github.com/rootlyhq/rootly-mcp-server/pull/392",
+   "created_at": "2026-12-28T20:10:58Z",
+   "merged_at": null
+  },
+  {
+   "repo": "dremio/dremio-mcp",
+   "number": 144,
+   "title": "Fix BuildUsageReport querying the last period and project for every row",
+   "url": "https://github.com/dremio/dremio-mcp/pull/144",
+   "created_at": "2026-12-28T20:10:50Z",
+   "merged_at": null
+  },
+  {
+   "repo": "datahub-project/datahub",
+   "number": 22589,
+   "title": "fix(cli): support NOT before OR groups and env in datahub search filters",
+   "url": "https://github.com/datahub-project/datahub/pull/22589",
+   "created_at": "2026-12-28T19:37:02Z",
+   "merged_at": null
+  },
+  {
+   "repo": "panther-labs/panther_analysis_tool",
+   "number": 868,
+   "title": "fix: find helpers imported with parentheses in check-packs",
+   "url": "https://github.com/panther-labs/panther_analysis_tool/pull/868",
+   "created_at": "2026-12-28T19:36:55Z",
+   "merged_at": null
+  },
+  {
+   "repo": "QuantConnect/lean-cli",
+   "number": 827,
+   "title": "Keep the fractional part of initial live holding quantities",
+   "url": "https://github.com/QuantConnect/lean-cli/pull/827",
+   "created_at": "2026-12-28T19:36:47Z",
+   "merged_at": null
+  },
+  {
+   "repo": "vectara/open-rag-eval",
+   "number": 179,
+   "title": "Fix weighted nugget score when all nuggets have the same importance",
+   "url": "https://github.com/vectara/open-rag-eval/pull/179",
+   "created_at": "2026-12-28T19:10:52Z",
+   "merged_at": null
+  },
+  {
+   "repo": "arcee-ai/mergekit",
+   "number": 765,
+   "title": "fix(multimerge): don't rewrite settings that match an intermediate merge's name",
+   "url": "https://github.com/arcee-ai/mergekit/pull/765",
+   "created_at": "2026-12-28T19:03:11Z",
+   "merged_at": null
+  },
+  {
+   "repo": "foxglove/mcap",
+   "number": 2036,
+   "title": "python: decode ROS 2 Duration fields as Duration, not Time",
+   "url": "https://github.com/foxglove/mcap/pull/2036",
+   "created_at": "2026-12-28T19:03:02Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Mirascope/mirascope",
+   "number": 3148,
+   "title": "fix(ops): record arguments when a functools.wraps decorator changes them",
+   "url": "https://github.com/Mirascope/mirascope/pull/3148",
+   "created_at": "2026-12-28T18:27:38Z",
+   "merged_at": null
+  },
+  {
    "repo": "starburstdata/dbt-trino",
    "number": 573,
    "title": "Fix seeds failing on single quotes in char and json columns",
@@ -468,14 +780,6 @@
    "title": "Don't infer dates from strings that only contain one",
    "url": "https://github.com/observablehq/notebook-kit/pull/231",
    "created_at": "2026-12-23T18:34:42Z",
-   "merged_at": null
-  },
-  {
-   "repo": "ngrok/ngrok-rust",
-   "number": 246,
-   "title": "ngrok: separate mutual TLS certificates with a newline",
-   "url": "https://github.com/ngrok/ngrok-rust/pull/246",
-   "created_at": "2026-12-23T18:32:39Z",
    "merged_at": null
   },
   {
@@ -887,5 +1191,5 @@
    "merged_at": null
   }
  ],
- "updated_at": "2026-12-28T18:04:00+00:00"
+ "updated_at": "2026-12-29T01:53:58+00:00"
 }
