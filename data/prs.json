@@ -1,9 +1,33 @@
 {
  "author": "Shubham0523",
  "since": "2026-12-01",
- "merged_count": 38,
- "open_count": 110,
+ "merged_count": 41,
+ "open_count": 127,
  "merged": [
+  {
+   "repo": "influxdata/influxdb3_plugins",
+   "number": 215,
+   "title": "fix(threshold_deadman_checks): query the right window when the server isn't on UTC",
+   "url": "https://github.com/influxdata/influxdb3_plugins/pull/215",
+   "created_at": "2026-12-26T14:21:23Z",
+   "merged_at": "2026-12-29T09:01:52Z"
+  },
+  {
+   "repo": "eigenpal/docx-editor",
+   "number": 3260,
+   "title": "fix(docx-to-markdown): keep plain-text web addresses working as links",
+   "url": "https://github.com/eigenpal/docx-editor/pull/3260",
+   "created_at": "2026-12-28T23:03:03Z",
+   "merged_at": "2026-12-29T09:01:51Z"
+  },
+  {
+   "repo": "elmohq/elmo",
+   "number": 1473,
+   "title": "Join the cited pieces of Claude and Mistral answers without line breaks",
+   "url": "https://github.com/elmohq/elmo/pull/1473",
+   "created_at": "2026-12-29T00:15:09Z",
+   "merged_at": "2026-12-29T06:05:25Z"
+  },
   {
    "repo": "astronomer/astronomer-cosmos",
    "number": 3285,
@@ -311,6 +335,166 @@
  ],
  "open": [
   {
+   "repo": "ForeactLabs/OpenExecutive",
+   "number": 1304,
+   "title": "fix(knowledge): keep Excel cells under their column after a blank",
+   "url": "https://github.com/ForeactLabs/OpenExecutive/pull/1304",
+   "created_at": "2026-12-29T08:52:44Z",
+   "merged_at": null
+  },
+  {
+   "repo": "9d8dev/router",
+   "number": 53,
+   "title": "Show boolean and list answers in the leads pages",
+   "url": "https://github.com/9d8dev/router/pull/53",
+   "created_at": "2026-12-29T07:21:14Z",
+   "merged_at": null
+  },
+  {
+   "repo": "neuledge/context",
+   "number": 256,
+   "title": "fix(context): tell overlined reStructuredText headings apart",
+   "url": "https://github.com/neuledge/context/pull/256",
+   "created_at": "2026-12-29T07:15:59Z",
+   "merged_at": null
+  },
+  {
+   "repo": "platformatic/platformatic",
+   "number": 5476,
+   "title": "fix(sql-openapi): parse where.or conditions like where",
+   "url": "https://github.com/platformatic/platformatic/pull/5476",
+   "created_at": "2026-12-29T07:03:08Z",
+   "merged_at": null
+  },
+  {
+   "repo": "CodeBoarding/CodeBoarding",
+   "number": 748,
+   "title": "fix(sphinx): make the Expand links in RST docs work",
+   "url": "https://github.com/CodeBoarding/CodeBoarding/pull/748",
+   "created_at": "2026-12-29T06:54:18Z",
+   "merged_at": null
+  },
+  {
+   "repo": "aurelio-labs/semantic-router",
+   "number": 936,
+   "title": "fix: truncate long texts containing special tokens",
+   "url": "https://github.com/aurelio-labs/semantic-router/pull/936",
+   "created_at": "2026-12-29T06:52:12Z",
+   "merged_at": null
+  },
+  {
+   "repo": "copper-project/copper-rs",
+   "number": 1937,
+   "title": "fix(cu_hesai): accept real XT32 packets and time each point correctly",
+   "url": "https://github.com/copper-project/copper-rs/pull/1937",
+   "created_at": "2026-12-29T06:46:01Z",
+   "merged_at": null
+  },
+  {
+   "repo": "dathere/qsv",
+   "number": 5277,
+   "title": "fix(fill): backfill each column with its own first valid value",
+   "url": "https://github.com/dathere/qsv/pull/5277",
+   "created_at": "2026-12-29T06:37:51Z",
+   "merged_at": null
+  },
+  {
+   "repo": "reticlehq/reticle",
+   "number": 2826,
+   "title": "fix(engine): refuse a shortened number and read a leading decimal point",
+   "url": "https://github.com/reticlehq/reticle/pull/2826",
+   "created_at": "2026-12-29T06:30:39Z",
+   "merged_at": null
+  },
+  {
+   "repo": "FrigadeHQ/hob",
+   "number": 27,
+   "title": "Fix connector calls that keep skipped fields or lose cleared ones",
+   "url": "https://github.com/FrigadeHQ/hob/pull/27",
+   "created_at": "2026-12-29T06:12:16Z",
+   "merged_at": null
+  },
+  {
+   "repo": "InsForge/InsForge",
+   "number": 2253,
+   "title": "fix(database): export SQL values and column types Postgres can read back",
+   "url": "https://github.com/InsForge/InsForge/pull/2253",
+   "created_at": "2026-12-29T06:06:46Z",
+   "merged_at": null
+  },
+  {
+   "repo": "voygr-tech/dev-tools",
+   "number": 17,
+   "title": "fix(client): make wait_for_job keep its timeout when the server is slow or busy",
+   "url": "https://github.com/voygr-tech/dev-tools/pull/17",
+   "created_at": "2026-12-29T05:58:18Z",
+   "merged_at": null
+  },
+  {
+   "repo": "AgentWorkforce/relay",
+   "number": 2591,
+   "title": "fix(sdk): tell action.failed listeners when input or output is invalid",
+   "url": "https://github.com/AgentWorkforce/relay/pull/2591",
+   "created_at": "2026-12-29T05:50:00Z",
+   "merged_at": null
+  },
+  {
+   "repo": "DefectDojo/django-DefectDojo",
+   "number": 17356,
+   "title": "fix(anchore_engine): describe only each finding's own package",
+   "url": "https://github.com/DefectDojo/django-DefectDojo/pull/17356",
+   "created_at": "2026-12-29T05:49:06Z",
+   "merged_at": null
+  },
+  {
+   "repo": "bespokelabsai/curator",
+   "number": 776,
+   "title": "fix(raft): point oracle_index at the oracle document",
+   "url": "https://github.com/bespokelabsai/curator/pull/776",
+   "created_at": "2026-12-29T05:32:59Z",
+   "merged_at": null
+  },
+  {
+   "repo": "AgentJams/agentjam",
+   "number": 14,
+   "title": "SDK: read a Python cron range with equal ends, such as 9-9, as its one value",
+   "url": "https://github.com/AgentJams/agentjam/pull/14",
+   "created_at": "2026-12-29T05:30:16Z",
+   "merged_at": null
+  },
+  {
+   "repo": "resonatehq/resonate",
+   "number": 1250,
+   "title": "sdk-py: keep the SSE listener running until stop",
+   "url": "https://github.com/resonatehq/resonate/pull/1250",
+   "created_at": "2026-12-29T05:24:44Z",
+   "merged_at": null
+  },
+  {
+   "repo": "relari-ai/continuous-eval",
+   "number": 90,
+   "title": "fix(tools): count repeated tool calls in ToolSelectionAccuracy",
+   "url": "https://github.com/relari-ai/continuous-eval/pull/90",
+   "created_at": "2026-12-29T05:20:28Z",
+   "merged_at": null
+  },
+  {
+   "repo": "slingdata-io/sling-python",
+   "number": 41,
+   "title": "fix: give each Replication its own streams",
+   "url": "https://github.com/slingdata-io/sling-python/pull/41",
+   "created_at": "2026-12-29T05:12:03Z",
+   "merged_at": null
+  },
+  {
+   "repo": "RunanywhereAI/runanywhere-sdks",
+   "number": 1714,
+   "title": "fix(commons): keep the structured-output grammar to strict JSON strings",
+   "url": "https://github.com/RunanywhereAI/runanywhere-sdks/pull/1714",
+   "created_at": "2026-12-29T04:40:28Z",
+   "merged_at": null
+  },
+  {
    "repo": "infinitered/reactotron",
    "number": 1634,
    "title": "fix(reactotron-core-ui): make \"Copy as cURL\" send the logged request",
@@ -383,14 +567,6 @@
    "merged_at": null
   },
   {
-   "repo": "elmohq/elmo",
-   "number": 1473,
-   "title": "Join the cited pieces of Claude and Mistral answers without line breaks",
-   "url": "https://github.com/elmohq/elmo/pull/1473",
-   "created_at": "2026-12-29T00:15:09Z",
-   "merged_at": null
-  },
-  {
    "repo": "gristlabs/grist-core",
    "number": 2931,
    "title": "Accept DateTime values in WEEKNUM, DAYS and YEARFRAC",
@@ -452,14 +628,6 @@
    "title": "fix(client-helpers): apply increment, push and set in optimistic updates",
    "url": "https://github.com/zenstackhq/zenstack/pull/3007",
    "created_at": "2026-12-28T23:04:38Z",
-   "merged_at": null
-  },
-  {
-   "repo": "eigenpal/docx-editor",
-   "number": 3260,
-   "title": "fix(docx-to-markdown): keep plain-text web addresses working as links",
-   "url": "https://github.com/eigenpal/docx-editor/pull/3260",
-   "created_at": "2026-12-28T23:03:03Z",
    "merged_at": null
   },
   {
@@ -644,14 +812,6 @@
    "title": "Recover when a project config file is deleted, restored or corrected",
    "url": "https://github.com/quarto-dev/quarto/pull/1290",
    "created_at": "2026-12-26T14:27:12Z",
-   "merged_at": null
-  },
-  {
-   "repo": "influxdata/influxdb3_plugins",
-   "number": 215,
-   "title": "fix(threshold_deadman_checks): query the right window when the server isn't on UTC",
-   "url": "https://github.com/influxdata/influxdb3_plugins/pull/215",
-   "created_at": "2026-12-26T14:21:23Z",
    "merged_at": null
   },
   {
@@ -1191,5 +1351,5 @@
    "merged_at": null
   }
  ],
- "updated_at": "2026-12-29T01:53:58+00:00"
+ "updated_at": "2026-12-29T09:08:28+00:00"
 }

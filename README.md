@@ -5,10 +5,13 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 ## Results so far
 
 <!-- merged-prs:start -->
-**38 pull requests merged by other companies' maintainers** (as of 29 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
+**41 pull requests merged by other companies' maintainers** (as of 29 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
 
 | Project | What was fixed |
 |---|---|
+| [influxdb3_plugins #215](https://github.com/influxdata/influxdb3_plugins/pull/215) | fix(threshold_deadman_checks): query the right window when the server isn't on UTC |
+| [docx-editor #3260](https://github.com/eigenpal/docx-editor/pull/3260) | fix(docx-to-markdown): keep plain-text web addresses working as links |
+| [elmo #1473](https://github.com/elmohq/elmo/pull/1473) | Join the cited pieces of Claude and Mistral answers without line breaks |
 | [astronomer-cosmos #3285](https://github.com/astronomer/astronomer-cosmos/pull/3285) | Support ClickHouse connections without a password |
 | [growthbook-python #194](https://github.com/growthbook/growthbook-python/pull/194) | fix: save sticky buckets found through the fallback attribute |
 | [lucebox #1277](https://github.com/Luce-Org/lucebox/pull/1277) | fix(server): keep strings matched by a JSON schema pattern valid JSON |
