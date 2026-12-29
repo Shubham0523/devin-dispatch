@@ -1,0 +1,23 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts
+verify:
+- pnpm --filter @0/engine exec vitest run src/shared/sentinel-triggers.test.ts
+- pnpm --filter @0/engine exec tsc --noEmit
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read .github/CONTRIBUTING.md and AGENTS.md first and follow them. Change only packages/engine/src/shared/sentinel-triggers.ts and its test. Do not touch enterprise/ or docs/CHANGELOG.md.
+- 'Prove it first. Write failing tests in packages/engine/src/shared/sentinel-triggers.test.ts, then make the smallest change that passes. No new dependencies.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: 0security-spring-monday
+  repo: 0sec-labs/0security
+  type: bugfix
+  title: "A schedule just after midnight misses its day when the clocks go forward"
+  description: >-
+    nextSentinelFire in packages/engine/src/shared/sentinel-triggers.ts skips a day that does not match by adding 24 hours minus the time already passed that day. The day the clocks go forward has 23 hours, so the search lands at 01:00 on the following day and never looks at 00:00 to 00:59. Compared with a search that walks every minute, "weekly, Monday, 00:00" and "weekdays, 00:30" miss the Monday after the change in America/New_York, America/Los_Angeles and Europe/Zurich in March 2027. The weekly run then waits a whole extra week and no error is shown. The comment on the function says it is DST-safe. Schedules at 09:00 and daily schedules are fine.
+  acceptance:
+  - Weekly, weekday and cron schedules between 00:00 and 00:59 fire on the day after the clocks go forward, in America/New_York and Europe/Zurich
+  - The search still ends, and finds the right day, in a timezone where the clocks go forward at midnight, so that 00:00 does not exist on that day (for example Africa/Cairo or America/Santiago)
+  - The day the clocks go back still gives the same results as now
+  - The search does not become noticeably slower for schedules that are months away
+  max_budget_usd: 2

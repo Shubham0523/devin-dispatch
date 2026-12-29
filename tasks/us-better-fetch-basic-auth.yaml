@@ -1,0 +1,24 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts
+verify:
+- pnpm --filter @better-fetch/fetch exec vitest run
+- pnpm --filter @better-fetch/fetch exec tsc --noEmit
+- pnpm exec biome check packages/better-fetch/src
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Change only packages/better-fetch/src/auth.ts, its tests in packages/better-fetch/src/test/fetch.test.ts, and one or two sentences in doc/content/docs/authorization.mdx.
+- 'Prove it first. Write failing tests next to the existing Basic auth tests, then make the smallest change that passes. No new dependencies, and nothing that only exists in Node, since the package also runs in browsers and edge runtimes.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: better-fetch-basic-auth
+  repo: better-auth/better-fetch
+  type: bugfix
+  title: "Basic auth is silently dropped for an empty password and crashes on characters outside Latin-1"
+  description: >-
+    getAuthHeader in packages/better-fetch/src/auth.ts returns no Authorization header when the Basic username or password is an empty string. RFC 7617 allows both, and real APIs rely on it: Stripe takes the API key as the username with an empty password, Azure DevOps takes a token as the password with an empty username. The request goes out without auth and no error is shown. It also calls btoa on the raw text, so a password such as "pa€s" or "密码" throws InvalidCharacterError before the request is sent, and "zoë" is sent as Latin-1 bytes while servers that follow RFC 7617 with charset UTF-8, and curl in a UTF-8 terminal, use UTF-8. Checked against a local server.
+  acceptance:
+  - An empty password with a username, and an empty username with a password, both send the header
+  - Text outside ASCII is encoded as UTF-8 and never throws
+  - An undefined username or password (for example a resolver with no value yet) still sends no header, as now, and so do two empty strings
+  - ASCII credentials give exactly the same header as before
+  max_budget_usd: 2

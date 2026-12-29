@@ -1,0 +1,271 @@
+diff --git a/src/lib/http.ts b/src/lib/http.ts
+index cb6f5b1..e0518c0 100644
+--- a/src/lib/http.ts
++++ b/src/lib/http.ts
+@@ -180,6 +180,7 @@ export class HttpClient {
+     const url = `${this.baseUrl}${path}`;
+     const { signal, arm, disarm, cleanup } = this.buildSignal(externalSignal, timeoutMs);
+     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
++    let finished = false;
+ 
+     try {
+       const response = await fetch(url, {
+@@ -216,11 +217,12 @@ export class HttpClient {
+ 
+       buffer += decoder.decode();
+       const events = drainSseEvents(buffer + '\n\n');
++      finished = true;
+       for (const event of events.items) {
+         yield event;
+       }
+     } finally {
+-      reader?.releaseLock();
++      if (reader) releaseReader(reader, finished);
+       cleanup();
+     }
+   }
+@@ -306,6 +308,7 @@ export class HttpClient {
+     const reader = body.getReader();
+     const decoder = new TextDecoder();
+     let buffer = '';
++    let finished = false;
+ 
+     try {
+       while (true) {
+@@ -323,11 +326,12 @@ export class HttpClient {
+ 
+       buffer += decoder.decode();
+       const events = drainSseEvents(buffer + '\n\n');
++      finished = true;
+       for (const event of events.items) {
+         yield event;
+       }
+     } finally {
+-      reader.releaseLock();
++      releaseReader(reader, finished);
+       cleanup();
+     }
+   }
+@@ -337,6 +341,7 @@ export class HttpClient {
+     { arm, disarm, cleanup }: RequestSignal,
+   ): AsyncIterableIterator<Uint8Array> {
+     const reader = body.getReader();
++    let finished = false;
+     try {
+       while (true) {
+         arm();
+@@ -345,8 +350,9 @@ export class HttpClient {
+         if (done) break;
+         yield value;
+       }
++      finished = true;
+     } finally {
+-      reader.releaseLock();
++      releaseReader(reader, finished);
+       cleanup();
+     }
+   }
+@@ -427,6 +433,18 @@ export class HttpClient {
+   }
+ }
+ 
++/**
++ * Release a streaming reader. When the body was not read to the end (the
++ * consumer broke out, returned or threw, or the read failed), cancel it so
++ * the HTTP request closes and the server stops sending. The cancel is not
++ * awaited, so a consumer that stops is never held up by it, and its outcome
++ * is ignored, so it never replaces the error that ended the stream.
++ */
++function releaseReader(reader: ReadableStreamDefaultReader<Uint8Array>, finished: boolean): void {
++  if (!finished) reader.cancel().catch(() => {});
++  reader.releaseLock();
++}
++
+ function drainSseEvents(buffer: string): {
+   items: Array<{ event: string; id?: string; data: unknown }>;
+   remainder: string;
+diff --git a/test/client-stream-cancel.spec.ts b/test/client-stream-cancel.spec.ts
+new file mode 100644
+index 0000000..ea11ba9
+--- /dev/null
++++ b/test/client-stream-cancel.spec.ts
+@@ -0,0 +1,179 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { Speko } from '../src/lib/client.js';
++
++const encoder = new TextEncoder();
++
++afterEach(() => {
++  vi.unstubAllGlobals();
++});
++
++type Open = (speko: Speko) => Promise<AsyncIterable<unknown>>;
++
++const streams: Array<{ name: string; chunk: Uint8Array; contentType: string; open: Open }> = [
++  {
++    name: 'completeStream',
++    chunk: sse('delta', { text: 'word' }),
++    contentType: 'text/event-stream',
++    open: async (speko) =>
++      speko.completeStream({
++        messages: [{ role: 'user', content: 'Hi' }],
++        intent: { language: 'en' },
++      }),
++  },
++  {
++    name: 'synthesizeStream',
++    chunk: new Uint8Array([1, 2, 3]),
++    contentType: 'audio/mpeg',
++    open: (speko) => speko.synthesizeStream('Hello', { language: 'en' }),
++  },
++  {
++    name: 'transcribeStream',
++    chunk: sse('transcript', { text: 'hi', isFinal: false, confidence: 0.9 }),
++    contentType: 'text/event-stream',
++    open: async (speko) => speko.transcribeStream(new Uint8Array([1]), { language: 'en' }),
++  },
++  {
++    name: 'sessions.stream',
++    chunk: sse('status', { status: 'active', endedAt: null }),
++    contentType: 'text/event-stream',
++    open: async (speko) => speko.sessions.stream('sess_1'),
++  },
++];
++
++describe.each(streams)('$name stopped early', ({ chunk, contentType, open }) => {
++  it('cancels the response body on break', async () => {
++    const body = endlessBody(chunk);
++    mockFetch(body.stream, contentType);
++    const speko = new Speko({ apiKey: 'sk_test', baseUrl: 'https://api.test' });
++
++    for await (const _ of await open(speko)) break;
++
++    expect(body.cancel).toHaveBeenCalledTimes(1);
++  });
++
++  it('cancels the response body on return', async () => {
++    const body = endlessBody(chunk);
++    mockFetch(body.stream, contentType);
++    const speko = new Speko({ apiKey: 'sk_test', baseUrl: 'https://api.test' });
++
++    const first = async () => {
++      for await (const item of await open(speko)) return item;
++    };
++    await expect(first()).resolves.toBeDefined();
++
++    expect(body.cancel).toHaveBeenCalledTimes(1);
++  });
++
++  it('cancels the body on a consumer throw and keeps the consumer error', async () => {
++    const body = endlessBody(chunk, () => Promise.reject(new Error('cancel failed')));
++    mockFetch(body.stream, contentType);
++    const speko = new Speko({ apiKey: 'sk_test', baseUrl: 'https://api.test' });
++
++    const consume = async () => {
++      for await (const _ of await open(speko)) throw new Error('consumer boom');
++    };
++    await expect(consume()).rejects.toThrow('consumer boom');
++
++    expect(body.cancel).toHaveBeenCalledTimes(1);
++  });
++
++  it('does not wait for a cancel that never settles', async () => {
++    const body = endlessBody(chunk, () => new Promise<void>(() => {}));
++    mockFetch(body.stream, contentType);
++    const speko = new Speko({ apiKey: 'sk_test', baseUrl: 'https://api.test' });
++
++    for await (const _ of await open(speko)) break;
++
++    expect(body.cancel).toHaveBeenCalledTimes(1);
++  });
++});
++
++describe.each(streams.filter((s) => s.name !== 'sessions.stream'))(
++  '$name raising its own error',
++  ({ chunk, contentType, open }) => {
++    it('surfaces the timeout abort unchanged', async () => {
++      const reason = new Error('stream timed out');
++      const cancel = vi.fn(() => Promise.reject(new Error('cancel failed')));
++      vi.stubGlobal(
++        'fetch',
++        vi.fn<typeof fetch>(async (_url, init) => {
++          const signal = init?.signal as AbortSignal;
++          let sent = false;
++          const stream = new ReadableStream<Uint8Array>({
++            pull(controller) {
++              if (!sent) {
++                sent = true;
++                controller.enqueue(chunk);
++                return;
++              }
++              // Stall until the client's timeout aborts the request.
++              return new Promise<void>((resolve) => {
++                signal.addEventListener('abort', () => {
++                  controller.error(reason);
++                  resolve();
++                });
++              });
++            },
++            cancel,
++          });
++          return new Response(stream, { headers: { 'Content-Type': contentType } });
++        }),
++      );
++      const speko = new Speko({ apiKey: 'sk_test', baseUrl: 'https://api.test', timeout: 20 });
++
++      const consume = async () => {
++        for await (const _ of await open(speko)) {
++          // keep reading until the stream fails
++        }
++      };
++      await expect(consume()).rejects.toBe(reason);
++      expect(cancel).not.toHaveBeenCalled();
++    });
++  },
++);
++
++describe('streams read to the end', () => {
++  it('does not cancel a body that finished', async () => {
++    const cancel = vi.fn();
++    const stream = new ReadableStream<Uint8Array>({
++      start(controller) {
++        controller.enqueue(new Uint8Array([7]));
++        controller.close();
++      },
++      cancel,
++    });
++    mockFetch(stream, 'audio/mpeg');
++    const speko = new Speko({ apiKey: 'sk_test', baseUrl: 'https://api.test' });
++
++    const chunks: number[][] = [];
++    for await (const c of await speko.synthesizeStream('Hello', { language: 'en' })) {
++      chunks.push([...c]);
++    }
++
++    expect(chunks).toEqual([[7]]);
++    expect(cancel).not.toHaveBeenCalled();
++  });
++});
++
++function endlessBody(chunk: Uint8Array, onCancel?: () => Promise<void>) {
++  const cancel = vi.fn(onCancel ?? (() => undefined));
++  const stream = new ReadableStream<Uint8Array>({
++    pull(controller) {
++      controller.enqueue(chunk);
++    },
++    cancel,
++  });
++  return { stream, cancel };
++}
++
++function mockFetch(body: ReadableStream<Uint8Array>, contentType: string) {
++  const fetchMock = vi
++    .fn<typeof fetch>()
++    .mockResolvedValue(new Response(body, { headers: { 'Content-Type': contentType } }));
++  vi.stubGlobal('fetch', fetchMock);
++  return fetchMock;
++}
++
++function sse(event: string, data: unknown): Uint8Array {
++  return encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
++}

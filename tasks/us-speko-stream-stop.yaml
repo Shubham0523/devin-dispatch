@@ -1,0 +1,23 @@
+setup:
+- npm install --ignore-scripts --no-audit --no-fund --no-save --no-package-lock vitest@3
+verify:
+- npx vitest run
+- npx tsc -p tsconfig.publish.json --noEmit
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md and AGENTS.md first and follow them. Change only src/lib/http.ts and tests under test. Do not touch package.json, versions or CHANGELOG.md, and leave no package-lock.json behind.
+- 'Prove it first. Write failing tests through the public Speko client, in the style of test/client-streaming.spec.ts, then make the smallest change that passes. No new dependencies.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: speko-stream-stop
+  repo: SpekoAI/typescript-sdk
+  type: bugfix
+  title: "Leaving a stream early keeps the request running"
+  description: >-
+    When a caller stops reading a stream early, by break, return or an error in its own loop, the readers in src/lib/http.ts (requestSse, readSseBody and readBinaryBody) call reader.releaseLock() in finally and clear the timeout, but never cancel the body. The HTTP request stays open and the server keeps sending. Checked with a local server that writes a chunk every 50 ms: 3 seconds after a break out of completeStream, synthesizeStream and transcribeStream, all three connections were still open and about 60 chunks had been sent on each. For a voice agent this is the normal case when the caller interrupts, so models keep producing words and audio that nobody reads.
+  acceptance:
+  - After break, return or a throw in the consumer's loop, the response body of completeStream, synthesizeStream, transcribeStream and the session stream is cancelled
+  - An error the stream itself raised (a timeout, an abort by the caller, a network error) reaches the caller unchanged and is not replaced by an error from cancelling
+  - A consumer that stops is not kept waiting if cancelling the body never settles
+  - Streams that are read to the end behave as before
+  max_budget_usd: 2

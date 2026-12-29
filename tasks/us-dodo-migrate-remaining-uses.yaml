@@ -1,0 +1,26 @@
+setup:
+- npm ci --ignore-scripts
+verify:
+- npx tsc -p .
+- bun test test/providers/stripe.test.ts test/providers/creem.test.ts test/providers/waffo.test.ts
+- bun test test/providers/paddle.test.ts test/providers/polar.test.ts test/providers/gumroad.test.ts
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Change only the Stripe, Paddle, Polar, Creem and Gumroad providers, src/utils/common.ts (and waffo/mapping.ts only to import a helper that moved there), their tests in test/providers, and one line in each of those five docs pages.'
+- 'Prove it first. Write failing tests with the fakes already in test/helpers, then make the smallest change that passes. No new dependencies.'
+- 'Run one test file at a time while working: the whole suite takes over a minute.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: dodo-migrate-remaining-uses
+  repo: dodopayments/dodo-migrate
+  type: bugfix
+  title: "Limited discount codes get all their uses back when they are migrated"
+  description: >-
+    Stripe, Paddle, Polar, Creem and Gumroad discounts are created in Dodo Payments with usage_limit set to the original limit, ignoring how many uses are already spent. Dodo counts from 0, so a code limited to 100 uses with 95 redeemed can be used 100 more times, and a Polar, Creem or Gumroad code that is fully used but still listed works again. The Waffo provider already does this right: remainingUses in src/providers/waffo/mapping.ts sends only the uses left and skips a code with none left, and docs/waffo/README.md documents it. The used count is in every API response: Stripe coupon.times_redeemed, Paddle discount.times_used, Polar discount.redemptionsCount, Creem discount.redeem_count, Gumroad offer_code.times_used.
+  acceptance:
+  - For all five providers a limit of 100 with 95 used is created with usage_limit 5
+  - A code with no uses left (used equal to or above the limit) is skipped with a log line that says all of its uses have been redeemed, and is never created with usage_limit null, 0 or a negative number
+  - Unlimited discounts stay unlimited, and a missing used count is treated as 0 so existing tests keep passing
+  - All providers, Waffo included, use one shared helper instead of a copy each
+  - Lemon Squeezy is unchanged, because its discount response has no used count
+  max_budget_usd: 2

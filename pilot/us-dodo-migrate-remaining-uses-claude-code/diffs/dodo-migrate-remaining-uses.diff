@@ -1,0 +1,455 @@
+diff --git a/docs/creem/README.md b/docs/creem/README.md
+index d8c9262..45217bd 100644
+--- a/docs/creem/README.md
++++ b/docs/creem/README.md
+@@ -57,7 +57,7 @@ Without a terminal (CI, scripts, `</dev/null`) the migrator asks nothing: `--pro
+ - Products with a license key feature get license keys turned on, with the same activation limit
+ 
+ **Discount codes** (active, unexpired codes):
+-- Percentage codes, with their usage limit and expiry date
++- Percentage codes, with their expiry date and their usage limit, counting only the uses left: a limit of 100 with 95 used becomes 5, and a code with none left is skipped
+ - Duration: `once` applies to the first payment, `forever` to every renewal, and `repeating` to the given number of months. On yearly plans, months are rounded up to whole years (14 months is 2 renewals). When a code applies to both monthly and yearly plans, the preview warns that the number of months is used as the number of renewals.
+ - Codes stay restricted to the Dodo Payments products made from their Creem products. A code whose products have not been migrated is skipped with a warning.
+ - Fixed amount codes are skipped with a warning (Dodo Payments supports percentage codes only)
+diff --git a/docs/gumroad/README.md b/docs/gumroad/README.md
+index 2802af1..b72c03a 100644
+--- a/docs/gumroad/README.md
++++ b/docs/gumroad/README.md
+@@ -55,7 +55,7 @@ dodo-migrate gumroad \
+ - Tax category is set to `digital_products`
+ 
+ **Discount codes:**
+-- Percentage codes, and fixed amount codes (in the currency of their products), with their usage limit, start date, and expiry date
++- Percentage codes, and fixed amount codes (in the currency of their products), with their start date, expiry date, and usage limit, counting only the uses left: a limit of 100 with 95 used becomes 5, and a code with none left is skipped
+ - Codes for specific products are restricted to the Dodo Payments products made from those products. Universal codes apply to all products.
+ - Expired codes, 0% codes, and fixed amount codes on products in different currencies are skipped with a warning
+ 
+diff --git a/docs/paddle/README.md b/docs/paddle/README.md
+index 75f0fef..a257506 100644
+--- a/docs/paddle/README.md
++++ b/docs/paddle/README.md
+@@ -64,7 +64,7 @@ dodo-migrate paddle --migrate-types=customers,products
+ **Discounts:**
+ - Discount names and codes
+ - Percentage discounts, and flat amount discounts as Dodo Payments flat discounts in their `currency_code` (per-seat flat discounts are skipped)
+-- Usage limits and expiration dates
++- Expiration dates, and usage limits counting only the uses left: a limit of 100 with 95 used becomes 5, and a code with none left is skipped
+ - Product restrictions: a discount restricted to specific Paddle products or prices only applies to the Dodo Payments products migrated from them. Restricted discounts whose products have not been migrated yet are skipped with a warning, so migrate products first.
+ - Duration on subscriptions: discounts that don't recur apply to the first billing period only, and `maximum_recurring_intervals` becomes the number of billing periods
+ - Active discounts only
+diff --git a/docs/polar/README.md b/docs/polar/README.md
+index ce908ca..21847cf 100644
+--- a/docs/polar/README.md
++++ b/docs/polar/README.md
+@@ -95,7 +95,7 @@ Add `--polar-server=sandbox` to read from the [Polar sandbox](https://sandbox.po
+ **What's Migrated:**
+ - Discount codes
+ - Percentage discounts, and fixed amount discounts as flat discounts
+-- Usage limits (max redemptions)
++- Usage limits (max redemptions), counting only the uses left: a limit of 100 with 95 used becomes 5, and a code with none left is skipped
+ - Expiration dates
+ - Discount names
+ - Product restrictions
+diff --git a/docs/stripe/README.md b/docs/stripe/README.md
+index 899d569..c13eebc 100644
+--- a/docs/stripe/README.md
++++ b/docs/stripe/README.md
+@@ -64,7 +64,7 @@ dodo-migrate stripe --migrate-types=customers,products
+   periods of the plans it applies to (on yearly-only plans, one per started year)
+ - Product restrictions (`applies_to`), mapped to the Dodo Payments products migrated from those Stripe products.
+   Migrate products first: a restricted coupon whose products have not been migrated yet is skipped with a warning
+-- Usage limits and expiration dates
++- Expiration dates, and usage limits counting only the uses left: a limit of 100 with 95 used becomes 5, and a code with none left is skipped
+ - Valid coupons only
+ 
+ **Customers:**
+diff --git a/src/providers/creem/api.ts b/src/providers/creem/api.ts
+index 9602c4e..b588392 100644
+--- a/src/providers/creem/api.ts
++++ b/src/providers/creem/api.ts
+@@ -41,6 +41,8 @@ export type CreemDiscount = {
+     percentage: number | null;
+     amount: number | null;
+     max_redemptions: number | null;
++    /** Uses already redeemed */
++    redeem_count?: number | null;
+     duration: 'once' | 'forever' | 'repeating';
+     duration_in_months: number | null;
+     applies_to_products: string[] | null;
+diff --git a/src/providers/creem/mapping.ts b/src/providers/creem/mapping.ts
+index 2a55430..725d449 100644
+--- a/src/providers/creem/mapping.ts
++++ b/src/providers/creem/mapping.ts
+@@ -4,7 +4,7 @@
+ import type { ProductCreateParams } from 'dodopayments/resources/products';
+ import type { DiscountCreateParams } from 'dodopayments/resources/discounts';
+ import type { TaxCategory } from 'dodopayments/resources/misc';
+-import { monthsToCycles, type PlanInterval } from '../../utils/common';
++import { monthsToCycles, remainingUses, type PlanInterval } from '../../utils/common';
+ import type { CreemDiscount, CreemLicenseFeature, CreemProduct } from './api';
+ 
+ type TimeInterval = 'Day' | 'Week' | 'Month' | 'Year';
+@@ -156,6 +156,11 @@ export function planDiscount(discount: CreemDiscount, context: DiscountContext):
+         }
+     }
+ 
++    const usageLimit = remainingUses(discount.max_redemptions || null, discount.redeem_count);
++    if (usageLimit !== null && usageLimit <= 0) {
++        return { skip: `Skipping discount "${discount.code}" - all ${discount.max_redemptions} of its uses have been redeemed` };
++    }
++
+     let subscriptionCycles: number | null = null;
+     let warning: string | undefined;
+     if (discount.duration === 'once') {
+@@ -183,7 +188,7 @@ export function planDiscount(discount: CreemDiscount, context: DiscountContext):
+             name: discount.name || discount.code,
+             type: 'percentage',
+             amount: basisPoints,
+-            usage_limit: discount.max_redemptions || null,
++            usage_limit: usageLimit,
+             expires_at: discount.expiry_date ?? null,
+             restricted_to: restrictedTo,
+             subscription_cycles: subscriptionCycles,
+diff --git a/src/providers/gumroad/index.ts b/src/providers/gumroad/index.ts
+index 170257f..defe8d1 100644
+--- a/src/providers/gumroad/index.ts
++++ b/src/providers/gumroad/index.ts
+@@ -3,7 +3,7 @@ import { password, select, checkbox } from '@inquirer/prompts';
+ import type { ProductCreateParams, ProductListResponse } from 'dodopayments/resources/products';
+ import type { DiscountCreateParams } from 'dodopayments/resources/discounts';
+ import { logger } from '../../utils/logger';
+-import { delay, describeDiscountValue, flatDiscount, retryWithBackoff, type FlatCurrencyOption } from '../../utils/common';
++import { delay, describeDiscountValue, flatDiscount, remainingUses, retryWithBackoff, type FlatCurrencyOption } from '../../utils/common';
+ import { getDodoCredentials, setupDodoClient, selectDodoBrand } from '../../utils/dodo';
+ 
+ const GUMROAD_API = 'https://api.gumroad.com/v2';
+@@ -47,6 +47,8 @@ type GumroadOfferCode = {
+     percent_off?: number;
+     amount_cents?: number;
+     max_purchase_count: number | null;
++    /** Uses already redeemed */
++    times_used?: number;
+     universal: boolean;
+     valid_at: string | null;
+     expires_at: string | null;
+@@ -521,11 +523,17 @@ async function migrateDiscounts(
+             }
+         }
+ 
++        const usageLimit = remainingUses(code.max_purchase_count || null, code.times_used);
++        if (usageLimit !== null && usageLimit <= 0) {
++            logger.warn(`Skipping discount code ${code.name} - all ${code.max_purchase_count} of its uses have been redeemed`);
++            continue;
++        }
++
+         toCreate.push({
+             code: code.name,
+             name: code.name,
+             ...value,
+-            usage_limit: code.max_purchase_count || null,
++            usage_limit: usageLimit,
+             starts_at: code.valid_at,
+             expires_at: code.expires_at,
+             restricted_to: restrictedTo,
+diff --git a/src/providers/paddle/index.ts b/src/providers/paddle/index.ts
+index 8a7c5b7..af4a2af 100644
+--- a/src/providers/paddle/index.ts
++++ b/src/providers/paddle/index.ts
+@@ -2,7 +2,7 @@ import DodoPayments from 'dodopayments';
+ import { select, checkbox, password } from '@inquirer/prompts';
+ import { logger } from '../../utils/logger';
+ import { getDodoCredentials, setupDodoClient, selectDodoBrand, mapMigratedProducts, listDiscountCodes, mapCustomersByEmail } from '../../utils/dodo';
+-import { describeDiscountValue, flatDiscount, trialPeriodDays, type FlatCurrencyOption } from '../../utils/common';
++import { describeDiscountValue, flatDiscount, remainingUses, trialPeriodDays, type FlatCurrencyOption } from '../../utils/common';
+ 
+ /**
+  * Converts a Paddle price's trial_period ({ interval, frequency }) to days.
+@@ -614,12 +614,18 @@ async function migrateDiscounts(apiKey: string, client: DodoPayments, brand_id:
+                 ? 1
+                 : (discount.maximum_recurring_intervals ?? null);
+ 
++            const usageLimit = remainingUses(discount.usage_limit || null, discount.times_used);
++            if (usageLimit !== null && usageLimit <= 0) {
++                logger.warn(`Skipping discount "${discount.code}" - all ${discount.usage_limit} of its uses have been redeemed`);
++                continue;
++            }
++
+             const transformedDiscount: DiscountToMigrate = {
+                 code: discount.code,
+                 name: discount.description || discount.code,
+                 type: discountType,
+                 amount: discountValue,
+-                usage_limit: discount.usage_limit || null,
++                usage_limit: usageLimit,
+                 expires_at: expiresAt,
+                 restricted_to: restrictedTo,
+                 subscription_cycles: subscriptionCycles,
+diff --git a/src/providers/polar/index.ts b/src/providers/polar/index.ts
+index ad6686a..46710a7 100644
+--- a/src/providers/polar/index.ts
++++ b/src/providers/polar/index.ts
+@@ -3,7 +3,7 @@ import DodoPayments from 'dodopayments';
+ import { select, checkbox, password } from '@inquirer/prompts';
+ import { logger } from '../../utils/logger';
+ import { getDodoCredentials, setupDodoClient, selectDodoBrand, mapMigratedProducts, listDiscountCodes, mapCustomersByEmail } from '../../utils/dodo';
+-import { delay, describeDiscountValue, flatDiscount, monthsToCycles, retryWithBackoff, trialPeriodDays, type FlatCurrencyOption, type LicenseKeyToMigrate, type PlanInterval } from '../../utils/common';
++import { delay, describeDiscountValue, flatDiscount, monthsToCycles, remainingUses, retryWithBackoff, trialPeriodDays, type FlatCurrencyOption, type LicenseKeyToMigrate, type PlanInterval } from '../../utils/common';
+ import { Product } from '@polar-sh/sdk/models/components/product.js';
+ 
+ export default {
+@@ -673,12 +673,18 @@ async function migrateDiscounts(polar: Polar, client: DodoPayments, organization
+                 expiresAt = discount.endsAt instanceof Date ? discount.endsAt.toISOString() : String(discount.endsAt);
+             }
+ 
++            const usageLimit = remainingUses(discount.maxRedemptions || null, discount.redemptionsCount);
++            if (usageLimit !== null && usageLimit <= 0) {
++                logger.warn(`Skipping discount "${discount.code}" - all ${discount.maxRedemptions} of its uses have been redeemed`);
++                continue;
++            }
++
+             const transformedDiscount: DiscountToMigrate = {
+                 code: discount.code,
+                 name: discount.name || discount.code,
+                 type: discountType,
+                 amount: discountValue,
+-                usage_limit: discount.maxRedemptions || null,
++                usage_limit: usageLimit,
+                 expires_at: expiresAt,
+                 restricted_to: restrictedTo,
+                 subscription_cycles: subscriptionCycles,
+diff --git a/src/providers/stripe/index.ts b/src/providers/stripe/index.ts
+index 8b39d48..64b416b 100644
+--- a/src/providers/stripe/index.ts
++++ b/src/providers/stripe/index.ts
+@@ -2,7 +2,7 @@ import Stripe from 'stripe';
+ import DodoPayments from 'dodopayments';
+ import { input, select, checkbox } from '@inquirer/prompts';
+ import { logger } from '../../utils/logger';
+-import { delay, describeDiscountValue, flatDiscount, monthsToCycles, retryWithBackoff, type PlanInterval } from '../../utils/common';
++import { delay, describeDiscountValue, flatDiscount, monthsToCycles, remainingUses, retryWithBackoff, type PlanInterval } from '../../utils/common';
+ import { getDodoCredentials, setupDodoClient, selectDodoBrand } from '../../utils/dodo';
+ import type { CustomerCreateParams } from 'dodopayments/resources/customers';
+ import type { Price, ProductListResponse } from 'dodopayments/resources/products';
+@@ -524,10 +524,16 @@ async function migrateCoupons(stripe: Stripe, client: DodoPayments, brand_id: st
+                 if (converted.warning) cycleWarnings.set(coupon.id, converted.warning);
+             }
+ 
++            const usageLimit = remainingUses(coupon.max_redemptions || null, coupon.times_redeemed);
++            if (usageLimit !== null && usageLimit <= 0) {
++                logger.warn(`Skipping coupon ${coupon.id} - all ${coupon.max_redemptions} of its uses have been redeemed`);
++                continue;
++            }
++
+             const common = {
+                 code: coupon.id,
+                 name: coupon.name || coupon.id,
+-                usage_limit: coupon.max_redemptions || null,
++                usage_limit: usageLimit,
+                 expires_at: coupon.redeem_by ? new Date(coupon.redeem_by * 1000).toISOString() : null,
+                 restricted_to: restrictedTo,
+                 subscription_cycles: subscriptionCycles,
+diff --git a/src/providers/waffo/mapping.ts b/src/providers/waffo/mapping.ts
+index d8664ae..1566033 100644
+--- a/src/providers/waffo/mapping.ts
++++ b/src/providers/waffo/mapping.ts
+@@ -5,7 +5,7 @@
+ import type { ProductCreateParams } from 'dodopayments/resources/products';
+ import type { DiscountCreateParams } from 'dodopayments/resources/discounts';
+ import type { TaxCategory } from 'dodopayments/resources/misc';
+-import { flatDiscount } from '../../utils/common';
++import { flatDiscount, remainingUses } from '../../utils/common';
+ import type { Money, WaffoBillingPeriod, WaffoCoupon, WaffoOnetimeProduct, WaffoPromotionCode, WaffoSubscriptionProduct, WaffoTaxCategory } from './api';
+ 
+ type TimeInterval = 'Day' | 'Week' | 'Month' | 'Year';
+@@ -218,11 +218,6 @@ function couponTerms(coupon: WaffoCoupon, context: DiscountContext): Omit<Discou
+     } as Omit<DiscountCreateParams, 'code' | 'name'>;
+ }
+ 
+-/** Uses left under a cap (Dodo counts from 0 after migration); null when uncapped */
+-function remainingUses(max: number | null | undefined, used: number | null | undefined): number | null {
+-    return max == null ? null : max - (used ?? 0);
+-}
+-
+ function codeProblem(code: string): string | null {
+     return code.length > MAX_DODO_CODE_LENGTH ? `it is longer than the ${MAX_DODO_CODE_LENGTH} characters Dodo Payments allows` : null;
+ }
+diff --git a/src/utils/common.ts b/src/utils/common.ts
+index a40635a..e2d8e01 100644
+--- a/src/utils/common.ts
++++ b/src/utils/common.ts
+@@ -65,6 +65,15 @@ export function trialPeriodDays(interval: string | null | undefined, count: numb
+     return count * daysPerInterval;
+ }
+ 
++/**
++ * Uses left under a discount's cap, for Dodo Payments' usage_limit (Dodo counts redemptions from 0 after migration).
++ * Returns null when the discount is uncapped. A result of 0 or less means every use is spent and the code should be
++ * skipped. A missing used count is treated as 0.
++ */
++export function remainingUses(max: number | null | undefined, used: number | null | undefined): number | null {
++    return max == null ? null : max - (used ?? 0);
++}
++
+ export interface FlatCurrencyOption {
+     /** Uppercase ISO code (Dodo's Currency type; an unsupported code is rejected by the API when the discount is created) */
+     currency: Currency;
+diff --git a/test/providers/creem.test.ts b/test/providers/creem.test.ts
+index d57cff6..ab3eff6 100644
+--- a/test/providers/creem.test.ts
++++ b/test/providers/creem.test.ts
+@@ -238,6 +238,27 @@ describe('creem', () => {
+             expect(result.output).toContain('[WARNING]');
+         });
+ 
++        test('a limited discount counts only the uses left, and one with none left is skipped', async () => {
++            createCreemFake({
++                products: [monthly],
++                discounts: [
++                    creemDiscount({ id: 'd1', code: 'MOSTLYUSED', max_redemptions: 100, redeem_count: 95, applies_to_products: ['prod_monthly'] }),
++                    creemDiscount({ id: 'd2', code: 'USEDUP', max_redemptions: 10, redeem_count: 10, applies_to_products: ['prod_monthly'] }),
++                    creemDiscount({ id: 'd3', code: 'OVERUSED', max_redemptions: 10, redeem_count: 12, applies_to_products: ['prod_monthly'] }),
++                    creemDiscount({ id: 'd4', code: 'OPENUSED', max_redemptions: null, redeem_count: 40, applies_to_products: ['prod_monthly'] })
++                ]
++            });
++
++            const result = await runHandler(creemProvider.handler, argv(dodo, 'products,discounts'));
++
++            expect(dodo.discounts.map(({ code, usage_limit }) => ({ code, usage_limit }))).toEqual([
++                { code: 'MOSTLYUSED', usage_limit: 5 },
++                { code: 'OPENUSED', usage_limit: null }
++            ]);
++            expect(result.output).toContain('Skipping discount "USEDUP" - all 10 of its uses have been redeemed');
++            expect(result.output).toContain('Skipping discount "OVERUSED" - all 10 of its uses have been redeemed');
++        });
++
+         test('inactive discounts are skipped', async () => {
+             createCreemFake({
+                 products: [monthly],
+diff --git a/test/providers/gumroad.test.ts b/test/providers/gumroad.test.ts
+index 7be4962..58607ea 100644
+--- a/test/providers/gumroad.test.ts
++++ b/test/providers/gumroad.test.ts
+@@ -369,6 +369,29 @@ describe('gumroad: offer codes', () => {
+         expect(dodo.discounts[0].usage_limit).toBeNull();
+     }, TIMEOUT);
+ 
++    test('a limited code counts only the uses left, and one with none left is skipped', async () => {
++        gumroad({
++            products: catalog(),
++            offerCodes: {
++                gum_ebook: [
++                    offerCode('oc_1', 'MOSTLYUSED', { universal: true, max_purchase_count: 100, times_used: 95 }),
++                    offerCode('oc_2', 'USEDUP', { universal: true, max_purchase_count: 10, times_used: 10 }),
++                    offerCode('oc_3', 'OVERUSED', { universal: true, max_purchase_count: 10, times_used: 12 }),
++                    offerCode('oc_4', 'OPENUSED', { universal: true, max_purchase_count: null, times_used: 40 })
++                ]
++            }
++        });
++
++        const result = await run('products,discounts');
++
++        expect(dodo.discounts.map(({ code, usage_limit }) => ({ code, usage_limit }))).toEqual([
++            { code: 'MOSTLYUSED', usage_limit: 5 },
++            { code: 'OPENUSED', usage_limit: null }
++        ]);
++        expect(result.output).toContain('Skipping discount code USEDUP - all 10 of its uses have been redeemed');
++        expect(result.output).toContain('Skipping discount code OVERUSED - all 10 of its uses have been redeemed');
++    }, TIMEOUT);
++
+     test('a universal code applies to all products (restricted_to null) and is created once', async () => {
+         const universal = offerCode('oc_all', 'ALL10', { universal: true });
+         gumroad({ products: catalog(), offerCodes: { gum_ebook: [universal], gum_club: [universal] } });
+diff --git a/test/providers/paddle.test.ts b/test/providers/paddle.test.ts
+index f95b97d..b11dc22 100644
+--- a/test/providers/paddle.test.ts
++++ b/test/providers/paddle.test.ts
+@@ -418,6 +418,27 @@ describe('paddle provider (mocked contract)', () => {
+             expect(discountBody('NODESC')).toMatchObject({ name: 'NODESC', usage_limit: null, expires_at: null });
+         });
+ 
++        test('counts only the uses left and skips a discount with none left', async () => {
++            createPaddleFake({
++                discounts: [
++                    discount('MOSTLYUSED', { usage_limit: 100, times_used: 95 }),
++                    discount('USEDUP', { usage_limit: 10, times_used: 10 }),
++                    discount('OVERUSED', { usage_limit: 10, times_used: 12 }),
++                    discount('OPENUSED', { usage_limit: null, times_used: 40 })
++                ]
++            });
++
++            const result = await run(argv('discounts'));
++
++            expect(result.exitCodes).toEqual([0]);
++            expect(discountBody('MOSTLYUSED')!.usage_limit).toBe(5);
++            expect(discountBody('OPENUSED')!.usage_limit).toBeNull();
++            expect(discountBody('USEDUP')).toBeUndefined();
++            expect(discountBody('OVERUSED')).toBeUndefined();
++            expect(result.output).toContain('Skipping discount "USEDUP" - all 10 of its uses have been redeemed');
++            expect(result.output).toContain('Skipping discount "OVERUSED" - all 10 of its uses have been redeemed');
++        });
++
+         test('skips per-seat and unknown types, inactive, expired, code-less and out-of-range discounts', async () => {
+             createPaddleFake({
+                 discounts: [
+diff --git a/test/providers/polar.test.ts b/test/providers/polar.test.ts
+index 0a9e776..a3a446f 100644
+--- a/test/providers/polar.test.ts
++++ b/test/providers/polar.test.ts
+@@ -169,6 +169,26 @@ describe('polar: discounts (#51 duration and restrictions)', () => {
+         expect(result.output).toContain('Skipping discount "NOTYET"');
+     }, POLAR_TIMEOUT);
+ 
++    test('a limited discount counts only the uses left, and one with none left is skipped', async () => {
++        polarFake.reset({
++            discounts: [
++                discount('MOSTLYUSED', { maxRedemptions: 100, redemptionsCount: 95 }),
++                discount('USEDUP', { maxRedemptions: 10, redemptionsCount: 10 }),
++                discount('OVERUSED', { maxRedemptions: 10, redemptionsCount: 12 }),
++                discount('OPENUSED', { maxRedemptions: null, redemptionsCount: 40 })
++            ]
++        });
++
++        const result = await runHandler(polarProvider.handler, argv('discounts'));
++
++        expect(dodo.discounts.map(({ code, usage_limit }) => ({ code, usage_limit }))).toEqual([
++            { code: 'MOSTLYUSED', usage_limit: 5 },
++            { code: 'OPENUSED', usage_limit: null }
++        ]);
++        expect(result.output).toContain('Skipping discount "USEDUP" - all 10 of its uses have been redeemed');
++        expect(result.output).toContain('Skipping discount "OVERUSED" - all 10 of its uses have been redeemed');
++    }, POLAR_TIMEOUT);
++
+     test('repeating 3 months on a yearly-only product is 1 billing period', async () => {
+         polarFake.reset({ products: [yearlyProduct('p_year')], discounts: [repeating('R3YEAR', 3, ['p_year'])] });
+ 
+diff --git a/test/providers/stripe.test.ts b/test/providers/stripe.test.ts
+index 22c090a..d2332cf 100644
+--- a/test/providers/stripe.test.ts
++++ b/test/providers/stripe.test.ts
+@@ -456,6 +456,26 @@ describe('stripe', () => {
+             ]);
+         });
+ 
++        test('counts only the uses left and skips a coupon with none left', async () => {
++            stripeFake.reset({
++                coupons: [
++                    coupon('MOSTLYUSED', { max_redemptions: 100, times_redeemed: 95 }),
++                    coupon('USEDUP', { max_redemptions: 10, times_redeemed: 10 }),
++                    coupon('OVERUSED', { max_redemptions: 10, times_redeemed: 12 }),
++                    coupon('OPENUSED', { max_redemptions: null, times_redeemed: 40 })
++                ]
++            });
++
++            const result = await migrate(dodo, 'coupons');
++
++            expect(dodo.discounts.map(({ code, usage_limit }) => ({ code, usage_limit }))).toEqual([
++                { code: 'MOSTLYUSED', usage_limit: 5 },
++                { code: 'OPENUSED', usage_limit: null }
++            ]);
++            expect(result.output).toContain('Skipping coupon USEDUP - all 10 of its uses have been redeemed');
++            expect(result.output).toContain('Skipping coupon OVERUSED - all 10 of its uses have been redeemed');
++        });
++
+         test('migrates fixed-amount coupons as flat discounts, one currency row per Stripe currency', async () => {
+             stripeFake.reset({
+                 coupons: [
