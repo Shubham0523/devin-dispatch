@@ -545,6 +545,23 @@ def test_a_linter_that_already_failed_the_same_way_does_not_count(env):
     assert len(v["unchanged_checks"]) == 1 and v["broken_checks"] == [] and v["proof"]["proven"] is True
 
 
+def test_a_check_that_ran_no_tests_is_named_and_not_hidden_behind_verified(env):
+    from devin_dispatch.cli import run_summary
+    crash = "echo 'ERROR tests/a.py'; echo '!!!! Interrupted: 1 error during collection !!!!'; exit 2"
+    r = env["make"]("success").run(task(verify=[_PROVEN, crash]))
+    assert r["outcome"] == "verified" and r["verification"]["ran_no_tests"] == [crash]
+    assert f"not checked: `{crash}`" in run_summary(r)
+    # tests that ran and failed on both sides are not this
+    r = env["make"]("success").run(task(id="t2", verify=[_PROVEN, 'echo "FAILED tests/t.py::old"; exit 1']))
+    assert r["verification"]["ran_no_tests"] == [] and "not checked" not in run_summary(r)
+
+
+def test_a_branch_that_changes_during_the_check_gets_no_verdict(env):
+    r = env["make"]("success").run(task(verify=[_PROVEN, "git commit -q --allow-empty -m moved"]))
+    assert r["outcome"] == "error" and "changed while it was being checked" in r["error"]
+    assert r["diff_stat"].startswith("1 file changed")
+
+
 def test_a_new_linter_problem_counts_even_when_the_linter_already_failed(env):
     lint = f'{_LINT}; test -f agent_change.txt && echo "a.ts:9 no-any"; exit 1'
     r = env["make"]("success").run(task(verify=[_PROVEN, lint]))

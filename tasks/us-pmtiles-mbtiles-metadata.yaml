@@ -1,0 +1,29 @@
+setup:
+- uv venv -q -p 3.12 --allow-existing "$VENV"
+verify:
+- cd python/pmtiles && "$VENV/bin/python" -m unittest test/test_* 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change python/pmtiles/pmtiles/convert.py and python/pmtiles/test/test_convert.py. No new dependencies.
+- Prove it first. Write failing tests in test_convert.py in the style already there, using a real .mbtiles file for at least one, then make the smallest change that passes.
+- Open pull requests 690 (maxzoom on export) and 712 (reader) touch other functions. Do not change those functions.
+- 'Keep it to one topic: metadata lost when reading MBTiles. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: pmtiles-mbtiles-metadata
+  repo: protomaps/PMTiles
+  type: bugfix
+  title: Python MBTiles conversion loses the JPEG tile type and vector_layers
+  description: >-
+    mbtiles_to_header_json in python/pmtiles/pmtiles/convert.py drops two things the MBTiles 1.3 specification defines.
+    First, the MBTiles value for JPEG tiles is "jpg", but only "jpeg" is recognised, so converting a normal JPEG .mbtiles file writes tile type UNKNOWN in the header. The same happens with pmtiles-convert --format jpg on a directory.
+    Second, MBTiles keeps vector_layers and tilestats inside the "json" metadata row, as text. The function copies that row as it is, so the archive has a "json" string and no vector_layers key. The PMTiles v3 specification says the metadata object MUST contain vector_layers for vector tiles, and the pmtiles.io viewer calls vector_layers.map on it.
+    The project's Go converter (go-pmtiles, mbtilesToHeaderJSON) handles both. It maps "jpg" to JPEG and merges the keys of the parsed "json" value into the metadata instead of keeping "json".
+    pmtiles_to_mbtiles already does the reverse, moving vector_layers and tilestats into "json".
+  acceptance:
+  - format "jpg" gives TileType.JPEG and "jpeg" still does
+  - vector_layers and tilestats from the "json" row are top-level keys of the PMTiles metadata as real JSON values, and "json" is not kept
+  - Converting MBTiles to PMTiles and back gives the same vector_layers and tilestats in the "json" row
+  - The maxzoom option of mbtiles_to_pmtiles still updates maxzoom in the stored metadata
+  - A "json" value that is not valid JSON, or is not an object, does not stop the conversion
+  max_budget_usd: 3

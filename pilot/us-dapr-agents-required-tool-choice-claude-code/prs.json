@@ -1,0 +1,6 @@
+{
+  "dapr-agents-required-tool-choice": {
+    "url": "https://github.com/dapr/dapr-agents/pull/1070",
+    "pr_state": "open"
+  }
+}

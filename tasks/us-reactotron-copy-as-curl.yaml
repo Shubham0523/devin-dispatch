@@ -1,0 +1,36 @@
+setup:
+- node .yarn/releases/yarn-4.14.1.cjs install
+verify:
+- node .yarn/releases/yarn-4.14.1.cjs workspace reactotron-core-ui test
+- node .yarn/releases/yarn-4.14.1.cjs workspace reactotron-core-ui lint
+- node .yarn/releases/yarn-4.14.1.cjs workspace reactotron-core-ui typecheck
+- node .yarn/releases/yarn-4.14.1.cjs workspace reactotron-core-ui format:check
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change lib/reactotron-core-ui/src/utils/api-to-curl.ts and add lib/reactotron-core-ui/src/utils/api-to-curl.test.ts. No new dependencies. Do not edit versions or changelogs.
+- Read AGENTS.md. Commit message in Conventional Commits format, for example "fix(reactotron-core-ui) ...".
+- Prove it first. Write failing tests, then make the smallest change that passes.
+- 'Keep it to one topic: the copied command must send the request that was logged. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: reactotron-copy-as-curl
+  repo: infinitered/reactotron
+  type: bugfix
+  title: The command from "copy as cURL" sends a different request, or does not run
+  description: >-
+    apiRequestToCurl in lib/reactotron-core-ui/src/utils/api-to-curl.ts builds the command behind the "Copy as cURL" button on an API response. It does not quote for the shell. Pasted into bash or zsh against a local server, it goes wrong for ordinary requests.
+    The URL is not quoted, so https://example.com/a?b=1&c=2 stops at the "&" and the server gets only b=1 in bash; in zsh the "?" is a glob and the command fails with "no matches found".
+    A body that contains a single quote, such as {"n":"it's"}, ends the quoted string early and the shell reports a syntax error.
+    Header values are inside double quotes, so a double quote breaks the command, and "$" or a backtick is expanded by the shell.
+    apisauce and axios log the method in lower case, so a "get" request becomes "curl -X get", which sends the lower-case method that servers reject.
+    A string body that is JSON is parsed and written again, so {"id":12345678901234567890} is sent as 12345678901234567000.
+    A body that starts with "@" makes "curl -d" read a file.
+    "curl -X HEAD" waits for a body that never comes, and curl has --head for this.
+  acceptance:
+  - The URL, each header and the body are single-quoted for a POSIX shell, and a single quote inside them is escaped
+  - The method is upper case, GET has no -X, and HEAD uses --head
+  - A string body is sent exactly as it was logged, and an object body is sent as JSON
+  - A body that starts with "@" is sent as text (--data-raw)
+  - A request with no method, headers or body still gives a valid command
+  - 'At least one test runs the produced words through a real shell (for example sh -c with printf) or checks the exact string for URL with "&", a body with a single quote, and a header with "$" and a double quote'
+  max_budget_usd: 3

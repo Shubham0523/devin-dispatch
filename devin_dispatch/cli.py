@@ -130,6 +130,8 @@ def run_summary(r: dict) -> str:
     proof = (r.get("verification") or {}).get("proof")
     if proof and not proof.get("proven"):
         line += "\n  not proven: " + (proof.get("note") or "no test fails on the original code and passes with the change")
+    for cmd in (r.get("verification") or {}).get("ran_no_tests") or []:
+        line += f"\n  not checked: `{cmd}` ran no tests, with or without the change. Run it by hand"
     report = r.get("self_report")
     warnings = (report.get("blockers") or []) if isinstance(report, dict) else []
     return "\n".join([line, *(f"  read before sending: {w}" for w in warnings)])
@@ -209,6 +211,9 @@ def proof_summary(v: dict) -> str:
         lines.append("**Tests: pass.**" + (f" No new failures; {v['baseline_failures'] + len(v.get('unchanged_checks', []))} "
                                            "already failed on the base."
                                            if v.get("mode") == "no_new_failures" else ""))
+        if v.get("ran_no_tests"):
+            lines.append("**Not checked:** these ran no tests, with or without the change: "
+                         + ", ".join(f"`{c}`" for c in v["ran_no_tests"]))
         if proof.get("proven"):
             lines.append(f"**Proof: yes.** These tests fail on the base and pass with this change: "
                          f"{', '.join(proof['tests'][:10])}")

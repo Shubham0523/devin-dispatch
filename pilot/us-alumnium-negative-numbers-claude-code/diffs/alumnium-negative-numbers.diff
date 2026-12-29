@@ -1,0 +1,207 @@
+diff --git a/packages/java/src/main/java/ai/alumnium/client/Data.java b/packages/java/src/main/java/ai/alumnium/client/Data.java
+index 8e437d12..4cbf770d 100644
+--- a/packages/java/src/main/java/ai/alumnium/client/Data.java
++++ b/packages/java/src/main/java/ai/alumnium/client/Data.java
+@@ -138,18 +138,19 @@ public sealed interface Data
+     if (value instanceof Double d) return new FloatData(d);
+ 
+     String raw = value.toString().strip();
++    String unsigned = raw.startsWith("-") ? raw.substring(1) : raw;
+ 
+     if (raw.equalsIgnoreCase("NOOP")) {
+       return NoopData.INSTANCE;
+     }
+-    if (isAllDigits(raw)) {
++    if (isAllDigits(unsigned)) {
+       try {
+         return new IntData(Long.parseLong(raw));
+       } catch (NumberFormatException ignored) {
+         // fall through
+       }
+     }
+-    if (isDecimal(raw)) {
++    if (isDecimal(unsigned)) {
+       try {
+         return new FloatData(Double.parseDouble(raw));
+       } catch (NumberFormatException ignored) {
+diff --git a/packages/java/src/test/java/ai/alumnium/unit/client/DataTest.java b/packages/java/src/test/java/ai/alumnium/unit/client/DataTest.java
+new file mode 100644
+index 00000000..151830f4
+--- /dev/null
++++ b/packages/java/src/test/java/ai/alumnium/unit/client/DataTest.java
+@@ -0,0 +1,45 @@
++package ai.alumnium.unit.client;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import ai.alumnium.client.Data;
++import java.util.List;
++import org.junit.jupiter.api.Test;
++
++class DataTest {
++
++  @Test
++  void looselyTypecastConvertsNegativeIntegers() {
++    assertThat(Data.looselyTypecast("-42")).isEqualTo(new Data.IntData(-42));
++    assertThat(Data.looselyTypecast("-0")).isEqualTo(new Data.IntData(0));
++    assertThat(Data.looselyTypecast("  -7\n")).isEqualTo(new Data.IntData(-7));
++    assertThat(Data.looselyTypecast("-9223372036854775808"))
++        .isEqualTo(new Data.IntData(Long.MIN_VALUE));
++  }
++
++  @Test
++  void looselyTypecastConvertsNegativeDecimals() {
++    assertThat(Data.looselyTypecast("-42.50")).isEqualTo(new Data.FloatData(-42.5));
++  }
++
++  @Test
++  void looselyTypecastKeepsNegativeIntegerOutsideLongAsString() {
++    assertThat(Data.looselyTypecast("-9223372036854775809"))
++        .isEqualTo(new Data.StringData("-9223372036854775809"));
++    assertThat(Data.looselyTypecast("9223372036854775808"))
++        .isEqualTo(new Data.StringData("9223372036854775808"));
++  }
++
++  @Test
++  void looselyTypecastConvertsNegativeNumbersInLists() {
++    assertThat(Data.looselyTypecast(List.of("-42", "42", "-3.5", "3.5")).toObject())
++        .isEqualTo(List.of(-42L, 42L, -3.5, 3.5));
++  }
++
++  @Test
++  void looselyTypecastKeepsNonNumbersWithMinusAsStrings() {
++    for (String value : List.of("-", "--5", "5-", "- 5", "-1.2.3", "3-5", "2024-01-02")) {
++      assertThat(Data.looselyTypecast(value)).isEqualTo(new Data.StringData(value));
++    }
++  }
++}
+diff --git a/packages/python/src/alumnium/clients/typecasting.py b/packages/python/src/alumnium/clients/typecasting.py
+index da685042..e05e88ae 100644
+--- a/packages/python/src/alumnium/clients/typecasting.py
++++ b/packages/python/src/alumnium/clients/typecasting.py
+@@ -10,12 +10,13 @@ def loosely_typecast(value: str | list[str]) -> Data:
+         return [loosely_typecast(item) for item in value]  # ty:ignore[invalid-return-type]
+ 
+     value = value.strip()
++    unsigned = value.removeprefix("-")
+ 
+     if value.upper() == "NOOP":
+         return None
+-    elif value.isdigit():
++    elif unsigned.isdigit():
+         return int(value)
+-    elif value.replace(".", "", 1).isdigit():
++    elif unsigned.replace(".", "", 1).isdigit():
+         return float(value)
+     elif value.lower() == "true":
+         return True
+diff --git a/packages/python/tests/clients/test_typecasting.py b/packages/python/tests/clients/test_typecasting.py
+new file mode 100644
+index 00000000..dace2c43
+--- /dev/null
++++ b/packages/python/tests/clients/test_typecasting.py
+@@ -0,0 +1,44 @@
++import pytest
++
++from alumnium.clients.typecasting import loosely_typecast
++
++
++@pytest.mark.parametrize(
++    "value, expected",
++    [
++        ("-42", -42),
++        ("-0", 0),
++        ("  -7\n", -7),
++        ("-9223372036854775809", -9223372036854775809),
++    ],
++)
++def test_converts_negative_integer(value, expected):
++    result = loosely_typecast(value)
++    assert result == expected
++    assert type(result) is int
++
++
++@pytest.mark.parametrize("value, expected", [("-42.50", -42.5), ("-0.5", -0.5)])
++def test_converts_negative_decimal(value, expected):
++    result = loosely_typecast(value)
++    assert result == expected
++    assert type(result) is float
++
++
++def test_converts_negative_numbers_in_list():
++    assert loosely_typecast(["-42", "42", "-3.5", "3.5"]) == [-42, 42, -3.5, 3.5]
++
++
++@pytest.mark.parametrize("value", ["-", "--5", "5-", "- 5", "-1.2.3", "3-5", "2024-01-02"])
++def test_keeps_string(value):
++    assert loosely_typecast(value) == value
++
++
++@pytest.mark.parametrize(
++    "value, expected",
++    [("0", 0), ("42", 42), ("3.5", 3.5), ("true", True), ("FALSE", False), ("NOOP", None), ('"text"', "text")],
++)
++def test_keeps_existing_conversion(value, expected):
++    result = loosely_typecast(value)
++    assert result == expected
++    assert type(result) is type(expected)
+diff --git a/packages/typescript/core/src/clients/typecasting.test.ts b/packages/typescript/core/src/clients/typecasting.test.ts
+index 16405882..b29f240c 100644
+--- a/packages/typescript/core/src/clients/typecasting.test.ts
++++ b/packages/typescript/core/src/clients/typecasting.test.ts
+@@ -34,6 +34,36 @@ describe("looselyTypecast", () => {
+     ).toEqual(["1234567890123456789", 42, 3.5, true, "text"]);
+   });
+ 
++  it.each([
++    ["-42", -42],
++    ["-0", 0],
++    ["-42.50", -42.5],
++    ["  -7\n", -7],
++    ["-9007199254740991", -Number.MAX_SAFE_INTEGER],
++  ])("converts negative number %s to a number", (input, expected) => {
++    expect(looselyTypecast(input)).toBe(expected);
++  });
++
++  it.each(["-9007199254740992", "-1234567890123456789"])(
++    "preserves unsafe negative integer %s as a string",
++    (input) => {
++      expect(looselyTypecast(input)).toBe(input);
++    },
++  );
++
++  it("converts negative numbers in lists", () => {
++    expect(looselyTypecast(["-42", "42", "-3.5", "3.5"])).toEqual([
++      -42, 42, -3.5, 3.5,
++    ]);
++  });
++
++  it.each(["-", "--5", "5-", "- 5", "-1.2.3", "3-5", "2024-01-02"])(
++    "keeps %s as a string",
++    (input) => {
++      expect(looselyTypecast(input)).toBe(input);
++    },
++  );
++
+   it.each([
+     ["3.5", 3.5],
+     ["true", true],
+diff --git a/packages/typescript/core/src/clients/typecasting.ts b/packages/typescript/core/src/clients/typecasting.ts
+index e4a51ad4..16d018ad 100644
+--- a/packages/typescript/core/src/clients/typecasting.ts
++++ b/packages/typescript/core/src/clients/typecasting.ts
+@@ -20,10 +20,11 @@ export function looselyTypecast(value: string | string[]): Data {
+ 
+   if (trimmed.toUpperCase() === "NOOP") {
+     return null;
+-  } else if (/^\d+$/.test(trimmed)) {
+-    const number = parseInt(trimmed, 10);
++  } else if (/^-?\d+$/.test(trimmed)) {
++    // `|| 0` turns "-0" into 0, as integers have no negative zero in Python or Java
++    const number = parseInt(trimmed, 10) || 0;
+     return Number.isSafeInteger(number) ? number : trimmed;
+-  } else if (/^\d+\.\d+$/.test(trimmed)) {
++  } else if (/^-?\d+\.\d+$/.test(trimmed)) {
+     return parseFloat(trimmed);
+   } else if (trimmed.toLowerCase() === "true") {
+     return true;

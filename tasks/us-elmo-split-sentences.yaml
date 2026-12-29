@@ -1,0 +1,30 @@
+setup:
+- pnpm install --frozen-lockfile --config.engine-strict=false
+verify:
+- cd packages/lib && pnpm exec vitest run --project=unit 2>&1
+- pnpm exec biome check --diagnostic-level=error packages/lib .changeset 2>&1
+- cd packages/lib && pnpm exec tsc --noEmit 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read AGENTS.md first and follow it. In particular use plain imperative commit subjects, add no Co-Authored-By or other agent attribution to the commit message, add code comments only for a why the code cannot show, and never describe the old behaviour in a comment.
+- Prove it first. Add tests to packages/lib/src/text-extraction.test.ts that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep it to one topic: how the pieces of one Anthropic or Mistral answer are joined. Leave the other providers alone. List anything else you notice under blockers.'
+- Do not touch .github/contributors.txt.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: elmo-split-sentences
+  repo: elmohq/elmo
+  type: bugfix
+  title: Claude and Mistral answers get a line break in the middle of cited sentences
+  description: >-
+    When Claude answers with web search, it returns one answer as many text blocks, with a new block at each citation. Anthropic's documentation shows a block "Based on the search results, " directly followed by a block "Claude Shannon was born on April 30, 1916, in Petoskey, Michigan", and in the citations guide "grass_color: " followed by "green". The blocks carry their own spaces and line breaks, so they must be put together with nothing between them.
+    Mistral's Conversations API does the same. Its documentation shows a text chunk "... by defeating England 2-1 in the final", then tool_reference chunks, then a text chunk ".".
+    extractTextFromAnthropic and extractTextFromMistral in packages/lib/src/text-extraction.ts use joinText, which puts a line break between the pieces. The stored answer then has line breaks inside sentences, a markdown table row or a bold name with a citation in it falls apart when it is shown, and a sentence can be cut in two before mentions are judged. cleanAnswer in mention-judge/clean.ts repairs only the cases where the next piece starts with a lowercase letter or punctuation.
+    A tool call between two Anthropic text blocks is a real break. "I'll search for when Claude Shannon was born." comes before the search and the answer after it, so those two must stay apart.
+  acceptance:
+  - Consecutive Anthropic text blocks are joined with nothing between them, and text on either side of another kind of block (tool use, tool result, thinking) is separated by a blank line
+  - The text chunks of one Mistral output entry are joined with nothing between them, whatever tool_reference chunks sit among them. Separate output entries stay apart
+  - A markdown table row with a citation in the middle stays one line for both providers, and an answer with no text still gives the same placeholder message
+  - EXTRACTOR_VERSION is raised, as its comment asks for a parsing fix, after checking in the repo what the replay does. Say under blockers what the replay will do to existing data and what it could cost
+  - One short changeset that follows AGENTS.md, scoped to the packages that ship the change
+  max_budget_usd: 3

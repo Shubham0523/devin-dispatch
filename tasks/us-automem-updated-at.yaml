@@ -1,0 +1,27 @@
+setup:
+- uv venv -q -p 3.12 --allow-existing "$VENV"
+- VIRTUAL_ENV="$VENV" uv pip install -q -r requirements-dev.txt
+verify:
+- PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "$VENV/bin/python" -m pytest -m unit -q tests/test_api_endpoints.py tests/test_patch_reenrichment.py tests/test_original_text_write.py tests/test_memory_vector_payloads.py tests/test_memory_type_validation.py tests/test_app.py 2>&1
+- '"$VENV/bin/black" --check -q automem tests/test_api_endpoints.py && "$VENV/bin/isort" --check -q automem tests/test_api_endpoints.py'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change automem/api/memory.py, automem/api/runtime_memory_routes.py if it holds a live copy of the same logic, tests/test_api_endpoints.py and docs/API.md.
+- Prove it first. Write failing tests in the style of the ones already there, then make the smallest change that passes.
+- Commit subjects use Conventional Commits, for example fix(api) followed by a colon and the change.
+- 'Keep it to one topic: updated_at on PATCH. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: automem-updated-at
+  repo: verygoodplugins/automem
+  type: bugfix
+  title: Editing a memory leaves updated_at at its creation time
+  description: >-
+    PATCH /memory/{id} writes updated_at as payload.get("updated_at", current.get("updated_at", utc_now())). POST always stores updated_at (it defaults to the creation time), so the fallback to the current time is never reached and the edited memory keeps its old value in both FalkorDB and Qdrant.
+    GET /recall sorts time_desc and updated_desc by updated_at, and docs/API.md recommends time_desc for "what happened since X". A memory that was just corrected is therefore placed by its creation time, and can be cut off by the limit.
+  acceptance:
+  - A PATCH without updated_at stores the current time in updated_at, in FalkorDB and in the Qdrant payload
+  - An updated_at sent by the caller is still stored as given, and an invalid one still returns 400
+  - timestamp and last_accessed are unchanged by such a PATCH
+  - After a PATCH, sort=time_desc places the edited memory before one created later but not edited
+  max_budget_usd: 3

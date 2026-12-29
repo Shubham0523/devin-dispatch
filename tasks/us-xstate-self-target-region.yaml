@@ -1,0 +1,29 @@
+setup:
+- cd python && uv venv --python 3.12 "$VENV" && uv pip install --python "$VENV/bin/python" -e '.[test,typing,validation]' ruff
+verify:
+- cd python && "$VENV/bin/python" -m pytest -q 2>&1
+- cd python && "$VENV/bin/python" tests/typing/check.py 2>&1
+- cd python && "$VENV/bin/ruff" check . && "$VENV/bin/ruff" format --check . 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read AGENTS.md, python/AGENTS.md and python/CONTRIBUTING.md first and follow them. Python changes get no changeset.
+- Prove it first. Add the test, see it fail on the current code for the reason described, then make the smallest change that makes it pass.
+- 'Keep it to one topic: this bug in python/. Do not touch the JavaScript or C# packages. A transition that targets a parallel region directly restarts that region in Python on purpose, so leave that alone.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: xstate-self-target-region
+  repo: statelyai/xstate
+  type: bugfix
+  title: "Python: a self-transition in one region leaves the machine in two states when another region exits"
+  description: >-
+    In the Python port (python/xstate), one event can be handled by several regions of a parallel state. If one region handles it with a plain transition to the state it is already in, and another region handles it by leaving the parallel state (or by moving to a different state in another region), the machine ends up with two active children under the same compound state.
+    Example: "session" is parallel with regions "form" and "auth". form.empty has on.logout targeting "empty". auth.signedIn has on.logout targeting "#app.signedOut". After "logout", JavaScript xstate@6.0.0-beta.12 (the version this package targets) and beta.15 are in "signedOut". Python reports {"session": {"form": "empty", "auth": "signedIn"}} while its tags include those of signedOut, so the user is never signed out.
+    The cause is in python/xstate/engine.py. A self-transition without reenter on an atomic state exits nothing, so select() sees no conflict and keeps both moves. take() then lets the other move exit the state, but still passes the self target to enter(), which enters it again together with its ancestors.
+    JavaScript treats such a self-transition as one that neither exits nor enters any state. See computeEntrySet and the comment in removeConflictingTransitions in packages/core/src/stateUtils.ts.
+  acceptance:
+  - In the example, "logout" ends in "signedOut", with the right tags, and "login" afterwards starts the session again
+  - The same holds when the other region moves to a state in a sibling region instead of leaving the parallel state
+  - The actions and context update of the self-transition still run, in document order with the other transition
+  - A self-transition on a compound state still resets it to its initial child, and reenter true still exits and enters the state
+  - A test in python/tests/test_engine.py with the example, and a matching data-only case in cases() in python/tests/test_reference.py, as python/CONTRIBUTING.md asks
+  max_budget_usd: 3

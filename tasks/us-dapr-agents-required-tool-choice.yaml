@@ -1,0 +1,27 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --frozen --group test --group dev --extra drasi
+verify:
+- '"$VENV/bin/python" -m pytest tests -q -m "not integration" -n 4 2>&1 | tail -40; exit ${PIPESTATUS[0]}'
+- '"$VENV/bin/ruff" format --check && "$VENV/bin/flake8" dapr_agents tests ext --ignore=E501,F401,W503,E203,E704 && "$VENV/bin/mypy" --config-file mypy.ini'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch with git commit -s; a human reviews and submits it.
+- Only change dapr_agents/llm/anthropic/utils.py and tests/llm/test_anthropic.py.
+- Read AGENTS.md first. Use a commit subject like fix(anthropic) followed by a colon and the change, in their conventional format.
+- Prove it first. Extend the existing string tool_choice test so it fails on the current code, then make the smallest change that makes it pass.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: dapr-agents-required-tool-choice
+  repo: dapr/dapr-agents
+  type: bugfix
+  title: ToolChoice.REQUIRED sends Anthropic a tool_choice its API does not accept
+  description: >-
+    dapr_agents/types/agent.py defines ToolChoice with AUTO, ANY, REQUIRED and NONE, and documents REQUIRED as functionally equivalent to ANY.
+    normalize_tool_choice in dapr_agents/llm/anthropic/utils.py wraps any string as {"type": <string>}, so REQUIRED becomes {"type": "required"}.
+    The Messages API only accepts the types auto, any, tool and none, so an agent configured with tool_choice="required" fails on every model call when it uses the Anthropic client, though it works with OpenAI and Dapr.
+    The Dapr client already translates in the other direction, from "any" to "required".
+  acceptance:
+  - The string "required" and ToolChoice.REQUIRED are sent to Anthropic as {"type":"any"}
+  - auto, any, none and dict values are sent exactly as they are today
+  - A test covers every member of ToolChoice, so a new member with no Anthropic equivalent would fail it
+  - The full unit test suite, ruff, flake8 and mypy pass
+  max_budget_usd: 3

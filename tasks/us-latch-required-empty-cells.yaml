@@ -1,0 +1,27 @@
+setup:
+- uv venv -q -p 3.11 --allow-existing "$VENV"
+- VIRTUAL_ENV="$VENV" uv pip install -q -e . pytest ruff
+verify:
+- '"$VENV/bin/python" -m pytest tests -q'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change src/latch/registry/record.py and add tests in a new file, tests/test_registry_record.py. No new dependencies. No network access in tests; replace latch.registry.record.execute.
+- Prove it first. Write failing tests, then make the smallest change that passes.
+- Open pull request 633 changes to_python_literal in src/latch/registry/utils.py and adds tests/test_registry_utils.py. Do not touch either file.
+- 'Keep it to one topic: an empty cell in a required column when one record is loaded. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: latch-required-empty-cells
+  repo: latchbio/latch
+  type: bugfix
+  title: Record.load gives None for an empty cell in a required column
+  description: >-
+    Record.load in src/latch/registry/record.py fills in the columns that have no stored value. For a column that does not allow empty values it sets InvalidValue(""), but the next statement sets the same key to None without a condition, so the InvalidValue is always lost.
+    The docs of InvalidValue.raw_value in src/latch/registry/types.py say it "May be "" (the empty string) if the value is missing but the column is required", and Table.list_records in src/latch/registry/table.py returns InvalidValue("") for the same cell.
+    So the same record gives InvalidValue("") when it comes from Table.list_records, and None from Record(id).get_values() or when a link column is followed. A script that looks for InvalidValue misses the empty required cell.
+  acceptance:
+  - An empty cell in a column with allowEmpty false gives InvalidValue("") from Record(id).get_values()
+  - An empty cell in a column with allowEmpty true still gives None, and the key is still present
+  - Cells that have a value are unchanged
+  - One test shows that Record.load and Table.list_records agree on a required column with no value
+  max_budget_usd: 3

@@ -1,0 +1,77 @@
+diff --git a/dapr_agents/llm/anthropic/utils.py b/dapr_agents/llm/anthropic/utils.py
+index d481e361..709d2173 100644
+--- a/dapr_agents/llm/anthropic/utils.py
++++ b/dapr_agents/llm/anthropic/utils.py
+@@ -292,11 +292,15 @@ def normalize_tool_choice(tool_choice: Any) -> Any:
+     represent `tool_choice` as a bare string (`"auto"`, `"any"`, `"none"`),
+     but Anthropic always requires an object: `{"type": "auto"}`,
+     `{"type": "any"}`, `{"type": "none"}`, or `{"type": "tool", "name": ...}`.
++    Anthropic has no `"required"` type, so `"required"` (`ToolChoice.REQUIRED`)
++    is sent as its equivalent, `{"type": "any"}`.
+     Dict values (e.g. from structured-output injection or a caller forcing a
+     specific tool) are already in Anthropic's shape and are passed through
+     unchanged.
+     """
+     if isinstance(tool_choice, str):
++        if tool_choice == "required":
++            return {"type": "any"}
+         return {"type": tool_choice}
+     return tool_choice
+ 
+diff --git a/tests/llm/test_anthropic.py b/tests/llm/test_anthropic.py
+index 61e43d2f..57c0937b 100644
+--- a/tests/llm/test_anthropic.py
++++ b/tests/llm/test_anthropic.py
+@@ -27,6 +27,7 @@ from dapr_agents.llm.anthropic.client import (
+     DEFAULT_TIMEOUT_SECONDS,
+     AnthropicClientBase,
+ )
++from dapr_agents.types.agent import ToolChoice
+ from dapr_agents.types.exceptions import StructureError
+ from dapr_agents.types.message import (
+     AssistantMessage,
+@@ -654,24 +655,36 @@ _WEATHER_TOOL = {
+ }
+ 
+ 
++# Anthropic's Messages API accepts only the types auto, any, tool and none.
++# Every ToolChoice member must have an entry here, so a new member without an
++# Anthropic equivalent fails the test below instead of reaching the API.
++_ANTHROPIC_TOOL_CHOICE_TYPES = frozenset({"auto", "any", "tool", "none"})
++_ANTHROPIC_TOOL_CHOICE: dict[ToolChoice, dict[str, str]] = {
++    ToolChoice.AUTO: {"type": "auto"},
++    ToolChoice.ANY: {"type": "any"},
++    ToolChoice.REQUIRED: {"type": "any"},
++    ToolChoice.NONE: {"type": "none"},
++}
++
++
+ @pytest.mark.parametrize(
+-    "internal_value,expected",
+-    [
+-        ("auto", {"type": "auto"}),
+-        ("any", {"type": "any"}),
+-        ("none", {"type": "none"}),
+-    ],
++    "internal_value",
++    [*ToolChoice, *(member.value for member in ToolChoice)],
++    ids=repr,
+ )
+ @patch("dapr_agents.llm.anthropic.client.Anthropic")
+ def test_anthropic_generate_normalizes_string_tool_choice(
+-    mock_anthropic_class, internal_value, expected
++    mock_anthropic_class, internal_value
+ ):
+     """dapr-agents' internal bare-string `tool_choice` (as produced by the
+     agent execution config, e.g. `"auto"`) must be translated into the
+     object shape the Anthropic Messages API requires
+     (`{"type": "auto"}`, etc.); a bare string is rejected by the API with
+-    `tool_choice: Input should be an object`.
++    `tool_choice: Input should be an object`. `"required"` has no Anthropic
++    type of its own and is sent as its equivalent, `{"type": "any"}`.
+     """
++    expected = _ANTHROPIC_TOOL_CHOICE[ToolChoice(internal_value)]
++    assert expected["type"] in _ANTHROPIC_TOOL_CHOICE_TYPES
+     sdk = MagicMock()
+     sdk.messages.create.return_value = _fake_anthropic_response("ok")
+     mock_anthropic_class.return_value = sdk

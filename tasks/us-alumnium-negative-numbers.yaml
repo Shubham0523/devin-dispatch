@@ -1,0 +1,31 @@
+setup:
+- bun install --frozen-lockfile
+- cd packages/python && UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q -p 3.12 --frozen --no-install-package alumnium-cli
+verify:
+- cd packages/python && "$VENV/bin/python" -m pytest tests -q 2>&1 && uvx ruff check . && uvx ruff format --check .
+- cd packages/typescript && bun vitest --project unit run 2>&1
+- cd packages/typescript && bun oxlint . 2>&1
+- rm -rf /tmp/alumnium-java && javac -d /tmp/alumnium-java packages/java/src/main/java/ai/alumnium/client/Data.java
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CLAUDE.md, AGENTS.md and .agents/guides/ts.md first. The three clients must behave the same. Use a conventional commit subject.
+- Prove it first. Extend packages/typescript/core/src/clients/typecasting.test.ts and add packages/python/tests/clients/test_typecasting.py with cases that fail on the current code, then make the smallest change to each converter that makes them pass. Add a Java unit test next to the other tests in packages/java/src/test/java/ai/alumnium/unit/client in their style.
+- Gradle cannot run here. Check the Java converter with javac and a small throwaway main class that you do not commit, and say so.
+- 'Keep it to one topic: a leading minus sign. Do not change how a leading zero, a leading plus, exponents, thousands separators or a missing digit around the point are handled. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: alumnium-negative-numbers
+  repo: alumnium-hq/alumnium
+  type: bugfix
+  title: get() returns negative numbers as text
+  description: >-
+    al.get() turns the text the model returns into a number when it looks like one. "42" becomes 42 and "42.50" becomes 42.5, but "-42" and "-42.50" stay strings, because every client only accepts digits and one point.
+    So a test such as assert al.get("account balance") < 0 raises TypeError in Python, a strict comparison with a number fails in TypeScript, and a list of values can mix numbers and strings depending on their sign.
+    The converters are packages/python/src/alumnium/clients/typecasting.py, packages/typescript/core/src/clients/typecasting.ts and packages/java/src/main/java/ai/alumnium/client/Data.java.
+  acceptance:
+  - An integer or decimal with one leading minus sign becomes a negative number in all three clients, alone and inside a list
+  - In TypeScript a negative integer outside the safe range stays a string, as positive ones do
+  - In Java a negative integer that does not fit a long is handled the same way as a positive one is today
+  - A lone "-", "--5", "5-", "- 5", "-1.2.3", ranges such as "3-5" and dates such as "2024-01-02" stay strings
+  - Every value without a leading minus sign converts exactly as it does today
+  max_budget_usd: 3

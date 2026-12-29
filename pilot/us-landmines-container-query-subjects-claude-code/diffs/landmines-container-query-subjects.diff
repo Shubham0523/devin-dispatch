@@ -1,0 +1,173 @@
+diff --git a/.changeset/self-container-query-subjects.md b/.changeset/self-container-query-subjects.md
+new file mode 100644
+index 0000000..450eb5b
+--- /dev/null
++++ b/.changeset/self-container-query-subjects.md
+@@ -0,0 +1,5 @@
++---
++"@interfere/landmines": patch
++---
++
++`no-self-container-query` allows container query variants on `space-x`, `space-y` and `divide` utilities, which style the children, and on pseudo-elements such as `@md:before:block`, `before:@md:block` or `[&::before]:@md:block`, which can query their originating element's container.
+diff --git a/README.md b/README.md
+index a4d7f1c..f3f8cf0 100644
+--- a/README.md
++++ b/README.md
+@@ -66,14 +66,14 @@ Requires Oxlint 1.81 or later and Node 22.18 or later.
+ 
+ ### Correctness
+ 
+-| Rule                        | What it stops                                                                                                                                                                                                                                                                                                                                         |
+-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+-| `no-conditional-expect`     | Assertions behind `if`, `&&`, `?:`, `catch`, a promise rejection callback (`.catch(cb)`, `.then(_, cb)`) or an earlier `if (…) return`, including inside hand-written fakes, which pass silently when the branch is skipped.                                                                                                                          |
+-| `no-silent-catch`           | A discarded promise with an empty rejection handler (`void p.catch(() => {})`, or one that only returns `undefined` or `null`), which makes failures disappear.                                                                                                                                                                                       |
+-| `strict-msw`                | Starting MSW without `onUnhandledFrame: "error"` (msw 3) or `onUnhandledRequest: "error"` (msw 2), or with either option lenient, so unmocked requests reach the network. msw 2 ignores `onUnhandledFrame`, so set `onUnhandledRequest` there.                                                                                                        |
+-| `no-stale-render-assertion` | Reading a rendered hook value synchronously after polling other state. Poll the value itself.                                                                                                                                                                                                                                                         |
+-| `no-project-max-workers`    | `maxWorkers` in a named Vitest project that shares its `sequence.groupOrder` with a sibling project (or, in a project config file, sets none), where Vitest does not apply it. Give the project its own `groupOrder` or use `fileParallelism: false`. A root `vitest.config.*` is never a project.                                                    |
+-| `no-self-container-query`   | Tailwind container-query variants (`@md:`) on the element that declares the container, which never match. Child variants (`*:@md:`, `[&>*]:@md:`) and queries an enclosing JSX element's `@container` answers are allowed, and strings passed to helpers other than `cn`, `clsx`, `classnames`, `cx`, `twMerge` and `twJoin` are not read as classes. |
++| Rule                        | What it stops                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
++| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
++| `no-conditional-expect`     | Assertions behind `if`, `&&`, `?:`, `catch`, a promise rejection callback (`.catch(cb)`, `.then(_, cb)`) or an earlier `if (…) return`, including inside hand-written fakes, which pass silently when the branch is skipped.                                                                                                                                                                                                                                                            |
++| `no-silent-catch`           | A discarded promise with an empty rejection handler (`void p.catch(() => {})`, or one that only returns `undefined` or `null`), which makes failures disappear.                                                                                                                                                                                                                                                                                                                         |
++| `strict-msw`                | Starting MSW without `onUnhandledFrame: "error"` (msw 3) or `onUnhandledRequest: "error"` (msw 2), or with either option lenient, so unmocked requests reach the network. msw 2 ignores `onUnhandledFrame`, so set `onUnhandledRequest` there.                                                                                                                                                                                                                                          |
++| `no-stale-render-assertion` | Reading a rendered hook value synchronously after polling other state. Poll the value itself.                                                                                                                                                                                                                                                                                                                                                                                           |
++| `no-project-max-workers`    | `maxWorkers` in a named Vitest project that shares its `sequence.groupOrder` with a sibling project (or, in a project config file, sets none), where Vitest does not apply it. Give the project its own `groupOrder` or use `fileParallelism: false`. A root `vitest.config.*` is never a project.                                                                                                                                                                                      |
++| `no-self-container-query`   | Tailwind container-query variants (`@md:`) on the element that declares the container, which never match. Child variants (`*:@md:`, `[&>*]:@md:`), utilities that style the children (`@md:space-y-8`, `@md:divide-y`), pseudo-element variants (`@md:before:`, `[&::before]:@md:`) and queries an enclosing JSX element's `@container` answers are allowed, and strings passed to helpers other than `cn`, `clsx`, `classnames`, `cx`, `twMerge` and `twJoin` are not read as classes. |
+ 
+ ### Suspicious
+ 
+diff --git a/packages/landmines/README.md b/packages/landmines/README.md
+index aba965e..33c1fcd 100644
+--- a/packages/landmines/README.md
++++ b/packages/landmines/README.md
+@@ -66,14 +66,14 @@ Requires Oxlint 1.81 or later and Node 22.18 or later.
+ 
+ ### Correctness
+ 
+-| Rule                        | What it stops                                                                                                                                                                                                                                                                                                                                         |
+-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+-| `no-conditional-expect`     | Assertions behind `if`, `&&`, `?:`, `catch`, a promise rejection callback (`.catch(cb)`, `.then(_, cb)`) or an earlier `if (…) return`, including inside hand-written fakes, which pass silently when the branch is skipped.                                                                                                                          |
+-| `no-silent-catch`           | A discarded promise with an empty rejection handler (`void p.catch(() => {})`, or one that only returns `undefined` or `null`), which makes failures disappear.                                                                                                                                                                                       |
+-| `strict-msw`                | Starting MSW without `onUnhandledFrame: "error"` (msw 3) or `onUnhandledRequest: "error"` (msw 2), or with either option lenient, so unmocked requests reach the network. msw 2 ignores `onUnhandledFrame`, so set `onUnhandledRequest` there.                                                                                                        |
+-| `no-stale-render-assertion` | Reading a rendered hook value synchronously after polling other state. Poll the value itself.                                                                                                                                                                                                                                                         |
+-| `no-project-max-workers`    | `maxWorkers` in a named Vitest project that shares its `sequence.groupOrder` with a sibling project (or, in a project config file, sets none), where Vitest does not apply it. Give the project its own `groupOrder` or use `fileParallelism: false`. A root `vitest.config.*` is never a project.                                                    |
+-| `no-self-container-query`   | Tailwind container-query variants (`@md:`) on the element that declares the container, which never match. Child variants (`*:@md:`, `[&>*]:@md:`) and queries an enclosing JSX element's `@container` answers are allowed, and strings passed to helpers other than `cn`, `clsx`, `classnames`, `cx`, `twMerge` and `twJoin` are not read as classes. |
++| Rule                        | What it stops                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
++| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
++| `no-conditional-expect`     | Assertions behind `if`, `&&`, `?:`, `catch`, a promise rejection callback (`.catch(cb)`, `.then(_, cb)`) or an earlier `if (…) return`, including inside hand-written fakes, which pass silently when the branch is skipped.                                                                                                                                                                                                                                                            |
++| `no-silent-catch`           | A discarded promise with an empty rejection handler (`void p.catch(() => {})`, or one that only returns `undefined` or `null`), which makes failures disappear.                                                                                                                                                                                                                                                                                                                         |
++| `strict-msw`                | Starting MSW without `onUnhandledFrame: "error"` (msw 3) or `onUnhandledRequest: "error"` (msw 2), or with either option lenient, so unmocked requests reach the network. msw 2 ignores `onUnhandledFrame`, so set `onUnhandledRequest` there.                                                                                                                                                                                                                                          |
++| `no-stale-render-assertion` | Reading a rendered hook value synchronously after polling other state. Poll the value itself.                                                                                                                                                                                                                                                                                                                                                                                           |
++| `no-project-max-workers`    | `maxWorkers` in a named Vitest project that shares its `sequence.groupOrder` with a sibling project (or, in a project config file, sets none), where Vitest does not apply it. Give the project its own `groupOrder` or use `fileParallelism: false`. A root `vitest.config.*` is never a project.                                                                                                                                                                                      |
++| `no-self-container-query`   | Tailwind container-query variants (`@md:`) on the element that declares the container, which never match. Child variants (`*:@md:`, `[&>*]:@md:`), utilities that style the children (`@md:space-y-8`, `@md:divide-y`), pseudo-element variants (`@md:before:`, `[&::before]:@md:`) and queries an enclosing JSX element's `@container` answers are allowed, and strings passed to helpers other than `cn`, `clsx`, `classnames`, `cx`, `twMerge` and `twJoin` are not read as classes. |
+ 
+ ### Suspicious
+ 
+diff --git a/packages/landmines/src/rules/no-self-container-query.test.ts b/packages/landmines/src/rules/no-self-container-query.test.ts
+index 82f4fbf..ff033c7 100644
+--- a/packages/landmines/src/rules/no-self-container-query.test.ts
++++ b/packages/landmines/src/rules/no-self-container-query.test.ts
+@@ -33,6 +33,11 @@ const selfQueries = [
+   'const frame = <div className={flag ? "@container @md:block" : "flex"} />;',
+   'const frame = <div className={cn("@container", flag ? "@md:block" : "flex")} />;',
+   'const frame = <div className={cn(flag ? "@container" : "flex", other ? "@md:block" : "grid")} />;',
++  'const frame = <div className="@container first:@md:p-4" />;',
++  'const frame = <div className="@container placeholder-shown:@md:p-4" />;',
++  'const frame = <div className="@container [&:first-child]:@md:p-4" />;',
++  'const frame = <div className="@container @md:space-y-8 @lg:p-8" />;',
++  'const frame = <div className="@container @md:before:block @lg:p-8" />;',
+ ];
+ 
+ const ancestorQueries = [
+@@ -55,6 +60,19 @@ const ancestorQueries = [
+   'const frame = <section className="@container/page"><div><div className="@container @md/page:grid" /></div></section>;',
+   'const frame = <div className={cn("@container", getColor("@md:block"))} />;',
+   `const frame = <div className={\`@container \${tone("@md:block")}\`} />;`,
++  'const frame = <div className="@container space-y-4 @md:space-y-8" />;',
++  'const frame = <div className="@container @md:space-x-4 @lg:-space-x-2" />;',
++  'const frame = <div className="@container @md:!space-y-8 @lg:space-y-4!" />;',
++  'const frame = <div className="@container @md:space-x-reverse @md:space-y-[2px]" />;',
++  'const frame = <div className="@container @md:divide-y @md:divide-x-2 @md:divide-y-reverse" />;',
++  'const frame = <div className="@container @md:divide-gray-200 @md:divide-dashed @md:!divide-x" />;',
++  'const frame = <div className="@container @md:before:block before:@md:block" />;',
++  'const frame = <div className="@container @md:after:content-none hover:after:@md:block" />;',
++  'const frame = <div className="@container @md:marker:text-red-500 @md:placeholder:text-sm" />;',
++  'const frame = <div className="@container @md:file:p-2 @md:selection:bg-black" />;',
++  'const frame = <div className="@container @md:first-letter:text-2xl @md:first-line:uppercase" />;',
++  'const frame = <div className="@container @md:backdrop:bg-black @md:details-content:block" />;',
++  'const frame = <div className="@container [&::before]:@md:block @md:[&::-webkit-scrollbar]:hidden" />;',
+ ];
+ 
+ test.each(lintBatch(selfQueries, false, "style", configuration, "fixture.tsx"))(
+@@ -71,6 +89,21 @@ test.each(
+   expect(result.status).toBe(0);
+ });
+ 
++test.each(
++  lintBatch(
++    [
++      'const frame = <div className="@container @md:space-y-8 @md:before:block @lg:p-8" />;',
++    ],
++    false,
++    "style",
++    configuration,
++    "fixture.tsx",
++  ),
++)("reports only the variant whose subject is the element: %s", (_, result) => {
++  expect(result.output).toContain("@lg: never matches");
++  expect(result.output).not.toContain("@md: never matches");
++});
++
+ test.each(lintBatch([selfQueries[0] ?? ""], false, "style", configuration))(
+   "names the variant and the fix: %s",
+   (_, result) => {
+diff --git a/packages/landmines/src/rules/no-self-container-query.ts b/packages/landmines/src/rules/no-self-container-query.ts
+index 37938c3..934acd9 100644
+--- a/packages/landmines/src/rules/no-self-container-query.ts
++++ b/packages/landmines/src/rules/no-self-container-query.ts
+@@ -5,6 +5,20 @@ const classAttribute = /^(?:class|className|\w+ClassName)$/u;
+ const containerUtility = /^!?@container(?:-size)?(?:\/(?<name>[\w-]+))?!?$/u;
+ const queryName = /\/(?<name>[\w-]+)$/u;
+ const childSelector = /^\[[^\]]*&[>_+~]/u;
++const childUtility = /^!?(?:-?space-[xy]|divide)-/u;
++const pseudoElementSelector = /^\[[^\]]*::/u;
++const pseudoElements = new Set([
++  "before",
++  "after",
++  "first-letter",
++  "first-line",
++  "marker",
++  "selection",
++  "file",
++  "placeholder",
++  "backdrop",
++  "details-content",
++]);
+ const joiners = new Set([
+   "cn",
+   "clsx",
+@@ -19,6 +33,10 @@ function childVariant(variant: string) {
+   return variant === "*" || variant === "**" || childSelector.test(variant);
+ }
+ 
++function pseudoElementVariant(variant: string) {
++  return pseudoElements.has(variant) || pseudoElementSelector.test(variant);
++}
++
+ function segments(token: string) {
+   const parts: string[] = [];
+   let depth = 0;
+@@ -56,7 +74,12 @@ function utilities(classes: string) {
+       containers.add(container.groups?.["name"] ?? "");
+     }
+ 
+-    if (parts.some((variant) => childVariant(variant))) {
++    if (
++      childUtility.test(utility) ||
++      parts.some(
++        (variant) => childVariant(variant) || pseudoElementVariant(variant),
++      )
++    ) {
+       continue;
+     }
+ 

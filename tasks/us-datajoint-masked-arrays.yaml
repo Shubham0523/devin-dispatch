@@ -1,0 +1,30 @@
+setup:
+- uv venv -q -p 3.12 --allow-existing "$VENV"
+- VIRTUAL_ENV="$VENV" uv pip install -q -e ".[test]" ruff
+verify:
+- '"$VENV/bin/python" -m pytest tests/unit -q'
+- '"$VENV/bin/ruff" check src tests/unit'
+- '"$VENV/bin/ruff" format --check src tests/unit'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change src/datajoint/blob.py and add tests in a new file, tests/unit/test_blob_masked_arrays.py. No new dependencies. Do not change the blob format.
+- Prove it first. Write failing tests, then make the smallest change that passes.
+- Follow CONTRIBUTING.md (NumPy-style docstrings, imperative mood).
+- 'Keep it to one topic: NumPy masked arrays in <blob>. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: datajoint-masked-arrays
+  repo: datajoint/datajoint-python
+  type: bugfix
+  title: Masked values of a NumPy masked array are stored in a blob as real numbers
+  description: >-
+    datajoint.blob.pack accepts a numpy.ma.MaskedArray, because it is a subclass of numpy.ndarray, and writes it with array.tobytes. NumPy fills masked elements with the fill value there, so a masked float is stored as 1e20 and a masked int as 999999, and the mask is lost. unpack(pack(np.ma.masked_invalid([1.5, np.nan, 2.5]))) gives [1.5, 1e20, 2.5]. No error or warning is given, so readings that the user marked as invalid come back from the database as data. A masked boolean comes back as True. Structured masked arrays go through np.array(obj), which drops the mask and shows the hidden values.
+    The blob format has no way to store a mask, so packing must refuse an array with masked elements and say what to do, for example array.filled(np.nan). The module already raises DataJointError for types it cannot store.
+    Also, packing the constant np.ma.masked, which is what the mean of a fully masked array returns, fails with an unrelated AttributeError.
+  acceptance:
+  - pack raises DataJointError for a masked array with at least one masked element, for float, int, bool, complex, object, datetime64 and structured arrays, also when it is nested in a dict or list
+  - The message names the problem and suggests filling the masked elements first
+  - pack raises DataJointError for np.ma.masked
+  - A masked array with no masked elements still packs, and gives the same bytes as the plain array
+  - Plain arrays give the same bytes as before
+  max_budget_usd: 3

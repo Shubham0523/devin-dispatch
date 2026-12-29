@@ -1,0 +1,30 @@
+setup:
+- bun install --frozen-lockfile
+verify:
+- bun run build 2>&1
+- cd packages/landmines && bunx vitest run src/rules/no-self-container-query.test.ts src/plugin.test.ts src/categories.test.ts 2>&1
+- bun run format:check && bun run lint && bun run typecheck
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change packages/landmines/src/rules/no-self-container-query.ts, its test, the rule's row in the README files that already describe it, and add one patch changeset in .changeset in the style of the entries in packages/landmines/CHANGELOG.md.
+- Prove it first. Add accepted cases to the existing ancestorQueries list that fail on the current code, and rejected cases to selfQueries where a careless fix would stop reporting, then make the smallest change that passes.
+- Commit subjects look like fix(no-self-container-query) followed by a colon and the change.
+- 'Keep it to one topic: styles whose subject is a child or a pseudo-element. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: landmines-container-query-subjects
+  repo: interfere-inc/landmines
+  type: bugfix
+  title: no-self-container-query reports styles that do query the element's own container
+  description: >-
+    The rule reports a container query variant on the element that declares the container, because an element never queries itself. It already allows child variants such as *:@md:grid, since their subject is a child, which does query this container.
+    Two other common forms are also valid but are reported as errors by the recommended configuration.
+    First, Tailwind utilities that style the children - space-x-*, space-y-* and divide-*. "@container space-y-4 @md:space-y-8" compiles to :where(.\@md\:space-y-8 > :not(:last-child)).
+    Second, pseudo-elements. A pseudo-element's query container can be its originating element (CSS Conditional Rules Level 5), so "@container @md:before:block" and "@container before:@md:block" match. Tailwind 4 has the variants before, after, first-letter, first-line, marker, selection, file, placeholder, backdrop and details-content, and arbitrary ones such as [&::before].
+    Checked in Chrome 156 with Tailwind 4 output for space-y, divide-y, before in both orders, marker, placeholder and file. All apply when the container is wide enough, while @md:p-8 on the same element does not.
+  acceptance:
+  - Container query variants on space-x, space-y and divide utilities are accepted, including negative values, the important mark at either end, and reverse, color and style forms
+  - Container query variants combined with a pseudo-element variant in either order are accepted, including arbitrary variants that select a pseudo-element
+  - Everything reported today whose subject is the element itself is still reported, including hover:@md:underline, [.dark_&]:@md:grid and pseudo-classes such as first:@md:p-4
+  - If one class list has both a valid and an invalid use, only the invalid one is reported
+  max_budget_usd: 3

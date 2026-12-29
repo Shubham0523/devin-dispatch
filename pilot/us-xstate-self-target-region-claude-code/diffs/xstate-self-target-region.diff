@@ -1,0 +1,124 @@
+diff --git a/python/tests/test_engine.py b/python/tests/test_engine.py
+index 0bfb70da55..9c920bcc45 100644
+--- a/python/tests/test_engine.py
++++ b/python/tests/test_engine.py
+@@ -612,3 +612,58 @@ def test_parallel_region_input_and_timer_lifetime(target):
+         assert [effect.kind for effect in effects] == ["cancel", "schedule"]
+     else:
+         assert not effects
++
++
++@pytest.mark.parametrize(
++    ("target", "expected"),
++    [
++        ("#app.signedOut", "signedOut"),
++        ("#app.session.form.filled", {"session": {"form": "filled", "auth": "signedIn"}}),
++    ],
++)
++def test_atomic_self_target_does_not_reenter_after_sibling_region_exits_it(target, expected):
++    def log(name):
++        return lambda s: {"log": [*s.context["log"], name]}
++
++    machine = Machine(
++        {
++            "id": "app",
++            "context": {"log": []},
++            "initial": "session",
++            "states": {
++                "session": {
++                    "type": "parallel",
++                    "states": {
++                        "form": {
++                            "initial": "empty",
++                            "states": {
++                                "empty": {
++                                    "tags": ["editing"],
++                                    "on": {"logout": {"target": "empty", "context": log("form")}},
++                                },
++                                "filled": {},
++                            },
++                        },
++                        "auth": {
++                            "initial": "signedIn",
++                            "states": {
++                                "signedIn": {
++                                    "tags": ["authenticated"],
++                                    "on": {"logout": {"target": target, "context": log("auth")}},
++                                },
++                            },
++                        },
++                    },
++                },
++                "signedOut": {"tags": ["anonymous"], "on": {"login": {"target": "session"}}},
++            },
++        }
++    )
++    result = machine.run(["logout"])
++    assert result.value == expected
++    assert result.context == {"log": ["form", "auth"]}
++    if expected == "signedOut":
++        assert sorted(result.tags) == ["anonymous"]
++        result, _ = machine.transition(result, "login")
++        assert result.value == {"session": {"form": "empty", "auth": "signedIn"}}
++        assert sorted(result.tags) == ["authenticated", "editing"]
+diff --git a/python/tests/test_reference.py b/python/tests/test_reference.py
+index 0d7fda2d00..5d03cde75c 100644
+--- a/python/tests/test_reference.py
++++ b/python/tests/test_reference.py
+@@ -161,6 +161,41 @@ def cases():
+         },
+         ["go", "skip"],
+     )
++    for target in ["#app.signedOut", "#app.session.form.filled"]:
++        yield (
++            {
++                "id": "app",
++                "initial": "session",
++                "states": {
++                    "session": {
++                        "type": "parallel",
++                        "states": {
++                            "form": {
++                                "initial": "empty",
++                                "states": {
++                                    "empty": {
++                                        "tags": ["editing"],
++                                        "on": {"logout": {"target": "empty"}},
++                                    },
++                                    "filled": {},
++                                },
++                            },
++                            "auth": {
++                                "initial": "signedIn",
++                                "states": {
++                                    "signedIn": {
++                                        "tags": ["authenticated"],
++                                        "on": {"logout": {"target": target}},
++                                    },
++                                },
++                            },
++                        },
++                    },
++                    "signedOut": {"tags": ["anonymous"], "on": {"login": {"target": "session"}}},
++                },
++            },
++            ["logout", "login"],
++        )
+ 
+ 
+ def bundles():
+diff --git a/python/xstate/engine.py b/python/xstate/engine.py
+index 16de0af267..df1f8485c4 100644
+--- a/python/xstate/engine.py
++++ b/python/xstate/engine.py
+@@ -350,6 +350,10 @@ class _Turn:
+             return _Move(source, result, [], set())
+         targets = self.chart.targets(source, result["target"])
+         reenter = result.get("reenter", False)
++        if not reenter and targets == [source] and not self.chart.children[source]:
++            # An atomic self-target neither exits nor enters a state, so it
++            # must not enter the source again if another move exits it.
++            return _Move(source, result, [], set())
+         if all(under(t, source) for t in targets):
+             domain = source
+             # A local target in one region leaves sibling regions active.

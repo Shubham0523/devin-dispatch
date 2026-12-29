@@ -218,6 +218,10 @@ _DID_NOT_RUN = (None, 126, 127)  # timed out, not executable, command not found
 _CANNOT_START = re.compile(r"ImportError while loading conftest|No module named pytest\b")
 
 
+# The runner started but no test ran: a crash while loading the tests hides whatever they would have said.
+_RAN_NO_TESTS = re.compile(r"Interrupted: \d+ errors? during collection|\bno tests ran\b|No test files found")
+
+
 _CHECK_NAME = re.compile(r"(?:^|[:_-])(?:lint\w*|format|fmt|prettier|spell\w*|type-?check\w*|check|style\w*)(?:$|[:_-])", re.I)
 _CHANGES_FILES = re.compile(r"(?:^|[:_-])(?:fix|write)(?:$|[:_-])", re.I)
 
@@ -526,6 +530,8 @@ def run_verify(commands: list[str], cwd: Path, env: dict[str, str], timeout: flo
         new -= flaky
     result.update(baseline_failures=len(before), new_failures=sorted(new), flaky=sorted(flaky),
                   unchanged_checks=[commands[i] for i in unchanged], broken_checks=broken,
+                  ran_no_tests=[commands[i] for i, c in enumerate(ran) if c["rc"] and base_ran[i]["rc"]
+                                and all(_RAN_NO_TESTS.search(_ANSI.sub("", o[i])) for o in (outs, base_outs))],
                   passed=not new and not broken and bool(before or flaky or unchanged), mode="no_new_failures")
     if result["passed"]:
         result["proof"] = prove(commands, cwd, env, base_sha, out, timeout)
@@ -829,6 +835,8 @@ class ClaudeCodeBackend:
                 _git(["commit", "--quiet", "-m", f"agent({task.id}): uncommitted changes left by {self.name}"],
                      cwd=worktree)
         diff = diff_since(base_sha, worktree)
+        head, moved = _git(["rev-parse", "HEAD"], cwd=worktree), None
+        diff_stat = _git(["diff", "--shortstat", base_sha, "HEAD"], cwd=worktree) or None
         diff_path = None
         if diff:
             self.diffs_dir.mkdir(parents=True, exist_ok=True)
@@ -839,9 +847,13 @@ class ClaudeCodeBackend:
         out = out or {}
         verification = None
         if diff and task.verify:
-            self._say(f"{task.id}: checking the change")
+            # the check puts the original files back for a while, so a commit made now would hold only half the change
+            self._say(f"{task.id}: checking the change (do not commit in its folder until this ends)")
             verification = run_verify(task.verify, worktree, shell_env, base_sha=base_sha)
             outcome = "verified" if verification["passed"] else "verify_failed"
+            if _git(["rev-parse", "HEAD"], cwd=worktree) != head:
+                outcome, moved = "error", (f"the branch changed while it was being checked, so the result does not count. "
+                                           f"The agent's commit is {head[:12]}")
         cost = out.get("total_cost_usd")
         return {
             **result,
@@ -852,13 +864,13 @@ class ClaudeCodeBackend:
             "tokens": usage or None,
             "num_turns": out.get("num_turns"),
             "self_report": out.get("structured_output"),
-            "diff_stat": _git(["diff", "--shortstat", base_sha, "HEAD"], cwd=worktree) or None,
+            "diff_stat": diff_stat,
             "diff_path": str(diff_path) if diff_path else None,
             "base_sha": base_sha,
             "setup_modified": setup_dirt or None,
             "verification": verification,
             "claim": claim_check(out.get("structured_output"), verification),
-            "error": None if outcome not in {"error", "timeout"} else (out.get("result") or err),
+            "error": None if outcome not in {"error", "timeout"} else (moved or out.get("result") or err),
             "wall_seconds": round(time.monotonic() - started, 1),
             "finished_at": _now(),
         }
