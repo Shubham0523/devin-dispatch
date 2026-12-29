@@ -17,7 +17,7 @@ from typing import Any
 
 from .report import SUCCESS, _agent, summarise, track_logs
 
-REPO = "https://github.com/Shubham0523/devin-dispatch"
+REPO = "https://github.com/Shubham0523/patch-and-prove"
 e = html.escape
 
 

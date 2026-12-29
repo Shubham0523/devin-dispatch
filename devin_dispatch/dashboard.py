@@ -12,7 +12,7 @@ from typing import Any
 
 from .report import SUCCESS, _agent, claim_of, summarise
 
-REPO_URL = "https://github.com/Shubham0523/devin-dispatch"
+REPO_URL = "https://github.com/Shubham0523/patch-and-prove"
 
 
 def _row(r: dict[str, Any], root: Path) -> dict[str, Any]:

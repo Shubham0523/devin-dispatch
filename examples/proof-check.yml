@@ -8,7 +8,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0  # the base branch is needed to run the tests without the change
-      - uses: Shubham0523/devin-dispatch@main
+      - uses: Shubham0523/patch-and-prove@main
         with:
           setup: pip install -e . pytest
           test-command: python -m pytest -q

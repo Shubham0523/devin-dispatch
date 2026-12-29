@@ -18,6 +18,8 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,6 +32,7 @@ jobs:
       - name: Rebuild the public page
         run: python -m devin_dispatch.site
       - name: Commit if anything changed
+        id: commit
         run: |
           git diff --quiet -- README.md data/prs.json site/index.html && { echo "nothing changed"; exit 0; }
           git config user.name "github-actions[bot]"
@@ -38,3 +41,14 @@ jobs:
           git commit -m "Update merged pull requests ($(python -c 'import json;print(json.load(open("data/prs.json"))["merged_count"])') merged)"
           git pull --rebase --quiet origin "${GITHUB_REF_NAME}"
           git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  # A commit made by this job starts no other workflow, so the page is deployed here when the list changed.
+  deploy:
+    needs: update
+    if: needs.update.outputs.changed == 'true'
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
