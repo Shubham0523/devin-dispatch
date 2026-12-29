@@ -1,0 +1,37 @@
+env:
+  POSTGRES_DSN: postgres://postgres:postgres@127.0.0.1:5447/postgres
+setup:
+- npx -y pnpm@10 install --no-frozen-lockfile && git checkout pnpm-lock.yaml && npx -y pnpm@10 --filter "@slonik/dataloaders..." run build
+- >-
+  mkdir -p "$VENV/pg" && cd "$VENV/pg" && npm init -y > /dev/null && npm install --silent @electric-sql/pglite @electric-sql/pglite-socket &&
+  printf '%s\n' "(async()=>{const {PGlite}=await import('@electric-sql/pglite');const {PGLiteSocketServer}=await import('@electric-sql/pglite-socket');" "const s=new PGLiteSocketServer({db:await PGlite.create(),port:5447,host:'127.0.0.1',maxConnections:50});await s.start();" "const c=require('child_process').spawn('npx',['vitest','run','--maxWorkers=1',...process.argv.slice(2)],{stdio:'inherit'});c.on('exit',x=>process.exit(x??1));})();" > run-tests.cjs
+verify:
+- cd packages/slonik-dataloaders && node "$VENV/pg/run-tests.cjs" 2>&1
+- cd packages/slonik-dataloaders && npx tsc --noEmit 2>&1
+- npx oxlint packages/slonik-dataloaders/src 2>&1
+- npx oxfmt --check packages/slonik-dataloaders/src 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md first and follow it, including a changeset (patch) for @slonik/dataloaders in the style of recent ones in git history. Do not commit pnpm-lock.yaml.
+- 'There is no Postgres server here. The tests run against PGlite, which is Postgres built for Node: from packages/slonik-dataloaders run node "$VENV/pg/run-tests.cjs"; it starts the database, runs vitest and stops. If the sandbox does not let you connect to it, say so.'
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep it to one topic: cursor conditions when a sort value is NULL. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: slonik-cursor-nulls
+  repo: gajus/slonik
+  type: bugfix
+  title: Connection loader skips rows when a sort column is NULL
+  description: >-
+    packages/slonik-dataloaders/src/factories/createConnectionLoaderClass.ts builds the condition for the next page as "expression > value" and "expression = value" for each ORDER BY expression.
+    In SQL a comparison with NULL is never true, so rows with NULL in a sort column are lost from every page after the first, and a cursor that points at such a row returns nothing at all.
+    With a table of 7 rows where 3 have a NULL nick, ordered by nick ASC, id ASC and limit 2, following endCursor gives 4 rows and then hasNextPage false; the 3 rows with NULL are never returned. With nick DESC, or with reverse true, it stops after 2 rows.
+    Nothing reports an error. The count field still says 7.
+    Postgres puts NULLs last for ASC and first for DESC, and the ORDER BY the loader writes uses that default, so the condition has to follow the same order. Existing tests only use NOT NULL columns.
+  acceptance:
+  - 'Paging with any limit, forwards and backwards (reverse), ASC and DESC, returns every row exactly once in the same order as loading without a limit, when some sort values are NULL, with tests that fail without the change'
+  - 'It also works when the NULL column is not the first sort expression, and when several rows share NULL'
+  - 'hasNextPage and hasPreviousPage are right on every page'
+  - 'Existing cursors stay valid, existing tests pass unchanged, and values are still bound as parameters'
+  - 'There is a changeset'
+  max_budget_usd: 3

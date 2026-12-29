@@ -144,6 +144,11 @@ def test_summary_says_why_setup_failed(env):
     assert run_summary(r).splitlines()[1].endswith("no such package")
 
 
+def test_failed_setup_shows_the_reason_printed_on_stdout(env):
+    r = env["make"]("success", setup=["echo 'npm warn unknown config' >&2; echo 'ERR no lockfile'; exit 1"]).run(task())
+    assert r["error"].endswith("npm warn unknown config\nERR no lockfile")
+
+
 def test_stopping_devin_dispatch_stops_its_agent(env, tmp_path):
     env["make"]("hang")  # writes the settings the fake agent reads
     script = tmp_path / "cli.py"

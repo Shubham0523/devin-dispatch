@@ -179,6 +179,11 @@ def failing_tests(output: str) -> set[str]:
 _LAN_IP = re.compile(r"\b(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?=[:/\s]|$)")
 
 
+def setup_output(r: subprocess.CompletedProcess) -> str:
+    """The end of what a failed setup command printed. pnpm and yarn give the reason on stdout, and npm warnings on stderr hid it."""
+    return "\n".join(_public(s[-1500:].strip()) for s in (r.stderr, r.stdout) if s.strip())
+
+
 def _public(text: str) -> str:
     """Saved output gets published: hide the home folder, the account name in pytest's temporary folders, and this
     machine's address on the local network."""
@@ -808,7 +813,7 @@ class ClaudeCodeBackend:
             r = subprocess.run(cmd, shell=True, cwd=worktree, env={"UV_VENV_CLEAR": "1", **shell_env},
                                capture_output=True, text=True, timeout=1800)
             if r.returncode != 0:
-                return {**result, "outcome": "setup_failed", "error": f"{cmd}: {r.stderr[-1500:]}", "finished_at": _now()}
+                return {**result, "outcome": "setup_failed", "error": f"{cmd}: {setup_output(r)}", "finished_at": _now()}
         if task.verify and (why := cannot_start(task.verify, worktree, shell_env)):
             return {**result, "outcome": "setup_failed", "error": f"the verify command cannot start: {_public(why)}{quote_hint(task.verify, venv)}",
                     "finished_at": _now()}

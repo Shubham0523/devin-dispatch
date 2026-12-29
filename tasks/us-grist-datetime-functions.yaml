@@ -1,0 +1,27 @@
+setup:
+- UV_VENV_CLEAR=1 uv venv -q -p 3.11 "$VENV" && VIRTUAL_ENV="$VENV" uv pip install -q -r sandbox/requirements.txt pylint
+verify:
+- cd sandbox/grist && "$VENV/bin/python" runtests.py 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change sandbox/grist/functions/date.py. Its tests are the doctests in the docstrings, run by test_functions.py. Follow the style there (2-space indents, "More tests:" sections).
+- Prove it first. Add doctests that fail on the current code with the TypeError described, then make the smallest change that makes them pass.
+- 'Any call that returns a result today must return the same result after the change. Only calls that raise a TypeError today may change. Keep the docstring wording that users see in the help centre accurate and short.'
+- 'Keep it to one topic: WEEKNUM, DAYS and YEARFRAC when a value carries a timezone. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: grist-datetime-functions
+  repo: gristlabs/grist-core
+  type: bugfix
+  title: WEEKNUM, DAYS and YEARFRAC raise TypeError for DateTime values
+  description: >-
+    In Grist, values from a DateTime column and the result of NOW(), DTIME() and DATEVALUE() always carry a timezone. In sandbox/grist/functions/date.py, WEEKNUM(NOW()) raises "TypeError: can't subtract offset-naive and offset-aware datetimes", because it subtracts a datetime with no timezone (1 January) from the value it was given. Every return type except 21 fails, so WEEKNUM never works on a DateTime column.
+    DAYS(NOW(), $Date) and DAYS($DateTime, "3/1/2012") fail the same way, because the date or the string is turned into a datetime with no timezone.
+    YEARFRAC($Date, NOW()), a natural way to compute an age, raises "TypeError: can't compare datetime.datetime to datetime.date", because it compares a date with a datetime.
+    DATE_TO_XL, DATEDIF, WEEKDAY and ISOWEEKNUM already accept these values.
+  acceptance:
+  - WEEKNUM returns the week number of the calendar day shown in the value's own timezone, for every return type, at any time of day and on both sides of a daylight saving change
+  - DAYS accepts any mix of date, string, datetime with a timezone and datetime without one. A value with no timezone is taken to be in the timezone of the other value. Two values that both work today give the same result as today
+  - YEARFRAC accepts a date with a datetime in either order, for every basis, and a datetime with a timezone together with one without
+  - The full runtests.py suite passes
+  max_budget_usd: 3

@@ -1,0 +1,446 @@
+diff --git a/.changeset/calm-owls-count.md b/.changeset/calm-owls-count.md
+new file mode 100644
+index 00000000..937e7c7f
+--- /dev/null
++++ b/.changeset/calm-owls-count.md
+@@ -0,0 +1,5 @@
++---
++'@builder.io/mitosis': patch
++---
++
++[React,Preact,ReactNative,RSC,Taro,Solid,Angular] Bug: compound state updates such as `state.count += 1` and `state.count++` now update from the old value instead of replacing it with the right-hand side.
+diff --git a/packages/core/src/__tests__/__snapshots__/angular.signals.test.ts.snap b/packages/core/src/__tests__/__snapshots__/angular.signals.test.ts.snap
+index 55516860..7963c2f7 100644
+--- a/packages/core/src/__tests__/__snapshots__/angular.signals.test.ts.snap
++++ b/packages/core/src/__tests__/__snapshots__/angular.signals.test.ts.snap
+@@ -625,7 +625,7 @@ export function usePrevious(value) {
+   imports: [CommonModule],
+   template: \`<div>
+     <h1>Now: {{count()}} , before: {{prevCount}}</h1>
+-    <button (click)=\\"count.set(1)\\">Increment</button>
++    <button (click)=\\"count.set(count() + 1)\\">Increment</button>
+   </div> \`,
+   styles: \`:host { display: contents; }\`,
+ })
+@@ -7513,7 +7513,7 @@ export function usePrevious<T>(value: T) {
+   imports: [CommonModule],
+   template: \`<div>
+     <h1>Now: {{count()}} , before: {{prevCount}}</h1>
+-    <button (click)=\\"count.set(1)\\">Increment</button>
++    <button (click)=\\"count.set(count() + 1)\\">Increment</button>
+   </div> \`,
+   styles: \`:host { display: contents; }\`,
+ })
+diff --git a/packages/core/src/__tests__/__snapshots__/mitosis.test.ts.snap b/packages/core/src/__tests__/__snapshots__/mitosis.test.ts.snap
+index 225cfa3d..d7321e02 100644
+--- a/packages/core/src/__tests__/__snapshots__/mitosis.test.ts.snap
++++ b/packages/core/src/__tests__/__snapshots__/mitosis.test.ts.snap
+@@ -16521,7 +16521,7 @@ function MyPreviousComponent(props) {
+       <h1>
+         Now: {count}, before: {prevCount.current}
+       </h1>
+-      <button onClick={(event) => setCount(1)}>Increment</button>
++      <button onClick={(event) => setCount(count + 1)}>Increment</button>
+     </div>
+   );
+ }
+@@ -20439,7 +20439,7 @@ function MyPreviousComponent(props) {
+       <h1>
+         Now: {count}, before: {prevCount.current}
+       </h1>
+-      <button onClick={(event) => setCount(1)}>Increment</button>
++      <button onClick={(event) => setCount(count + 1)}>Increment</button>
+     </div>
+   );
+ }
+diff --git a/packages/core/src/__tests__/__snapshots__/preact.test.ts.snap b/packages/core/src/__tests__/__snapshots__/preact.test.ts.snap
+index 83a3e2fc..3df25385 100644
+--- a/packages/core/src/__tests__/__snapshots__/preact.test.ts.snap
++++ b/packages/core/src/__tests__/__snapshots__/preact.test.ts.snap
+@@ -441,7 +441,7 @@ function MyPreviousComponent(props) {
+       <h1>
+         Now: {count}, before: {prevCount.current}
+       </h1>
+-      <button onClick={(event) => setCount(1)}>Increment</button>
++      <button onClick={(event) => setCount(count + 1)}>Increment</button>
+     </div>
+   );
+ }
+@@ -4457,7 +4457,7 @@ function MyPreviousComponent(props: Props) {
+       <h1>
+         Now: {count}, before: {prevCount.current}
+       </h1>
+-      <button onClick={(event) => setCount(1)}>Increment</button>
++      <button onClick={(event) => setCount(count + 1)}>Increment</button>
+     </div>
+   );
+ }
+diff --git a/packages/core/src/__tests__/__snapshots__/react-native.test.ts.snap b/packages/core/src/__tests__/__snapshots__/react-native.test.ts.snap
+index fcac18f2..66fde3b5 100644
+--- a/packages/core/src/__tests__/__snapshots__/react-native.test.ts.snap
++++ b/packages/core/src/__tests__/__snapshots__/react-native.test.ts.snap
+@@ -505,7 +505,7 @@ function MyPreviousComponent(props) {
+         <Text>, before: </Text>
+         <Text>{prevCount.current}</Text>
+       </View>
+-      <Button onPress={(event) => setCount(1)}>
++      <Button onPress={(event) => setCount(count + 1)}>
+         <Text>Increment</Text>
+       </Button>
+     </View>
+@@ -4678,7 +4678,7 @@ function MyPreviousComponent(props: Props) {
+         <Text>, before: </Text>
+         <Text>{prevCount.current}</Text>
+       </View>
+-      <Button onPress={(event) => setCount(1)}>
++      <Button onPress={(event) => setCount(count + 1)}>
+         <Text>Increment</Text>
+       </Button>
+     </View>
+diff --git a/packages/core/src/__tests__/__snapshots__/react.test.ts.snap b/packages/core/src/__tests__/__snapshots__/react.test.ts.snap
+index c510d379..c54b32de 100644
+--- a/packages/core/src/__tests__/__snapshots__/react.test.ts.snap
++++ b/packages/core/src/__tests__/__snapshots__/react.test.ts.snap
+@@ -886,7 +886,7 @@ function MyPreviousComponent(props) {
+       <h1>
+         Now: {count}, before: {prevCount.current}
+       </h1>
+-      <button onClick={(event) => setCount(1)}>Increment</button>
++      <button onClick={(event) => setCount(count + 1)}>Increment</button>
+     </div>
+   );
+ }
+@@ -927,7 +927,7 @@ function MyPreviousComponent(props) {
+       <h1>
+         Now: {count}, before: {prevCount.current}
+       </h1>
+-      <button onClick={(event) => setCount(1)}>Increment</button>
++      <button onClick={(event) => setCount(count + 1)}>Increment</button>
+     </div>
+   );
+ }
+@@ -8627,7 +8627,7 @@ function MyPreviousComponent(props: Props) {
+       <h1>
+         Now: {count}, before: {prevCount.current}
+       </h1>
+-      <button onClick={(event) => setCount(1)}>Increment</button>
++      <button onClick={(event) => setCount(count + 1)}>Increment</button>
+     </div>
+   );
+ }
+@@ -8672,7 +8672,7 @@ function MyPreviousComponent(props: Props) {
+       <h1>
+         Now: {count}, before: {prevCount.current}
+       </h1>
+-      <button onClick={(event) => setCount(1)}>Increment</button>
++      <button onClick={(event) => setCount(count + 1)}>Increment</button>
+     </div>
+   );
+ }
+diff --git a/packages/core/src/__tests__/__snapshots__/rsc.test.ts.snap b/packages/core/src/__tests__/__snapshots__/rsc.test.ts.snap
+index f25dbd1b..def1cac0 100644
+--- a/packages/core/src/__tests__/__snapshots__/rsc.test.ts.snap
++++ b/packages/core/src/__tests__/__snapshots__/rsc.test.ts.snap
+@@ -449,7 +449,7 @@ function MyPreviousComponent(props) {
+       <h1>
+         Now: {count}, before: {prevCount.current}
+       </h1>
+-      <button onClick={(event) => setCount(1)}>Increment</button>
++      <button onClick={(event) => setCount(count + 1)}>Increment</button>
+     </div>
+   );
+ }
+@@ -4359,7 +4359,7 @@ function MyPreviousComponent(props: Props) {
+       <h1>
+         Now: {count}, before: {prevCount.current}
+       </h1>
+-      <button onClick={(event) => setCount(1)}>Increment</button>
++      <button onClick={(event) => setCount(count + 1)}>Increment</button>
+     </div>
+   );
+ }
+diff --git a/packages/core/src/__tests__/__snapshots__/solid.test.ts.snap b/packages/core/src/__tests__/__snapshots__/solid.test.ts.snap
+index 3205c463..de48fc32 100644
+--- a/packages/core/src/__tests__/__snapshots__/solid.test.ts.snap
++++ b/packages/core/src/__tests__/__snapshots__/solid.test.ts.snap
+@@ -1181,7 +1181,7 @@ function MyPreviousComponent(props) {
+           {count()}, before:
+           {prevCount}
+         </h1>
+-        <button onClick={(event) => setCount(1)}>Increment</button>
++        <button onClick={(event) => setCount(count() + 1)}>Increment</button>
+       </div>
+     </>
+   );
+@@ -1224,7 +1224,7 @@ function MyPreviousComponent(props) {
+           {count()}, before:
+           {prevCount}
+         </h1>
+-        <button onClick={(event) => setCount(1)}>Increment</button>
++        <button onClick={(event) => setCount(count() + 1)}>Increment</button>
+       </div>
+     </>
+   );
+@@ -9625,7 +9625,7 @@ function MyPreviousComponent(props: Props) {
+           {count()}, before:
+           {prevCount}
+         </h1>
+-        <button onClick={(event) => setCount(1)}>Increment</button>
++        <button onClick={(event) => setCount(count() + 1)}>Increment</button>
+       </div>
+     </>
+   );
+@@ -9672,7 +9672,7 @@ function MyPreviousComponent(props: Props) {
+           {count()}, before:
+           {prevCount}
+         </h1>
+-        <button onClick={(event) => setCount(1)}>Increment</button>
++        <button onClick={(event) => setCount(count() + 1)}>Increment</button>
+       </div>
+     </>
+   );
+diff --git a/packages/core/src/__tests__/__snapshots__/taro.test.ts.snap b/packages/core/src/__tests__/__snapshots__/taro.test.ts.snap
+index 7a30ddc4..a76de1b8 100644
+--- a/packages/core/src/__tests__/__snapshots__/taro.test.ts.snap
++++ b/packages/core/src/__tests__/__snapshots__/taro.test.ts.snap
+@@ -450,7 +450,7 @@ function MyPreviousComponent(props) {
+       <View>
+         Now: {count}, before: {prevCount.current}
+       </View>
+-      <Button onClick={(event) => setCount(1)}>Increment</Button>
++      <Button onClick={(event) => setCount(count + 1)}>Increment</Button>
+     </View>
+   );
+ }
+@@ -4442,7 +4442,7 @@ function MyPreviousComponent(props: Props) {
+       <View>
+         Now: {count}, before: {prevCount.current}
+       </View>
+-      <Button onClick={(event) => setCount(1)}>Increment</Button>
++      <Button onClick={(event) => setCount(count + 1)}>Increment</Button>
+     </View>
+   );
+ }
+diff --git a/packages/core/src/__tests__/compound-state-updates.test.ts b/packages/core/src/__tests__/compound-state-updates.test.ts
+new file mode 100644
+index 00000000..59bca613
+--- /dev/null
++++ b/packages/core/src/__tests__/compound-state-updates.test.ts
+@@ -0,0 +1,113 @@
++import { componentToAngular } from '@/generators/angular';
++import { componentToReact } from '@/generators/react';
++import { componentToSolid } from '@/generators/solid';
++import { parseJsx } from '@/parsers/jsx';
++
++const component = parseJsx(`
++  import { useStore } from '@builder.io/mitosis';
++
++  export default function MyComponent(props) {
++    const state = useStore({
++      count: 0,
++      n: 1,
++      name: '',
++      flag: true,
++      maybe: null,
++      add() {
++        state.count += 1;
++        state.count -= props.step;
++        state.n *= props.a + props.b;
++        state.name ||= 'default';
++        state.flag &&= props.enabled;
++        state.maybe ??= props.fallback;
++        state.count = 5;
++      },
++      step() {
++        state.count++;
++        --state.count;
++      },
++    });
++
++    return (
++      <div>
++        <button onClick={() => (state.count += 1)}>add</button>
++        <button onClick={() => state.count++}>inc</button>
++        <button onClick={() => --state.count}>dec</button>
++      </div>
++    );
++  }
++`);
++
++// matches `count++`, `count()++`, `--count`, `++count()` and the like
++const RAW_UPDATE = /count(\(\))?\s*(\+\+|--)|(\+\+|--)\s*count/;
++
++describe('compound state updates', () => {
++  test('React useState', () => {
++    const output = componentToReact({ stateType: 'useState' })({ component });
++    expect(output).toContain('setCount(count + 1)');
++    expect(output).toContain('setCount(count - props.step)');
++    expect(output).toContain('setN(n * (props.a + props.b))');
++    expect(output).toContain('setName(name || "default")');
++    expect(output).toContain('setFlag(flag && props.enabled)');
++    expect(output).toContain('setMaybe(maybe ?? props.fallback)');
++    expect(output).toContain('setCount(5)');
++    expect(output).toContain('onClick={(event) => setCount(count + 1)}');
++    expect(output).toContain('onClick={(event) => setCount(count - 1)}');
++    expect(output).not.toMatch(RAW_UPDATE);
++    expect(output).not.toContain('setCount(1)');
++  });
++
++  test('Solid signals', () => {
++    const output = componentToSolid({ state: 'signals' })({ component });
++    expect(output).toContain('setCount(count() + 1)');
++    expect(output).toContain('setCount(count() - props.step)');
++    expect(output).toContain('setN(n() * (props.a + props.b))');
++    expect(output).toContain('setName(name() || "default")');
++    expect(output).toContain('setFlag(flag() && props.enabled)');
++    expect(output).toContain('setMaybe(maybe() ?? props.fallback)');
++    expect(output).toContain('setCount(5)');
++    expect(output).toContain('onClick={(event) => setCount(count() - 1)}');
++    expect(output).not.toMatch(RAW_UPDATE);
++    expect(output).not.toContain('setCount(1)');
++  });
++
++  test('Solid store', () => {
++    const output = componentToSolid({ state: 'store' })({ component });
++    expect(output).toContain('setCount(reconcile(count + 1))');
++    expect(output).toContain('setN(reconcile(n * (props.a + props.b)))');
++    expect(output).toContain('setCount(reconcile(5))');
++    expect(output).not.toMatch(RAW_UPDATE);
++    expect(output).not.toContain('setCount(reconcile(1))');
++  });
++
++  test('Angular signals', () => {
++    const angularComponent = parseJsx(`
++      import { useStore } from '@builder.io/mitosis';
++
++      export default function MyComponent(props) {
++        const state = useStore({
++          count: 0,
++          n: 1,
++          maybe: null,
++          add() {
++            state.count += 1;
++            state.n *= props.a + props.b;
++            state.maybe ??= props.fallback;
++            state.count = 5;
++          },
++        });
++
++        return <button onClick={() => (state.count += 1)}>add</button>;
++      }
++    `);
++    const output = componentToAngular({ api: 'signals', standalone: true })({
++      component: angularComponent,
++    });
++    expect(output).toContain('(click)="count.set(count() + 1)"');
++    expect(output).toContain('this.count.set(this.count() + 1)');
++    expect(output).toContain('this.n.set(this.n() * (this.a() + this.b()))');
++    expect(output).toContain('this.maybe.set(this.maybe() ?? this.fallback())');
++    expect(output).toContain('this.count.set(5)');
++    expect(output).not.toContain('count.set(1)');
++  });
++});
+diff --git a/packages/core/src/generators/angular/signals/plugins/get-code-processor-plugins.ts b/packages/core/src/generators/angular/signals/plugins/get-code-processor-plugins.ts
+index 8cc93469..842cdde3 100644
+--- a/packages/core/src/generators/angular/signals/plugins/get-code-processor-plugins.ts
++++ b/packages/core/src/generators/angular/signals/plugins/get-code-processor-plugins.ts
+@@ -4,6 +4,7 @@ import { babelTransformExpression } from '@/helpers/babel-transform';
+ import { ProcessBindingOptions, processClassComponentBinding } from '@/helpers/class-components';
+ import { checkIsEvent } from '@/helpers/event-handlers';
+ import { CODE_PROCESSOR_PLUGIN } from '@/helpers/plugins/process-code';
++import { expandCompoundAssignment } from '@/helpers/transform-state-setters';
+ import { hashCodeAsString } from '@/symbols/symbol-processor';
+ import { MitosisComponent } from '@/types/mitosis-component';
+ import { ForNodeName } from '@/types/mitosis-node';
+@@ -19,6 +20,7 @@ import {
+   callExpression,
+   expressionStatement,
+   identifier,
++  isAssignmentExpression,
+   isCallExpression,
+   isIdentifier,
+   isIfStatement,
+@@ -123,6 +125,10 @@ const handleAssignmentExpression = (path: NodePath<AssignmentExpression | Binary
+     isIdentifier(path.node.left.property) &&
+     path.node.left.object.name === 'state'
+   ) {
++    if (isAssignmentExpression(path.node)) {
++      // `state.count += 1` -> `state.count.set(state.count() + 1)`
++      expandCompoundAssignment(path.node);
++    }
+     const root = memberExpression(path.node.left, identifier('set'));
+     root.extra = { ...root.extra, updateExpression: true };
+     const call = callExpression(root, [path.node.right]);
+diff --git a/packages/core/src/helpers/transform-state-setters.ts b/packages/core/src/helpers/transform-state-setters.ts
+index 721c024d..03d01758 100644
+--- a/packages/core/src/helpers/transform-state-setters.ts
++++ b/packages/core/src/helpers/transform-state-setters.ts
+@@ -9,6 +9,31 @@ type StateSetterTransformer = ({
+   propertyName: string;
+ }) => types.CallExpression;
+ 
++const isStateMember = (node: types.Node): node is types.MemberExpression =>
++  types.isMemberExpression(node) &&
++  types.isIdentifier(node.object) &&
++  // TODO: utillity to properly trace this reference to the beginning
++  node.object.name === 'state';
++
++const LOGICAL_OPERATORS = ['||', '&&', '??'];
++
++/**
++ * Turns a compound assignment such as `state.n *= a + b` into the plain
++ * assignment `state.n = state.n * (a + b)`, so that the setter receives the
++ * new value rather than only the right-hand side.
++ */
++export const expandCompoundAssignment = (node: types.AssignmentExpression) => {
++  if (node.operator === '=') {
++    return;
++  }
++  const operator = node.operator.slice(0, -1);
++  const left = types.cloneNode(node.left as types.MemberExpression);
++  node.right = LOGICAL_OPERATORS.includes(operator)
++    ? types.logicalExpression(operator as types.LogicalExpression['operator'], left, node.right)
++    : types.binaryExpression(operator as types.BinaryExpression['operator'], left, node.right);
++  node.operator = '=';
++};
++
+ /**
+  * Finds instances of state being set in `value`, and transforms them using the
+  * provided `transformer`.
+@@ -23,16 +48,30 @@ export const transformStateSetters = ({
+   babelTransformExpression(value, {
+     AssignmentExpression(path) {
+       const { node } = path;
+-      if (
+-        types.isMemberExpression(node.left) &&
+-        types.isIdentifier(node.left.object) &&
+-        // TODO: utillity to properly trace this reference to the beginning
+-        node.left.object.name === 'state'
+-      ) {
++      if (isStateMember(node.left)) {
++        expandCompoundAssignment(node);
+         // TODO: ultimately support other property access like strings
+         const propertyName = (node.left.property as types.Identifier).name;
+         const newExpression = transformer({ path, propertyName });
+         path.replaceWith(newExpression);
+       }
+     },
++    UpdateExpression(path) {
++      const { node } = path;
++      if (isStateMember(node.argument)) {
++        // `state.count++` -> `state.count = state.count + 1`, which the
++        // `AssignmentExpression` visitor then turns into a setter call.
++        path.replaceWith(
++          types.assignmentExpression(
++            '=',
++            types.cloneNode(node.argument),
++            types.binaryExpression(
++              node.operator === '++' ? '+' : '-',
++              types.cloneNode(node.argument),
++              types.numericLiteral(1),
++            ),
++          ),
++        );
++      }
++    },
+   });

@@ -1,0 +1,32 @@
+setup:
+- npx -y pnpm@10.18.0 install --no-frozen-lockfile --filter @apostrophecms/db-connect...
+verify:
+- cd packages/db-connect && ADAPTER=sqlite npx mocha 'test/**/*.test.js' --timeout 30000 2>&1
+- cd packages/db-connect && npx eslint . 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md and MONOREPO.md first and follow them, including a changeset (patch) for @apostrophecms/db-connect. Do not edit CHANGELOG.md.
+- There is no outside network, no MongoDB and no Postgres here. Only the sqlite tests can run. Write the Postgres change so that the same tests will pass there, and say plainly that it was not run.
+- Prove it first. Write tests in test/adapter.test.js, which runs against every adapter, that fail on the current sqlite adapter for the reason described, then make the smallest change that makes them pass. The expected results must be what MongoDB itself returns.
+- 'Keep it to one topic: $not and $nin. Do not change $eq or $ne on array fields (docs/queries.md describes explicit operators as strict on purpose), type handling in range operators, or indexes. List those under blockers if you think they matter.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: apostrophe-negated-queries
+  repo: apostrophecms/apostrophe
+  type: bugfix
+  title: $not and $nin return the wrong documents on SQLite and Postgres
+  description: >-
+    packages/db-connect lets Apostrophe run on SQLite and Postgres using the MongoDB query API. Negated queries return different documents than MongoDB.
+    (1) $not, in both adapters/sqlite.js and adapters/postgres.js, is built as "NOT (clause)". When the field is missing or null the clause is SQL NULL, NOT NULL is NULL, and the document is silently dropped.
+    With documents price 5, price 500 and no price, find({ price { $not { $gt 100 } } }) returns only the first; MongoDB, and this package's own in-memory $match in lib/aggregation-cursor.js, also return the one with no price. $not with $in, $eq, $lt and $size has the same fault.
+    (2) $not with a RegExp, find({ name { $not /^x/ } }), produces "NOT ()" and throws a SQL syntax error on both adapters. MongoDB accepts it, and so does the in-memory matcher.
+    (3) $nin on SQLite ignores array elements, although docs/queries.md says a value in an array matches $in, and $nin is its opposite. With tags [news, a], find({ tags { $nin [news] } }) returns that document. Postgres gets this right.
+    Apostrophe core depends on it in modules/@apostrophecms/assistant/lib/notices.js, where updateOne with takenActions { $nin [ _id ] } is the guard that lets a notice action be taken only once; on SQLite the guard always passes.
+    (4) $nin with a list that contains null on Postgres still returns documents where the field is stored as null, because a JSON null is not SQL NULL. SQLite gets this right.
+  acceptance:
+  - '$not returns documents where the field is missing or null whenever the inner condition does not match them, on both adapters, with tests that fail without the change'
+  - '$not with a RegExp works on both adapters, on ordinary fields and on _id'
+  - '$nin on SQLite excludes documents whose array contains one of the values, including dates and booleans, and still includes documents with the field missing unless null is listed'
+  - '$nin with null excludes stored nulls as well as missing fields on both adapters'
+  - 'Queries on _id, and every existing test, behave as before; docs/queries.md mentions missing fields under $not'
+  max_budget_usd: 3

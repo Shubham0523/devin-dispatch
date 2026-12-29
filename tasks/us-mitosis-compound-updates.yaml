@@ -1,0 +1,31 @@
+setup:
+- YARN_ENABLE_SCRIPTS=0 node .yarn/releases/yarn-4.1.1.cjs install --immutable
+verify:
+- cd packages/core && npx vitest run --reporter=verbose 2>&1 | grep -v "✓"; exit ${pipestatus[1]:-${PIPESTATUS[0]}}
+- cd packages/core && npx tsc --noEmit -p tsconfig.build.json 2>&1
+- git diff --name-only --diff-filter=d origin/main...HEAD -- '*.ts' '*.tsx' '*.md' | xargs npx prettier --check 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md first and follow it, including the changeset format. Update snapshots only with vitest --update, and read every snapshot line that changes; each must be a wrong setter call that is now right.
+- There is no outside network. The e2e apps and the CLI cannot be run here; say so.
+- Prove it first. Write tests that fail on the current code for the reason described, then make the smallest change that makes them pass.
+- 'Keep it to one topic: state updates whose new value depends on the old one (+=, -=, ||=, ??=, ++, --). Do not change plain assignments or nested properties such as state.o.k += 1 unless they are broken by the same line of code.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: mitosis-compound-updates
+  repo: BuilderIO/mitosis
+  type: bugfix
+  title: state.n += 1 compiles to setN(1) in React, Solid and Angular signals
+  description: >-
+    The state setter transforms ignore the assignment operator, so "state.count += 1" is compiled as if it were "state.count = 1". The React family (react, preact, reactNative, rsc, taro with stateType useState) emits setCount(1),
+    Solid emits setCount(1) with signals and setCount(reconcile(1)) with stores, and Angular with api signals emits count.set(1). The value is replaced instead of added to, with no error. All other targets (vue, svelte, qwik, lit, alpine, stencil, html, marko)
+    are right. The existing sample src/__tests__/data/ref/basic-ref-usePrevious.raw.tsx has state.count += 1 and its snapshots record the wrong setCount(1).
+    The code is in packages/core/src/helpers/transform-state-setters.ts (used by generators/react/helpers/state.ts and generators/solid/state/helpers.ts) and in handleAssignmentExpression in generators/angular/signals/plugins/get-code-processor-plugins.ts.
+    Also, state.count++ is left alone by the shared transform, so React gets count++ on a const, which throws at runtime, and Solid gets count()++, which is not valid JavaScript. Angular already handles ++ as an update.
+  acceptance:
+  - 'state.count += 1 gives setCount(count + 1) in React, setCount(count() + 1) in Solid signals, the reconcile form in Solid stores, and an update from the old value in Angular signals, with tests that fail without the change'
+  - 'Other compound operators (-=, *=, ||=, &&=, ??=) work the same way, and the right side keeps its grouping, as in state.n *= a + b'
+  - 'state.count++ and --state.count as statements or as an event handler body give a setter call in React and Solid'
+  - 'Plain assignments give exactly the same output as before, and the snapshots change only where a compound update was wrong'
+  - 'There is a changeset in the format CONTRIBUTING.md describes'
+  max_budget_usd: 4

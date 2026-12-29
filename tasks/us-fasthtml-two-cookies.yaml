@@ -1,0 +1,29 @@
+setup:
+- UV_VENV_CLEAR=1 uv venv -q -p 3.12 "$VENV" && VIRTUAL_ENV="$VENV" uv pip install -q -e '.[dev]' fastship nbclassic
+verify:
+- '"$VENV/bin/ship-test" 2>&1'
+- '"$VENV/bin/python" -m pytest -q tests 2>&1'
+- PATH="$VENV/bin:$PATH" ship-export && git diff --exit-code -- fasthtml 2>&1
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md first and follow it. The source is the notebooks in ship/api, not the .py files. Edit ship/api/00_core.ipynb (as JSON, changing only the cells you need, keeping every other byte as it is), then run ship-export and ship-clean from $VENV/bin, and commit the notebook and the generated files together. The notebook diff must show only your cells.
+- 'Follow the fast.ai style of the code around you: short, one idea per line, no reformatting, no added or removed blank lines elsewhere.'
+- Prove it first. Add a test cell in 00_core.ipynb next to the existing cookie tests that fails on the current code for the reason described, then make the smallest change that makes it pass.
+- 'Keep it to one topic: repeated Set-Cookie headers. Other headers must keep working exactly as now, where a later one replaces an earlier one and one with the name vary replaces the default. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: fasthtml-two-cookies
+  repo: AnswerDotAI/fasthtml
+  type: bugfix
+  title: Returning two cookies from a route sends only the last one
+  description: >-
+    The documented way to set a cookie is to return cookie(name, value) from the route. If a route returns two of them, such as return cookie('a', '1'), cookie('b', '2'), P('hi'), only b reaches the browser.
+    _part_resp in ship/api/00_core.ipynb (fasthtml/core.py) puts the HttpHeader items in a dict keyed by header name, and both are named set-cookie, so the first is overwritten without an error.
+    HTTP sends each cookie in its own Set-Cookie header. The same happens with FtResponse, which merges the same dict with its own headers. A plain starlette Response with two set_cookie calls sends both.
+    Starlette's Headers and MutableHeaders classes can hold repeated names and their items() returns every pair, and starlette's Response reads its headers argument with items().
+  acceptance:
+  - 'A route that returns two or more cookies sends a Set-Cookie header for each, in order, for FT, string and dict (JSON) results, and a test client then holds all of them'
+  - 'FtResponse sends every cookie from its content, and any set-cookie passed in its headers argument, and its other headers behave as before'
+  - 'A cookie set in a before function or by the session middleware is still sent'
+  - 'Other repeated headers behave as before, and the full ship-test run passes'
+  max_budget_usd: 3

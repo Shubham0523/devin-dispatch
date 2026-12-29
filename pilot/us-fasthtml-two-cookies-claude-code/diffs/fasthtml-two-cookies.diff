@@ -1,0 +1,152 @@
+diff --git a/fasthtml/core.py b/fasthtml/core.py
+index 4ff0f06..a74fbd3 100644
+--- a/fasthtml/core.py
++++ b/fasthtml/core.py
+@@ -80,6 +80,7 @@ from base64 import b64encode,b64decode
+ 
+ from .starlette import *
+ from starlette.testclient import TestClient
++from starlette.datastructures import MutableHeaders
+ from python_multipart.exceptions import MultipartParseError
+ from python_multipart.multipart import parse_options_header
+ 
+@@ -495,15 +496,18 @@ def needs_page_shell(req, resp=()):
+     return 'hx-request' not in req.headers or 'hx-history-restore-request' in req.headers
+ 
+ # %% #358badec
+-def _part_resp(req, resp):
++def _part_resp(req, resp, hdrs=None):
+     "Partition response into HTTP headers, background tasks, and content"
+     if isinstance(resp, Response): return resp,{}
+     resp = flat_tuple(resp)
+     resp = resp + tuple(getattr(req, 'injects', ()))
+     http_hdrs,resp = partition(resp, risinstance(HttpHeader))
+     tasks,resp = partition(resp, risinstance(BackgroundTask))
+-    kw = {"headers": {"vary": "HX-Request, HX-History-Restore-Request"}}
+-    if http_hdrs: kw['headers'] |= {o.k:str(o.v) for o in http_hdrs}
++    hdrs = [*(hdrs or {}).items(), ("vary", "HX-Request, HX-History-Restore-Request"), *((o.k,str(o.v)) for o in http_hdrs)]
++    cks,hdrs = partition(hdrs, lambda o: o[0].lower()=='set-cookie')
++    kw = {"headers": dict(hdrs)}
++    if cks: kw['headers'] = MutableHeaders(kw['headers'])
++    for k,v in cks: kw['headers'].append(k, v)
+     if tasks: kw['background'] = BackgroundTasks(tasks)
+     return (resp[0] if len(resp)==1 else tuple(resp)),kw
+ 
+@@ -1170,12 +1174,11 @@ class FtResponse:
+         self.cls,self.media_type,self.background = cls,media_type,background
+ 
+     def __response__(self, req):
+-        resp,kw = _part_resp(req, self.content)
++        resp,kw = _part_resp(req, self.content, self.headers)
+         cts = _xt_cts(req, resp)
+         tasks,httphdrs = kw.get('background'),kw.get('headers')
+         if not tasks: tasks = self.background
+-        headers = {**(self.headers or {}), **httphdrs}
+-        return self.cls(cts, status_code=self.status_code, headers=headers, media_type=self.media_type, background=tasks)
++        return self.cls(cts, status_code=self.status_code, headers=httphdrs, media_type=self.media_type, background=tasks)
+ 
+ # %% #9dc1025e
+ def unqid(seeded=False):
+diff --git a/ship/api/00_core.ipynb b/ship/api/00_core.ipynb
+index 95b8aa5..b0495b6 100644
+--- a/ship/api/00_core.ipynb
++++ b/ship/api/00_core.ipynb
+@@ -120,6 +120,7 @@
+     "\n",
+     "from fasthtml.starlette import *\n",
+     "from starlette.testclient import TestClient\n",
++    "from starlette.datastructures import MutableHeaders\n",
+     "from python_multipart.exceptions import MultipartParseError\n",
+     "from python_multipart.multipart import parse_options_header"
+    ]
+@@ -1781,15 +1782,18 @@
+    },
+    "outputs": [],
+    "source": [
+-    "def _part_resp(req, resp):\n",
++    "def _part_resp(req, resp, hdrs=None):\n",
+     "    \"Partition response into HTTP headers, background tasks, and content\"\n",
+     "    if isinstance(resp, Response): return resp,{}\n",
+     "    resp = flat_tuple(resp)\n",
+     "    resp = resp + tuple(getattr(req, 'injects', ()))\n",
+     "    http_hdrs,resp = partition(resp, risinstance(HttpHeader))\n",
+     "    tasks,resp = partition(resp, risinstance(BackgroundTask))\n",
+-    "    kw = {\"headers\": {\"vary\": \"HX-Request, HX-History-Restore-Request\"}}\n",
+-    "    if http_hdrs: kw['headers'] |= {o.k:str(o.v) for o in http_hdrs}\n",
++    "    hdrs = [*(hdrs or {}).items(), (\"vary\", \"HX-Request, HX-History-Restore-Request\"), *((o.k,str(o.v)) for o in http_hdrs)]\n",
++    "    cks,hdrs = partition(hdrs, lambda o: o[0].lower()=='set-cookie')\n",
++    "    kw = {\"headers\": dict(hdrs)}\n",
++    "    if cks: kw['headers'] = MutableHeaders(kw['headers'])\n",
++    "    for k,v in cks: kw['headers'].append(k, v)\n",
+     "    if tasks: kw['background'] = BackgroundTasks(tasks)\n",
+     "    return (resp[0] if len(resp)==1 else tuple(resp)),kw"
+    ]
+@@ -4921,6 +4925,30 @@
+     "cli.get('/getcookie').text"
+    ]
+   },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "5b1e7c2a",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "@rt('/setcookies')\n",
++    "def get(): return cookie('a', '1'), cookie('b', '2'), P('hi')\n",
++    "\n",
++    "@rt('/setcookies_str')\n",
++    "def get(): return cookie('c', '3'), cookie('d', '4'), 'hi'\n",
++    "\n",
++    "@rt('/setcookies_json')\n",
++    "def get(): return cookie('e', '5'), cookie('f', '6'), {'x':1}\n",
++    "\n",
++    "ckcli = TestClient(app)\n",
++    "for p,ks in (('/setcookies','ab'), ('/setcookies_str','cd'), ('/setcookies_json','ef')):\n",
++    "    r = ckcli.get(p)\n",
++    "    test_eq([o.split('=')[0] for o in r.headers.get_list('set-cookie')], list(ks))\n",
++    "    test_eq(r.headers.get_list('vary'), ['HX-Request, HX-History-Restore-Request'])\n",
++    "test_eq(dict(ckcli.cookies), dict(a='1', b='2', c='3', d='4', e='5', f='6'))"
++   ]
++  },
+   {
+    "cell_type": "code",
+    "execution_count": null,
+@@ -5308,12 +5336,11 @@
+     "        self.cls,self.media_type,self.background = cls,media_type,background\n",
+     "\n",
+     "    def __response__(self, req):\n",
+-    "        resp,kw = _part_resp(req, self.content)\n",
++    "        resp,kw = _part_resp(req, self.content, self.headers)\n",
+     "        cts = _xt_cts(req, resp)\n",
+     "        tasks,httphdrs = kw.get('background'),kw.get('headers')\n",
+     "        if not tasks: tasks = self.background\n",
+-    "        headers = {**(self.headers or {}), **httphdrs}\n",
+-    "        return self.cls(cts, status_code=self.status_code, headers=headers, media_type=self.media_type, background=tasks)"
++    "        return self.cls(cts, status_code=self.status_code, headers=httphdrs, media_type=self.media_type, background=tasks)"
+    ]
+   },
+   {
+@@ -5336,6 +5363,22 @@
+     "assert '<title>Foo</title>' in txt and '<h1>bar</h1>' in txt and '<html>' in txt"
+    ]
+   },
++  {
++   "cell_type": "code",
++   "execution_count": null,
++   "id": "c3d84f19",
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "@rt('/ftr_cookies')\n",
++    "def get(): return FtResponse((cookie('a', '1'), cookie('b', '2'), P('hi')), headers={'set-cookie':'z=0', 'location':'/foo/1', 'vary':'X'})\n",
++    "\n",
++    "r = TestClient(app).get('/ftr_cookies')\n",
++    "test_eq([o.split('=')[0] for o in r.headers.get_list('set-cookie')], ['z','a','b'])\n",
++    "test_eq(r.headers['location'], '/foo/1')\n",
++    "test_eq(r.headers.get_list('vary'), ['HX-Request, HX-History-Restore-Request'])"
++   ]
++  },
+   {
+    "cell_type": "markdown",
+    "id": "94705ca7",
