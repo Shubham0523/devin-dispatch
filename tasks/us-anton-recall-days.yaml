@@ -1,0 +1,27 @@
+setup:
+- UV_PYTHON=3.12 UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --locked --group dev
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/test_episodes.py'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md first and follow it.
+- 'Only change anton/core/memory/episodes.py and tests/test_episodes.py. No new dependencies.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Keep the existing tests as they are.'
+- 'Do not change file locking, atomic writes, the Episode fields or the format of the files; another open pull request (891) changes the locking.'
+- 'A session file is untrusted old data. Timestamps may be missing, not a string, without a time zone (read those as UTC), or end in Z. None of these may raise or make recall lose a message that the old code found when no days_back is given.'
+- 'Compare old and new results over a big table of sessions, dates and texts. Without days_back, and with text free of unusual line separators, results must be identical.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: anton-recall-days
+  repo: mindsdb/anton
+  branch: staging
+  type: bugfix
+  title: "recall with days_back misses recent messages in an older chat, and entries with Unicode line separators are lost"
+  description: >-
+    Two faults in anton/core/memory/episodes.py lose saved conversation. First, EpisodicMemory.recall(days_back=N) skips a whole session file when the time in its name, the moment the session was started, is before the cutoff. resume_session keeps appending to that same file, so a message sent today in a chat that began ten days ago is not found with days_back=7. The recall tool passes days_back straight from the model. The cutoff has to be applied to the time of each message (Episode.ts); a message older than the cutoff in a file that also has recent ones must not be returned. When a message has no usable time, fall back to the time in the file name, as today. A file may still be skipped without reading it only if nothing in it can be recent. Second, log() writes one JSON object per line with ensure_ascii=False and the readers split with str.splitlines(), which also splits on U+0085, U+2028 and U+2029. These come in with text pasted from web pages and documents. The JSON line is cut in two, neither half parses, and the message silently disappears from recall, get_items and get_conversation. del_episode_entry cannot find it either, returns False, and leaves the text in the file. Split on the newline that log() writes, and keep reading files with Windows line endings.
+  acceptance:
+  - A message sent today in a session started ten days ago is found with days_back=7
+  - An old message in that same session is not returned with days_back=7
+  - A message with U+0085, U+2028 or U+2029 comes back unchanged from recall, get_items and get_conversation, and del_episode_entry removes it from the file
+  - Files already on disk with these characters are read correctly
+  - Missing, malformed and zone-less timestamps never raise

@@ -1,0 +1,27 @@
+setup:
+- npm ci --ignore-scripts
+verify:
+- npx mocha test/unit-tests/api.lib.common.previous-period.js test/unit-tests/api.lib.common.percent-change.js test/unit-tests/api.lib.common.timestamp-range-dst.js
+- npx eslint api/lib/countly.common.js frontend/express/public/javascripts/countly/countly.common.js test/unit-tests/api.lib.common.previous-period.js
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CLAUDE.md and CONTRIBUTING.md first and follow them.
+- 'Only change api/lib/countly.common.js, frontend/express/public/javascripts/countly/countly.common.js and the new test/unit-tests/api.lib.common.previous-period.js. No new dependencies. Do not edit CHANGELOG.md, package.json or minified and generated files.'
+- 'Prove it first. Write failing tests with a fixed clock, then make the smallest change that passes. Keep the clock and the default timezone restored after each test.'
+- 'Test both copies. test/unit-tests/api.lib.common.percent-change.js shows how this repo tests the frontend copy by lifting functions out of the source.'
+- 'Keep test expectations as dates written by hand, not computed by the same formula.'
+- 'Compare old and new period objects over a big table of periods, times of day, dates and time zones with clock changes. Only the previous-period fields of the weeks, months and years periods may differ.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: countly-previous-period
+  repo: Countly/countly-server
+  type: bugfix
+  title: "The previous period is wrong for the last N weeks, months and years"
+  description: >-
+    For the "in the last N weeks, months or years" periods, the code that builds the period object works out cycleDuration, the distance back to the previous period, from the time elapsed since the start plus one day, which is a fractional number of days. Server copy, api/lib/countly.common.js getPeriodObject: moment rounds the fraction, so from noon onwards the previous period is one day too early. On 2026-12-29 at 09:00 the period 1months (1 to 29 December) is compared with 2 to 30 November, and at 15:00 with 1 to 29 November, which leaves 30 November out of both. Browser copy, frontend/express/public/javascripts/countly/countly.common.js calculatePeriodObject: cycleDuration is a plain number there, not a moment duration, and moment subtract(number) means milliseconds, so previousPeriodArr is the current period moved back by a single day and the change shown is close to zero. The previous period should be the same number of whole days as the current one and end the day before it starts, at any time of day, which is also what previousUniquePeriodArr already uses (daysInPeriod). Check the exclude_current_day option of the server copy, where the period ends yesterday.
+  acceptance:
+  - In both copies the previous period of Nweeks, Nmonths and Nyears has as many days as the current one and ends the day before the current one starts
+  - The result is the same at 00:30, 09:00, 15:00 and 23:30 of one day
+  - It holds in a time zone whose clocks changed inside the period
+  - uniquePrevMap covers the same days as previousPeriodArr
+  - Every other kind of period gives the same object as before

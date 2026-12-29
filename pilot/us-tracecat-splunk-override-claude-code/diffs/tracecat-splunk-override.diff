@@ -1,0 +1,307 @@
+diff --git a/packages/tracecat-registry/tracecat_registry/integrations/splunk.py b/packages/tracecat-registry/tracecat_registry/integrations/splunk.py
+index b3d337064..4c0829e07 100644
+--- a/packages/tracecat-registry/tracecat_registry/integrations/splunk.py
++++ b/packages/tracecat-registry/tracecat_registry/integrations/splunk.py
+@@ -4,7 +4,7 @@ from __future__ import annotations
+ 
+ import csv
+ import io
+-from typing import Annotated, Any, Iterable, Literal
++from typing import Annotated, Any, Literal
+ 
+ import httpx
+ from typing_extensions import Doc
+@@ -28,12 +28,15 @@ class SplunkKVStoreError(RuntimeError):
+     """Raised when a Splunk KV Store operation fails."""
+ 
+ 
+-def _iter_csv_rows(csv_text: str) -> Iterable[dict[str, str]]:
+-    reader = csv.DictReader(io.StringIO(csv_text))
++def _read_csv_rows(csv_text: str) -> list[dict[str, str]]:
++    # Parse everything up front so a bad CSV fails before Splunk is changed.
++    # Excel writes a UTF-8 byte order mark that would stick to the first column.
++    reader = csv.DictReader(io.StringIO(csv_text.removeprefix("﻿")))
+     if not reader.fieldnames:
+         msg = "CSV is missing a header row."
+         raise ValueError(msg)
+ 
++    rows: list[dict[str, str]] = []
+     for row in reader:
+         if row is None:
+             continue
+@@ -42,7 +45,8 @@ def _iter_csv_rows(csv_text: str) -> Iterable[dict[str, str]]:
+         if not any(value for value in row.values() if value is not None):
+             continue
+ 
+-        yield {key: value or "" for key, value in row.items()}
++        rows.append({key: value or "" for key, value in row.items()})
++    return rows
+ 
+ 
+ def _raise_for_status(response: httpx.Response, action: str) -> None:
+@@ -223,7 +227,7 @@ async def upload_csv_to_kv_collection(
+ 
+     token = secrets.get("SPLUNK_API_KEY")
+     csv_text = await _download_csv(csv_url, headers=csv_headers, verify_ssl=verify_ssl)
+-    rows = _iter_csv_rows(csv_text)
++    rows = _read_csv_rows(csv_text)
+ 
+     common_headers = {
+         "Authorization": f"Bearer {token}",
+diff --git a/tests/registry/test_splunk_kv_upload.py b/tests/registry/test_splunk_kv_upload.py
+new file mode 100644
+index 000000000..1bada6943
+--- /dev/null
++++ b/tests/registry/test_splunk_kv_upload.py
+@@ -0,0 +1,251 @@
++"""Splunk KV Store CSV upload reads the whole CSV before it changes Splunk."""
++
++import contextlib
++import csv
++import json
++from collections.abc import Iterator
++from typing import Any
++
++import httpx
++import pytest
++from tracecat_registry import secrets
++from tracecat_registry.integrations import splunk
++
++BASE_URL = "https://splunk.example.com:8089"
++CONFIG = "/servicesNS/nobody/search/storage/collections/config"
++DATA = "/servicesNS/nobody/search/storage/collections/data"
++EXISTING_ROWS = [{"ip": "10.0.0.1", "name": "old"}]
++
++
++class FakeSplunk:
++    """KV Store collections kept in memory, with every request recorded."""
++
++    def __init__(self, collections: dict[str, list[dict[str, Any]]]) -> None:
++        self.collections = collections
++        self.requests: list[tuple[str, str, Any]] = []
++
++    def handle(self, request: httpx.Request) -> httpx.Response:
++        path = request.url.path
++        body: Any = None
++        if request.method == "POST" and path.startswith(DATA):
++            body = json.loads(request.content)
++        elif request.method == "POST":
++            body = request.content.decode()
++        self.requests.append((request.method, path, body))
++
++        if path.startswith(f"{CONFIG}/"):
++            name = path.removeprefix(f"{CONFIG}/")
++            if name not in self.collections:
++                return httpx.Response(404)
++            if request.method == "DELETE":
++                del self.collections[name]
++            return httpx.Response(200, json={})
++        if path == CONFIG and request.method == "POST":
++            name = dict(httpx.QueryParams(body))["name"]
++            if name in self.collections:
++                return httpx.Response(409)
++            self.collections[name] = []
++            return httpx.Response(201, json={})
++        if path.startswith(DATA) and path.endswith("/batch_save"):
++            name = path.removeprefix(f"{DATA}/").removesuffix("/batch_save")
++            if name not in self.collections:
++                return httpx.Response(404)
++            self.collections[name].extend(body)
++            return httpx.Response(200, json=[])
++        return httpx.Response(400)
++
++    def changes(self) -> list[tuple[str, str, Any]]:
++        return [r for r in self.requests if r[0] != "GET"]
++
++
++class _FakeVariables:
++    async def get_or_default(
++        self, name: str, key: str, default: str | None, *, environment: str
++    ) -> str | None:
++        return default
++
++
++class _FakeVariablesClient:
++    def __init__(self) -> None:
++        self.aio = _FakeVariables()
++
++
++class _FakeContext:
++    def __init__(self) -> None:
++        self.environment = "production"
++        self.variables = _FakeVariablesClient()
++
++
++@contextlib.contextmanager
++def registry_secrets() -> Iterator[None]:
++    # Set inside the async test: a sync fixture's context doesn't reach it.
++    token = secrets.set_context({"SPLUNK_API_KEY": "key"})
++    try:
++        yield
++    finally:
++        secrets.reset_context(token)
++
++
++def _install(
++    monkeypatch: pytest.MonkeyPatch,
++    csv_text: str,
++    collections: dict[str, list[dict[str, Any]]],
++) -> FakeSplunk:
++    fake = FakeSplunk(collections)
++    real_client = httpx.AsyncClient
++
++    def client(**kwargs: Any) -> httpx.AsyncClient:
++        return real_client(transport=httpx.MockTransport(fake.handle), **kwargs)
++
++    async def fake_download(url: str, *, headers: Any, verify_ssl: bool) -> str:
++        return csv_text
++
++    monkeypatch.setattr(splunk, "ctx", _FakeContext())
++    monkeypatch.setattr(splunk.httpx, "AsyncClient", client)
++    monkeypatch.setattr(splunk, "_download_csv", fake_download)
++    return fake
++
++
++async def _upload(mode: str, batch_size: int = 500) -> dict[str, Any]:
++    with registry_secrets():
++        return await splunk.upload_csv_to_kv_collection(
++            csv_url="https://files.example.com/data.csv",
++            collection="lookup",
++            mode=mode,  # type: ignore[arg-type]
++            base_url=BASE_URL,
++            batch_size=batch_size,
++        )
++
++
++def _oversized_field_csv() -> str:
++    # The csv module rejects a field over its size limit part way through.
++    big = "x" * (csv.field_size_limit() + 1)
++    return f"ip,name\n10.0.0.2,ok\n10.0.0.3,{big}\n"
++
++
++BAD_CSVS = [
++    pytest.param("", ValueError, id="empty"),
++    pytest.param(_oversized_field_csv(), csv.Error, id="csv-error-mid-file"),
++]
++
++
++@pytest.mark.anyio
++@pytest.mark.parametrize(("csv_text", "error"), BAD_CSVS)
++async def test_override_keeps_existing_rows_when_csv_is_bad(
++    monkeypatch: pytest.MonkeyPatch, csv_text: str, error: type[Exception]
++) -> None:
++    fake = _install(monkeypatch, csv_text, {"lookup": list(EXISTING_ROWS)})
++    with pytest.raises(error):
++        await _upload("override")
++    assert fake.collections == {"lookup": EXISTING_ROWS}
++    assert fake.changes() == []
++
++
++@pytest.mark.anyio
++@pytest.mark.parametrize(("csv_text", "error"), BAD_CSVS)
++async def test_create_makes_no_collection_when_csv_is_bad(
++    monkeypatch: pytest.MonkeyPatch, csv_text: str, error: type[Exception]
++) -> None:
++    fake = _install(monkeypatch, csv_text, {})
++    with pytest.raises(error):
++        await _upload("create")
++    assert fake.collections == {}
++    assert fake.changes() == []
++
++
++@pytest.mark.anyio
++@pytest.mark.parametrize(("csv_text", "error"), BAD_CSVS)
++async def test_append_adds_nothing_when_csv_is_bad(
++    monkeypatch: pytest.MonkeyPatch, csv_text: str, error: type[Exception]
++) -> None:
++    fake = _install(monkeypatch, csv_text, {"lookup": list(EXISTING_ROWS)})
++    with pytest.raises(error):
++        await _upload("append")
++    assert fake.collections == {"lookup": EXISTING_ROWS}
++    assert fake.changes() == []
++
++
++@pytest.mark.anyio
++@pytest.mark.parametrize("mode", ["create", "override"])
++async def test_byte_order_mark_is_not_part_of_first_column(
++    monkeypatch: pytest.MonkeyPatch, mode: str
++) -> None:
++    fake = _install(monkeypatch, "﻿ip,name\r\n10.0.0.9,new\r\n", {})
++    await _upload(mode)
++    assert fake.collections == {"lookup": [{"ip": "10.0.0.9", "name": "new"}]}
++
++
++@pytest.mark.anyio
++@pytest.mark.parametrize(
++    ("mode", "before", "after", "created"),
++    [
++        pytest.param("create", {}, {"lookup": []}, True, id="create"),
++        pytest.param(
++            "append",
++            {"lookup": list(EXISTING_ROWS)},
++            {"lookup": EXISTING_ROWS},
++            False,
++            id="append",
++        ),
++        pytest.param(
++            "override",
++            {"lookup": list(EXISTING_ROWS)},
++            {"lookup": []},
++            True,
++            id="override",
++        ),
++    ],
++)
++async def test_header_only_csv_still_works(
++    monkeypatch: pytest.MonkeyPatch,
++    mode: str,
++    before: dict[str, list[dict[str, Any]]],
++    after: dict[str, list[dict[str, Any]]],
++    created: bool,
++) -> None:
++    fake = _install(monkeypatch, "ip,name\n", before)
++    result = await _upload(mode)
++    assert result == {
++        "collection": "lookup",
++        "mode": mode,
++        "rows_processed": 0,
++        "collection_created": created,
++    }
++    assert fake.collections == after
++    assert not [r for r in fake.requests if r[1].startswith(DATA)]
++
++
++@pytest.mark.anyio
++async def test_good_csv_sends_same_requests_in_order(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    csv_text = (
++        "ip,name\n1.1.1.1,a\n\n,\n2.2.2.2,b\n3.3.3.3,\n4.4.4.4,d,extra\n5.5.5.5\n"
++    )
++    fake = _install(monkeypatch, csv_text, {"lookup": list(EXISTING_ROWS)})
++    result = await _upload("override", batch_size=2)
++
++    rows = [
++        {"ip": "1.1.1.1", "name": "a"},
++        {"ip": "2.2.2.2", "name": "b"},
++        {"ip": "3.3.3.3", "name": ""},
++        {"ip": "4.4.4.4", "name": "d", None: ["extra"]},
++        {"ip": "5.5.5.5", "name": ""},
++    ]
++    # JSON turns the restkey None into "null".
++    wire = [{("null" if k is None else k): v for k, v in r.items()} for r in rows]
++    batch = f"{DATA}/lookup/batch_save"
++    assert fake.requests == [
++        ("GET", f"{CONFIG}/lookup", None),
++        ("DELETE", f"{CONFIG}/lookup", None),
++        ("POST", CONFIG, "name=lookup&output_mode=json"),
++        ("POST", batch, wire[0:2]),
++        ("POST", batch, wire[2:4]),
++        ("POST", batch, wire[4:5]),
++    ]
++    assert result == {
++        "collection": "lookup",
++        "mode": "override",
++        "rows_processed": 5,
++        "collection_created": True,
++    }

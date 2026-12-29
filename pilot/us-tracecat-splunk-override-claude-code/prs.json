@@ -1,0 +1,6 @@
+{
+  "tracecat-splunk-override": {
+    "url": "https://github.com/TracecatHQ/tracecat/pull/4769",
+    "pr_state": "open"
+  }
+}

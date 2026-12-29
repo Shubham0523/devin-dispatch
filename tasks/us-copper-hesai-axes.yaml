@@ -1,0 +1,25 @@
+setup:
+- cargo fetch
+- cargo test -p cu-hesai --no-run
+verify:
+- cargo test -p cu-hesai
+- cargo clippy -p cu-hesai --all-targets -- --deny warnings
+- cargo fmt -p cu-hesai -- --check
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read AGENTS.md and CONTRIBUTING.md first and follow them.
+- Only change components/sources/cu_hesai/src/lib.rs. No new dependencies, no public API removed or renamed.
+- 'Prove it first. Write a failing test, then make the smallest change that passes.'
+- 'Another open pull request changes packet parsing and point times in the same crate. Do not touch parser.rs, the timing code or the packet handling here. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: copper-hesai-axes
+  repo: copper-project/copper-rs
+  type: bugfix
+  title: "cu_hesai point clouds come out mirrored"
+  description: >-
+    spherical_to_cartesian in the Hesai XT32 driver uses x = d cos(elevation) cos(azimuth) and y = d cos(elevation) sin(azimuth). That formula is for an angle measured counter-clockwise from the x axis. The sensor's azimuth runs clockwise seen from above, starting at the y axis, so the cloud comes out mirrored. Hesai's own SDK (HesaiLidar_SDK_2.0, udp6_1_parser.h) uses x = d cos(elevation) sin(azimuth), y = d cos(elevation) cos(azimuth), z = d sin(elevation). The project's founder asked for this to be fixed to match. Correct the doc comment on the function as well, since it calls this the physics-style convention.
+  acceptance:
+  - Azimuth 0 points along +y, 90 degrees along +x, 180 along -y and 270 along -x, at elevation 0
+  - z and the distance from the origin do not change
+  - A test shows that turning clockwise seen from above increases the azimuth, so the cloud is not mirrored

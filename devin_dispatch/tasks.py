@@ -104,7 +104,10 @@ class Task:
             "Working rules:",
             "- Read CONTRIBUTING and follow the repo's existing style and tooling.",
             "- Run the existing test suite before and after your change and say what you ran.",
+            "- If the repo's own guide says which tests not to write (for example, no mocked vendor APIs), follow it even "
+            "where this task asks otherwise, and say so.",
             "- Keep the diff to what the task needs. No drive-by refactors.",
+            "- Write invisible characters, such as a byte order mark, as escapes like \\ufeff, never as the raw character.",
             "- If you change how something is parsed, converted or calculated, run the old and new code over a few hundred "
             "varied inputs and read every difference. List any result that got worse, even if all tests pass.",
             DELIVERY_RULES[agent],

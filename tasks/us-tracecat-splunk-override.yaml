@@ -1,0 +1,27 @@
+setup:
+- UV_PYTHON=3.12 UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --locked
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider --noconftest tests/registry/test_splunk_kv_upload.py tests/registry/test_workspace_base_url_precedence.py'
+- '"$VENV/bin/ruff" check packages/tracecat-registry/tracecat_registry/integrations/splunk.py tests/registry/test_splunk_kv_upload.py'
+- '"$VENV/bin/ruff" format --check packages/tracecat-registry/tracecat_registry/integrations/splunk.py tests/registry/test_splunk_kv_upload.py'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read AGENTS.md, packages/tracecat-registry/AGENTS.md and CONTRIBUTING.md first and follow them. Use a Conventional Commit title such as fix(integrations).
+- 'Only change packages/tracecat-registry/tracecat_registry/integrations/splunk.py and the new tests/registry/test_splunk_kv_upload.py. No new dependencies. Never touch .github.'
+- 'The full test setup needs Docker, which is not here, so run tests with --noconftest. The new test file must pass both that way and with the normal conftest, so do not depend on fixtures from it, and follow how test_workspace_base_url_precedence.py runs async tests and fakes the context.'
+- 'Prove it first. Write failing tests with a fake Splunk that keeps its collections in memory, then make the smallest change that passes.'
+- 'The action name, inputs and return value are a published contract and must not change. Requests sent for a good CSV must stay the same and in the same order.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: tracecat-splunk-override
+  repo: TracecatHQ/tracecat
+  type: bugfix
+  title: "Splunk CSV upload in override mode deletes the collection before it reads the CSV"
+  description: >-
+    upload_csv_to_kv_collection in splunk.py downloads the CSV and calls _iter_csv_rows, which is a generator, so nothing is parsed and the header check does not run until the upload loop. In override mode the existing KV Store collection has been deleted and recreated empty by then. When the download is empty (for example a feed that returned 200 with no body), the action raises "CSV is missing a header row." after the lookup data is already gone. A csv.Error in the middle of the file does the same. In create mode the same input leaves an empty collection behind, so a retry fails with "already exists". Parse and check the whole CSV before the first request that changes Splunk. Second fault in the same reader. A CSV that starts with a UTF-8 byte order mark, as Excel writes, keeps it in the first column name, so the field is stored as "\ufeffip" and lookups on ip find nothing. FN.parse_csv in tracecat/expressions/functions.py already strips it.
+  acceptance:
+  - In override mode an empty CSV, or one the csv module rejects part way, raises an error and the existing collection still has its rows
+  - In create mode the same input creates no collection
+  - A CSV with a byte order mark is stored with a clean first column name
+  - A CSV with a header and no rows still works as before in every mode
+  - A good CSV sends the same requests in the same order, with the same batches and result
