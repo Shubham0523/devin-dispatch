@@ -50,6 +50,8 @@ FAKE_CLAUDE = textwrap.dedent('''\
         base.update(subtype="error_max_budget_usd", is_error=True)
     elif mode == "error":
         base.update(is_error=True, result="boom")
+    elif mode == "limit":
+        base.update(is_error=True, result="You've hit your 5-hour limit · resets 9:10am")
     elif mode == "garbage":
         print("not json"); sys.exit(1)
     print(json.dumps(base))
@@ -264,6 +266,15 @@ def test_mixed_log_reports_agents_separately():
     assert s["devin"]["overall"]["cost"] == 3 and s["claude-code"]["overall"]["cost"] == 0.5
     md = to_markdown(s)
     assert "## devin" in md and "## claude-code" in md and "Cost (ACU)" in md and "Cost (USD)" in md
+
+
+def test_a_run_stopped_by_the_usage_limit_can_simply_be_run_again(env, tmp_path):
+    log = tmp_path / "log.jsonl"
+    [r] = run_all(env["make"]("limit"), [task()], log)
+    assert r["outcome"] == "billing_limit" and "5-hour limit" in r["error"]
+    [r] = run_all(env["make"]("success"), [task()], log)
+    assert r["outcome"] not in {"billing_limit", "dispatch_failed"} and r["diff_stat"]
+    assert run_all(env["make"]("success"), [task()], log) == []  # now it does have a result
 
 
 @pytest.mark.parametrize("out,has_diff,expected", [

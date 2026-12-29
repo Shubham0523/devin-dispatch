@@ -13,9 +13,11 @@ from .tasks import Task
 
 
 def already_done(log_path: Path) -> set[str]:
+    """Tasks that have a result. One that only ran into a usage or billing limit does not, so it can run again."""
     if not log_path.exists():
         return set()
-    return {json.loads(line)["task_id"] for line in log_path.read_text().splitlines() if line.strip()}
+    rows = [json.loads(line) for line in log_path.read_text().splitlines() if line.strip()]
+    return {r["task_id"] for r in rows if r.get("outcome") != "billing_limit"}
 
 
 def run_all(

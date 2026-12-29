@@ -90,6 +90,21 @@ _NO_CODE_PRS = re.compile(
     r"(pull requests|PRs|contributions)\b(?! (without|that|unless|which|if|with|for|to|from|where))", re.I)
 
 
+# some teams land an outside fix through a PR of their own and close the original with a note
+_LANDED_ELSEWHERE = re.compile(
+    r"\b(is|are|it's) (now )?(on|in) `?(main|master|trunk|develop)`? (via|in|with|through|as)\b|"
+    r"\b(landed|merged|cherry-picked|shipped) (it |this |them )?(in|via|as|into|through|with) (PR )?(#\d+|https://|[0-9a-f]{7,40}\b|`?(main|master)\b)",
+    re.I)
+
+
+def _landed(pr: dict) -> bool:
+    # a private team member shows up as CONTRIBUTOR, so only the PR's own author is ruled out
+    who = (pr.get("author") or {}).get("login")
+    return bool(pr.get("mergedAt")) or any(
+        (c.get("author") or {}).get("login") != who and _LANDED_ELSEWHERE.search(c.get("body") or "")
+        for c in pr.get("comments") or [])
+
+
 QUEUE_CAP = 300  # how many open PRs we list
 _NOT_A_FIX = re.compile(r"(docs?|chore|build|ci)(\([^)]*\))?!?:|bump |update readme", re.I)
 
@@ -97,7 +112,7 @@ _NOT_A_FIX = re.compile(r"(docs?|chore|build|ci)(\([^)]*\))?!?:|bump |update rea
 def open_to_prs(meta: dict, contributing: str, closed_prs: list[dict], waiting: int = 0) -> tuple[bool, str]:
     """Can an outsider's fix land here? (yes/no, why). Asked before a run, so no money is spent on a closed door."""
     outside = [p for p in closed_prs if p.get("isCrossRepository")]
-    landed = [p for p in outside if p.get("mergedAt")]
+    landed = [p for p in outside if _landed(p)]
     merged = len(landed)
     # dependency bumps and docs say nothing about whether a stranger's bug fix gets in
     code = [p for p in landed if not _NOT_A_FIX.match(p.get("title") or "")]
@@ -134,7 +149,7 @@ def check_repo(repo: str) -> tuple[bool, str]:
             contributing = text
             break
     prs = gh("pr", "list", "-R", repo, "--state", "closed", "--limit", "100", "--json",
-             "isCrossRepository,mergedAt,title,author")
+             "isCrossRepository,mergedAt,title,author,comments")
     queue = gh("pr", "list", "-R", repo, "--state", "open", "--limit", str(QUEUE_CAP), "--json", "isCrossRepository",
                "--jq", "[.[]|select(.isCrossRepository)]|length")
     return open_to_prs(meta, contributing, json.loads(prs or "[]"), int(queue or 0))

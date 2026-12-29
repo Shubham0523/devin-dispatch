@@ -76,5 +76,16 @@ def test_open_to_prs():
     # one insider working from a fork, or docs and dependency bumps only, is not an open door
     assert not open_to_prs({}, "", [pr("insider")] * 16)[0]
     assert not open_to_prs({}, "", [pr(w, title="docs: add plugin") for w in "abcdefghijkl"])[0]
+    # some teams land the fix through their own PR and close the original with a note
+    def closed_with(who, note, by="boss"):
+        return pr(who, merged=False) | {"comments": [{"author": {"login": by}, "body": note}]}
+
+    taken = [closed_with(w, "Thank you! Your fix is on `main` via #1224, with your authorship kept.") for w in "abc"]
+    taken += [closed_with("d", "Everything here has landed via #1210.")]
+    assert open_to_prs({}, "", [*taken, *[refused] * 6])[0]
+    assert not open_to_prs({}, "", [*[closed_with(w, "Superseded by #9, we fixed it differently.") for w in "abcd"],
+                                    *[refused] * 6])[0]
+    assert not open_to_prs({}, "", [*[closed_with(w, "This is on main via #3", by=w) for w in "abcd"],
+                                    *[refused] * 6])[0]
     # a good merge rate can hide a long queue, so it is shown
     assert open_to_prs({}, "", good, waiting=120)[1].endswith("; 120 outside PRs waiting")

@@ -1,0 +1,27 @@
+setup:
+- mkdir -p "$VENV"
+- test -d "$VENV/json" || git clone -q --depth 1 -b v3.12.0 https://github.com/nlohmann/json.git "$VENV/json"
+verify:
+- 'clang++ -std=c++17 -Wall -I core/src -I core/include -I "$VENV/json/include" core/tests/test_json_schema_to_gbnf.cpp core/src/features/llm/json_schema_to_gbnf.cpp -o "$VENV/t" && "$VENV/t"'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change core/src/features/llm/json_schema_to_gbnf.cpp and core/tests/test_json_schema_to_gbnf.cpp. No new dependencies or helpers in other files. Do not run cmake.
+- Prove it first. Add failing test cases, then make the smallest change that passes.
+- Follow the neighbouring code style (4 spaces, 100 columns, the ASSERT macros and the case list in the test file).
+- 'Keep it to one topic: a grammar that lets through JSON text no parser accepts. Issues 1701 ($ref, oneOf) and 1406 (validator keywords) are separate. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: runanywhere-grammar-strings
+  repo: RunanywhereAI/runanywhere-sdks
+  type: bugfix
+  title: The structured-output grammar allows strings that are not valid JSON
+  description: >-
+    json_schema_to_gbnf compiles a JSON Schema to the GBNF grammar that constrains decoding, so that the answer always parses. Two parts of it let through text that is not JSON.
+    1. The primitive rule kPrimitiveString is [^"\\] | "\\" ["\\/bfnrt]. The class allows a raw newline, tab or other control character, which JSON does not allow inside a string, so {"t":"a<newline>b"} is accepted by the grammar and refused by every JSON parser. It also has no \uXXXX escape, so a valid escape is refused. The tool-calling grammar in core/src/features/llm/tool_calling_grammar.cpp (kJsonValueRules) already has the right rule: it excludes \x00-\x1f and allows \u with four hex digits.
+    2. Property names are written into the grammar between quotes without JSON escaping. For a property named say "hi" the grammar only accepts {"say "hi"":1}, which is not JSON, and refuses {"say \"hi\"":1}. Enum and const values already go through json_stringify_scalar and are right.
+  acceptance:
+  - The string rule excludes \x00-\x1f and accepts \u followed by four hex digits, matching tool_calling_grammar.cpp
+  - A property name with a quote, a backslash or a newline is written as its JSON encoding, and a plain or non-ASCII name gives exactly the same grammar as before
+  - Tests check the string rule and property names with a quote and a backslash
+  - The existing tests pass unchanged
+  max_budget_usd: 3

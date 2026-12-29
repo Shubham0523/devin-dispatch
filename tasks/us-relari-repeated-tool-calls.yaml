@@ -1,0 +1,28 @@
+setup:
+- uv venv -q -p 3.11 --allow-existing "$VENV"
+- VIRTUAL_ENV="$VENV" uv pip install -q -e . 'pytest>=7.4.3,<8' 'ruff>=0.7.4,<0.8'
+verify:
+- CONTINUOUS_EVAL_DO_NOT_TRACK=true "$VENV/bin/python" -m pytest tests/tool_metrics_test.py tests/classification_metrics_test.py -q
+- '"$VENV/bin/ruff" check continuous_eval/metrics/tools tests/tool_metrics_test.py'
+- '"$VENV/bin/ruff" format --check continuous_eval/metrics/tools tests/tool_metrics_test.py'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change continuous_eval/metrics/tools/match.py and add tests in a new file, tests/tool_metrics_test.py. No new dependencies.
+- Set CONTINUOUS_EVAL_DO_NOT_TRACK=true whenever you run the package.
+- Prove it first. Write failing tests, then make the smallest change that passes. Line length is 80.
+- 'Keep it to one topic: repeated tool calls in the order-insensitive mode. Do not change the order-sensitive mode. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: relari-repeated-tool-calls
+  repo: relari-ai/continuous-eval
+  type: bugfix
+  title: ToolSelectionAccuracy counts repeated tool calls only once
+  description: >-
+    The default, order-insensitive mode of ToolSelectionAccuracy turns the expected and the actual tool calls into sets before it compares them, then divides by len(ground_truths). When the same call is expected twice it can be counted only once, so an agent that makes exactly the expected calls scores below 1. ToolSelectionAccuracy(ignore_kwargs=True) with two expected search calls and two actual search calls gives num_correct 1 and score 0.5, which is the same result as making only one of the two calls. order_sensitive=True gives 1.0 for the same data. The docs define score as the number of correct tools divided by the total number of tools in ground_truths.
+  acceptance:
+  - Identical lists of calls score 1.0, also with repeated calls, with and without ignore_kwargs, in any order
+  - Two expected calls and one actual call score 0.5
+  - Extra calls of an expected tool do not raise num_correct above the number expected
+  - Results without repeated calls are unchanged, as are the order-sensitive mode and the empty cases
+  - Nested dicts and lists in the arguments still work
+  max_budget_usd: 3

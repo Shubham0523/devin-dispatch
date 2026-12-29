@@ -1,0 +1,25 @@
+setup:
+- uv venv -q -p 3.11 --allow-existing "$VENV"
+- VIRTUAL_ENV="$VENV" uv pip install -q pytest pyarrow pandas pyyaml
+- PYTHONPATH="$PWD/sling" SLING_HOME_DIR="$VENV/sling-home" "$VENV/bin/python" -c "import sling"
+verify:
+- cd sling && SLING_BINARY="$VENV/sling-home/bin/sling/latest/sling" PYTHONPATH="$PWD" "$VENV/bin/python" -m pytest tests/tests.py -q
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change the Replication class in sling/sling/__init__.py and add tests to sling/tests/tests.py. No new dependencies.
+- Prove it first. Write failing tests, then make the smallest change that passes. Match the 2-space indentation of the file.
+- 'Keep it to one topic: the streams dictionary of Replication. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: sling-shared-streams
+  repo: slingdata-io/sling-python
+  type: bugfix
+  title: Streams added to one Replication also run in the next one
+  description: >-
+    Replication.__init__ has streams={} as a default argument and stores that same dictionary on the object, so every Replication created without streams shares one dictionary. add_streams updates it in place. After a = Replication(source='PG', target='SNOWFLAKE'); a.add_streams({'public.users': ...}); b = Replication(source='MYSQL', target='BIGQUERY'); b.add_streams({'shop.orders': ...}), the config that b.run() writes for the binary contains both public.users and shop.orders, so b tries to load a stream of the other replication. The same happens when one streams dictionary is passed to two replications: the constructor stores and rewrites the caller's dictionary, so add_streams on one replication changes the caller's dictionary and the other replication.
+  acceptance:
+  - Two replications created without streams keep their own streams after add_streams, and the config file of each contains only its own
+  - Adding a stream to a replication does not change the dictionary passed by the caller, nor another replication built from it
+  - Dictionaries given as stream values are still converted to ReplicationStream objects, and the order of the streams is kept
+  - Passing streams=None still works as before for a replication with a file_path
+  max_budget_usd: 3

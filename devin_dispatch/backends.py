@@ -551,6 +551,10 @@ def claim_check(self_report: dict[str, Any] | None, verification: dict[str, Any]
     return "correct" if said == saw else ("overclaim" if said else "underclaim")
 
 
+# Claude Code on a subscription: "You've hit your 5-hour limit · resets 9:10am"
+_USAGE_LIMIT = re.compile(r"\b(?:hit|reached) your\b.*\blimit\b", re.I)
+
+
 def classify_claude(out: dict[str, Any] | None, has_diff: bool) -> str:
     """Outcome for a Claude Code run, from its JSON output and whether the branch has changes."""
     if not out:
@@ -560,7 +564,7 @@ def classify_claude(out: dict[str, Any] | None, has_diff: bool) -> str:
     if budget_hit and not has_diff:
         return "budget_exceeded"
     if out.get("is_error") and not has_diff:
-        return "error"
+        return "billing_limit" if _USAGE_LIMIT.search(str(out.get("result") or "")) else "error"
     if has_diff:
         return "changes_ready" if report.get("tests_passed") is True else "changes_untested"
     return "needs_human" if report.get("blockers") else "no_changes"
@@ -854,6 +858,10 @@ class ClaudeCodeBackend:
             if _git(["rev-parse", "HEAD"], cwd=worktree) != head:
                 outcome, moved = "error", (f"the branch changed while it was being checked, so the result does not count. "
                                            f"The agent's commit is {head[:12]}")
+        if outcome == "billing_limit" and not task.replay:  # nothing was done: clear the way for the same task to run again
+            base = worktree.parent / "base"
+            _git(["worktree", "remove", "--force", str(worktree)], cwd=base)
+            _git(["branch", "-D", f"agent/{task.id}"], cwd=base)
         cost = out.get("total_cost_usd")
         return {
             **result,
@@ -870,7 +878,7 @@ class ClaudeCodeBackend:
             "setup_modified": setup_dirt or None,
             "verification": verification,
             "claim": claim_check(out.get("structured_output"), verification),
-            "error": None if outcome not in {"error", "timeout"} else (moved or out.get("result") or err),
+            "error": None if outcome not in {"error", "timeout", "billing_limit"} else (moved or out.get("result") or err),
             "wall_seconds": round(time.monotonic() - started, 1),
             "finished_at": _now(),
         }

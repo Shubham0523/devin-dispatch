@@ -1,0 +1,30 @@
+setup:
+- cd impl/sdk/py && UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --locked --all-extras --all-packages
+verify:
+- 'cd impl/sdk/py && "$VENV/bin/python" -m pytest -q'
+- 'cd impl/sdk/py && "$VENV/bin/ruff" check'
+- 'cd impl/sdk/py && "$VENV/bin/ruff" format --check src/resonate tests'
+- 'cd impl/sdk/py && "$VENV/bin/ty" check --python "$VENV"'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change impl/sdk/py/src/resonate/connections/sse.py and impl/sdk/py/src/resonate/retry.py, and add tests to impl/sdk/py/tests/test_connection_internals.py. No new dependencies.
+- Prove it first. Write failing tests, then make the smallest change that passes. Tests must be fast, no waits over a second. Bind test servers to 127.0.0.1 port 0.
+- Never touch HttpConnection.send; its requests are not all safe to repeat. List anything you notice there under blockers.
+- 'Keep it to one topic: the SSE listener must keep running until stop. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: resonate-listener-stops
+  repo: resonatehq/resonate
+  type: bugfix
+  title: The SSE listener stops for good after 5 minutes, or after a long outage
+  description: >-
+    SSEConnection._sse_loop is the only way a worker gets execute messages, and it should reconnect forever. Two exceptions end the background task instead, and nothing restarts it or reports it, so the worker looks healthy but gets no more work until the process restarts.
+    First, session.get is called without a timeout, so aiohttp applies its default ClientTimeout(total=300). The total limit also covers reading the body, so 5 minutes after a healthy stream is opened, the read raises the builtin TimeoutError. That is not an aiohttp.ClientError, so _sse_loop does not catch it.
+    Second, ExponentialBackoff.delay computes initial * factor**attempt with floats before applying max_delay. With the defaults, 2.0**1024 raises OverflowError at attempt 1024, which is about 17 hours of a server being down, although the docstring says the delay is capped and the connection retries forever.
+  acceptance:
+  - The stream request has no total time limit, so a healthy stream stays open; a limit on establishing the connection stays, so an unreachable host cannot block the loop forever
+  - A TimeoutError raised while connecting or reading is handled like a lost connection, with the same backoff, and the listener reconnects
+  - ExponentialBackoff.delay returns max_delay for any large attempt, and the values for small attempts are unchanged
+  - stop still ends the listener at once
+  - A test runs the listener against a real local aiohttp server and shows that it still receives a message after a timeout
+  max_budget_usd: 3

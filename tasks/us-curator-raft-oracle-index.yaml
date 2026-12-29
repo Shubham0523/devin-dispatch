@@ -1,0 +1,29 @@
+env:
+  TELEMETRY_ENABLED: "false"
+setup:
+- uv venv -q -p 3.11 --allow-existing "$VENV"
+- VIRTUAL_ENV="$VENV" uv pip install -q -e . pytest 'pytest-asyncio>=0.24,<0.25' pytest-dependency pytest-timeout vcrpy psutil 'ruff>=0.8.6,<0.9'
+verify:
+- '"$VENV/bin/python" -m pytest tests/unittests/test_raft.py -q'
+- '"$VENV/bin/ruff" check src/bespokelabs/curator/blocks tests/unittests/test_raft.py'
+- '"$VENV/bin/ruff" format --check src/bespokelabs/curator/blocks/raft.py tests/unittests/test_raft.py'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change src/bespokelabs/curator/blocks/raft.py and add tests in a new file, tests/unittests/test_raft.py. No new dependencies, no version bump. Tests must not call a model or the network.
+- Prove it first. Write failing tests, then make the smallest change that passes. Line length is 160 and docstrings follow the repo's ruff rules.
+- 'Keep it to one topic: which position oracle_index reports. Do not change how documents are sampled, shuffled or cached. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: curator-raft-oracle-index
+  repo: bespokelabsai/curator
+  type: bugfix
+  title: "RAFT block: oracle_index points at the wrong document half the time"
+  description: >-
+    _RaftAnswer._get_document_set puts the oracle document first, adds the distractors, shuffles, and reports where the oracle ended up as shuffled_indices[0]. That is the original position of whichever document is now first, not the new position of the oracle (original position 0). With 3 distractors, documents[oracle_index] is not the oracle document in 1988 of 4000 seeded runs. The value goes into the dataset's oracle_index column.
+  acceptance:
+  - Whenever oracle_present is true, documents[oracle_index] is the oracle document, checked over many seeds and several numbers of distractors, including 0 and 1
+  - It is still right when a distractor has the same text as the oracle document, meaning oracle_index is the shuffled position of the oracle itself
+  - The row that parse returns has an oracle_index that picks the oracle document out of context["sentences"][0]
+  - When the oracle is left out, oracle_index stays -1 and oracle_present stays false
+  - For a given random seed the documents and their order are the same as before
+  max_budget_usd: 3
