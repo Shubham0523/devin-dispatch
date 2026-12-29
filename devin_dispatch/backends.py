@@ -810,6 +810,16 @@ class ClaudeCodeBackend:
             _git(["update-index", "--skip-worktree", "--", *modified], cwd=worktree)
         return modified
 
+    @staticmethod
+    def _sandbox_placeholders(worktree: Path) -> list[str]:
+        """Empty read-only files (.bashrc, .mcp.json, ...) that Claude Code's Linux sandbox leaves when it is killed.
+
+        They are not the agent's work. An empty file the agent wrote, such as __init__.py, is writable.
+        """
+        listed = _git(["ls-files", "--others", "--exclude-standard", "-z"], cwd=worktree, strip=False)
+        stats = [(p, (worktree / p).lstat()) for p in listed.split("\0") if p]
+        return [p for p, st in stats if st.st_size == 0 and not st.st_mode & 0o222]
+
     def run(self, task: Task) -> dict[str, Any]:
         started = time.monotonic()
         result = {**base_result(task, self.name), "cost": 0.0, "cost_unit": "USD", "pull_requests": []}
@@ -839,7 +849,10 @@ class ClaudeCodeBackend:
                                                task.max_budget_usd or self.budget_usd, task.agent_env(venv))
 
         if _git(["status", "--porcelain"], cwd=worktree):
+            placeholders = self._sandbox_placeholders(worktree)
             _git(["add", "-A"], cwd=worktree)
+            if placeholders:
+                _git(["reset", "--quiet", "--", *placeholders], cwd=worktree)
             if _git(["diff", "--cached", "--name-only"], cwd=worktree):
                 _git(["commit", "--quiet", "-m", f"agent({task.id}): uncommitted changes left by {self.name}"],
                      cwd=worktree)

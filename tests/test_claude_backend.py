@@ -38,6 +38,13 @@ FAKE_CLAUDE = textwrap.dedent('''\
         print(json.dumps({"type": "assistant", "message": {"id": "m1", "content": use, "usage": {"output_tokens": 3}}}), flush=True)
         time.sleep(1.5)
         mode = "success"
+    if mode in ("placeholders", "placeholders_and_work"):
+        os.mkdir(".claude")
+        for name in (".bashrc", ".claude/settings.json"):
+            open(name, "w").close()
+            os.chmod(name, 0o444)
+        if mode == "placeholders_and_work":
+            open("__init__.py", "w").close()
     if mode in ("success", "untested"):
         open("agent_change.txt", "w").write("hello\\n")
         if mode == "success":
@@ -130,6 +137,16 @@ def test_uncommitted_changes_are_committed_and_marked_untested(env):
     log = subprocess.run(["git", "log", "-1", "--format=%s"], cwd=env["tmp"] / "work" / "acme__widgets" / "t1",
                          capture_output=True, text=True).stdout
     assert "uncommitted changes left by claude-code" in log
+
+
+def test_sandbox_placeholders_are_not_committed_as_work(env):
+    r = env["make"]("placeholders").run(task())
+    assert r["outcome"] not in ("changes_ready", "changes_untested") and not r.get("diff_path")
+
+    r = env["make"]("placeholders_and_work").run(task(id="t2"))
+    diff = Path(r["diff_path"]).read_text()
+    assert "__init__.py" in diff
+    assert ".bashrc" not in diff and "settings.json" not in diff
 
 
 @pytest.mark.parametrize("mode,expected", [
