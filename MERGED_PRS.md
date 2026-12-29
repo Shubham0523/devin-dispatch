@@ -4,10 +4,13 @@ Every fix made with Patch & Prove that another project's maintainers merged, new
 every 15 minutes. Back to the [README](README.md).
 
 <!-- merged-prs:start -->
-**46 pull requests merged by other companies' maintainers** (as of 29 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
+**49 pull requests merged by other companies' maintainers** (as of 29 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
 
 | Project | What was fixed |
 |---|---|
+| [django-DefectDojo #17356](https://github.com/DefectDojo/django-DefectDojo/pull/17356) | fix(anchore_engine): describe only each finding's own package |
+| [semantic-router #936](https://github.com/aurelio-labs/semantic-router/pull/936) | fix: truncate long texts containing special tokens |
+| [pyld #419](https://github.com/digitalbazaar/pyld/pull/419) | Fix compact() crash on node references in @id maps |
 | [qsv #5277](https://github.com/dathere/qsv/pull/5277) | fix(fill): backfill each column with its own first valid value |
 | [reactotron #1634](https://github.com/infinitered/reactotron/pull/1634) | fix(reactotron-core-ui): make "Copy as cURL" send the logged request |
 | [relay #2591](https://github.com/AgentWorkforce/relay/pull/2591) | fix(sdk): tell action.failed listeners when input or output is invalid |

@@ -1,9 +1,33 @@
 {
  "author": "Shubham0523",
  "since": "2026-12-01",
- "merged_count": 46,
+ "merged_count": 49,
  "open_count": 141,
  "merged": [
+  {
+   "repo": "DefectDojo/django-DefectDojo",
+   "number": 17356,
+   "title": "fix(anchore_engine): describe only each finding's own package",
+   "url": "https://github.com/DefectDojo/django-DefectDojo/pull/17356",
+   "created_at": "2026-12-29T05:49:06Z",
+   "merged_at": "2026-12-29T21:50:22Z"
+  },
+  {
+   "repo": "aurelio-labs/semantic-router",
+   "number": 936,
+   "title": "fix: truncate long texts containing special tokens",
+   "url": "https://github.com/aurelio-labs/semantic-router/pull/936",
+   "created_at": "2026-12-29T06:52:12Z",
+   "merged_at": "2026-12-29T20:07:35Z"
+  },
+  {
+   "repo": "digitalbazaar/pyld",
+   "number": 419,
+   "title": "Fix compact() crash on node references in @id maps",
+   "url": "https://github.com/digitalbazaar/pyld/pull/419",
+   "created_at": "2026-12-28T23:19:10Z",
+   "merged_at": "2026-12-29T19:27:37Z"
+  },
   {
    "repo": "dathere/qsv",
    "number": 5277,
@@ -375,6 +399,30 @@
  ],
  "open": [
   {
+   "repo": "confluentinc/confluent-kafka-python",
+   "number": 2492,
+   "title": "Fix CEL isUri and isUriRef rejecting valid values",
+   "url": "https://github.com/confluentinc/confluent-kafka-python/pull/2492",
+   "created_at": "2026-12-29T19:28:01Z",
+   "merged_at": null
+  },
+  {
+   "repo": "netlify/cli",
+   "number": 13522,
+   "title": "fix(dev): keep every value of a repeated form field",
+   "url": "https://github.com/netlify/cli/pull/13522",
+   "created_at": "2026-12-29T19:27:57Z",
+   "merged_at": null
+  },
+  {
+   "repo": "DataDog/datadog-ci",
+   "number": 2714,
+   "title": "fix(coverage): end PHP heredocs closed by ); or a comma",
+   "url": "https://github.com/DataDog/datadog-ci/pull/2714",
+   "created_at": "2026-12-29T19:27:52Z",
+   "merged_at": null
+  },
+  {
    "repo": "copper-project/copper-rs",
    "number": 1946,
    "title": "cu_hesai: fix mirrored point clouds",
@@ -559,14 +607,6 @@
    "merged_at": null
   },
   {
-   "repo": "aurelio-labs/semantic-router",
-   "number": 936,
-   "title": "fix: truncate long texts containing special tokens",
-   "url": "https://github.com/aurelio-labs/semantic-router/pull/936",
-   "created_at": "2026-12-29T06:52:12Z",
-   "merged_at": null
-  },
-  {
    "repo": "copper-project/copper-rs",
    "number": 1937,
    "title": "fix(cu_hesai): accept real XT32 packets and time each point correctly",
@@ -604,14 +644,6 @@
    "title": "fix(client): make wait_for_job keep its timeout when the server is slow or busy",
    "url": "https://github.com/voygr-tech/dev-tools/pull/17",
    "created_at": "2026-12-29T05:58:18Z",
-   "merged_at": null
-  },
-  {
-   "repo": "DefectDojo/django-DefectDojo",
-   "number": 17356,
-   "title": "fix(anchore_engine): describe only each finding's own package",
-   "url": "https://github.com/DefectDojo/django-DefectDojo/pull/17356",
-   "created_at": "2026-12-29T05:49:06Z",
    "merged_at": null
   },
   {
@@ -772,14 +804,6 @@
    "title": "fix(codex): keep blank context and pre-@@ lines in apply_patch hunks",
    "url": "https://github.com/skillsynchq/txcript/pull/114",
    "created_at": "2026-12-28T23:26:29Z",
-   "merged_at": null
-  },
-  {
-   "repo": "digitalbazaar/pyld",
-   "number": 419,
-   "title": "Fix compact() crash on node references in @id maps",
-   "url": "https://github.com/digitalbazaar/pyld/pull/419",
-   "created_at": "2026-12-28T23:19:10Z",
    "merged_at": null
   },
   {
@@ -1503,5 +1527,5 @@
    "merged_at": null
   }
  ],
- "updated_at": "2026-12-29T18:51:34+00:00"
+ "updated_at": "2026-12-29T22:47:56+00:00"
 }
