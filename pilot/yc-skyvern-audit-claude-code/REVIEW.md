@@ -9,6 +9,6 @@ a plus sign where the user meant a space.
   fails on the base and passes with the fix. Mutation check: no mutable operator in the changed line (0 mutants).
 - Human review: the bug is real. **Duplicate:** open PR
   [Skyvern-AI/skyvern#8651](https://github.com/Skyvern-AI/skyvern/pull/8651) (opened 2026-09-25) fixes this and other
-  reserved characters. Found with the new `devin-dispatch dupes` check. **Do not submit.**
+  reserved characters. Found with the new `patch-and-prove dupes` check. **Do not submit.**
 - Cost $0.58. The agent's self-report said tests failed (an underclaim): its full-suite run hit sandbox-blocked network
   tests that fail on the base too.

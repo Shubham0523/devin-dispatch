@@ -5,7 +5,7 @@ Forge, Deriv's spec-to-PR agent, dropped a Slack change request written in anoth
 go-ahead (`go ahead 请重命名标题`). The `bare` filter's `gsub("[^a-z0-9]+"; " ")` turned every non-ASCII letter into a space.
 
 Both agents got the same task file (`tasks/deriv-shared-actions.yaml`). The harness then ran Deriv's own
-`tests/forge-pr-text.sh` and `tests/forge-contract.sh` itself (`devin-dispatch verify`).
+`tests/forge-pr-text.sh` and `tests/forge-contract.sh` itself (`patch-and-prove verify`).
 
 | | Claude Code | Gemini (Antigravity CLI) |
 |---|---|---|

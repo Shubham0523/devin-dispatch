@@ -1,13 +1,13 @@
 # Live pilot: Claude Code on PriorLabs/tabpfn-extensions #54
 
-**Agent:** Claude Code (headless, Sonnet), run with `devin-dispatch run --agent claude-code`. This is not a Devin run.
+**Agent:** Claude Code (headless, Sonnet), run with `patch-and-prove run --agent claude-code`. This is not a Devin run.
 **Date:** 2026-12-08.
 **Cost:** $0.68 API-equivalent, 4 minutes.
 **Diff:** +209 / -7 across 7 files. Nothing was pushed or posted.
 
 ## Why this issue
 
-Prior Labs is hiring Forward Deployed Engineers. Its CTO filed [#54](https://github.com/PriorLabs/tabpfn-extensions/issues/54) and tagged it a good first issue. `devin-dispatch check` found it open, with no assignee and no linked PR.
+Prior Labs is hiring Forward Deployed Engineers. Its CTO filed [#54](https://github.com/PriorLabs/tabpfn-extensions/issues/54) and tagged it a good first issue. `patch-and-prove check` found it open, with no assignee and no linked PR.
 
 **The ask:** users with both backends installed have no persistent way to choose between the API client and the local package. Today the only option is an environment variable.
 

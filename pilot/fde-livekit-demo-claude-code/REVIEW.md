@@ -1,6 +1,6 @@
 # Greenfield FDE demo: bilingual clinic appointment agent on LiveKit Agents
 
-**Agent:** Claude Code (headless, Sonnet), run with `devin-dispatch run --agent claude-code`. This is not a Devin run.
+**Agent:** Claude Code (headless, Sonnet), run with `patch-and-prove run --agent claude-code`. This is not a Devin run.
 **Date:** 2026-12-08. **Cost:** $1.01 API-equivalent, 6 minutes. **Size:** 11 files, +730 lines.
 **Where it is:** a local repo only (`pilot-work-yc/Shubham0523__livekit-clinic-agent`), not published.
 
@@ -34,7 +34,7 @@
 
 ## Harness finding
 
-The agent ran a `console --text` smoke test with dummy keys, and it reached ElevenLabs. The harness denies the agent's web tools, but code the agent runs could still use the network. **Fixed:** `devin-dispatch run --sandbox` now runs the agent's shell in Claude Code's OS sandbox with no network; a live probe was blocked.
+The agent ran a `console --text` smoke test with dummy keys, and it reached ElevenLabs. The harness denies the agent's web tools, but code the agent runs could still use the network. **Fixed:** `patch-and-prove run --sandbox` now runs the agent's shell in Claude Code's OS sandbox with no network; a live probe was blocked.
 
 That's a real gap for an enterprise rollout. Agents need a network sandbox (an egress allowlist), not only tool permissions.
 

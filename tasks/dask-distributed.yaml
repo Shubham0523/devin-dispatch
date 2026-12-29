@@ -1,6 +1,6 @@
 # Pilot backlog for dask/distributed.
 #
-# Selection (2026-12-07): open issues with no assignee and no linked PR (`devin-dispatch check` verifies this),
+# Selection (2026-12-07): open issues with no assignee and no linked PR (`patch-and-prove check` verifies this),
 # scoped small enough for one agent session, mixing features and bugfixes.
 # History: the first backlog (9 "good first issue" tickets, 2026-12-05) was dropped after a re-check found
 # 8 of 9 already had a linked PR. Dispatching duplicates would waste maintainers' time.

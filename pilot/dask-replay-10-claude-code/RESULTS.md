@@ -1,6 +1,6 @@
 # Replay pilot: Claude Code on 10 real dask/distributed bugs
 
-**Agent:** Claude Code (headless, Sonnet), run with `devin-dispatch run --agent claude-code`. This is not a Devin run; the same task file runs on Devin with `--agent devin`.
+**Agent:** Claude Code (headless, Sonnet), run with `patch-and-prove run --agent claude-code`. This is not a Devin run; the same task file runs on Devin with `--agent devin`.
 **Date:** 2026-12-08.
 **Settings:** 50-minute limit and a $3 cap per bug, one bug at a time.
 **Result: 3 of 10 bugs resolved,** meaning every test dask's maintainers wrote for the fix passed. The whole run cost $5.34 API-equivalent: $1.78 per resolved bug, or about $0.53 per attempt. It took 3.2 hours.

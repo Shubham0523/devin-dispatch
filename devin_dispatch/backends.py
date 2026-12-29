@@ -77,7 +77,7 @@ class DevinBackend:
         created = self.client.create_session(
             task.to_prompt(agent="devin"),
             title=f"[{task.type}] {task.title}",
-            tags=["devin-dispatch", f"type:{task.type}", f"task:{task.id}"],
+            tags=["patch-and-prove", f"type:{task.type}", f"task:{task.id}"],
             repos=[task.repo],
             max_acu_limit=task.max_acu_limit,
             structured_output_schema=REPORT_SCHEMA,
@@ -602,7 +602,7 @@ RUNNING: set[int] = set()  # process groups of agents started here and not finis
 
 
 def stop_agents() -> None:
-    """Kill every running agent. They have process groups of their own, so stopping devin-dispatch alone leaves them on."""
+    """Kill every running agent. They have process groups of their own, so stopping Patch & Prove alone leaves them on."""
     for pgid in list(RUNNING):
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(pgid, signal.SIGKILL)
@@ -689,14 +689,14 @@ class ClaudeCodeBackend:
                                shell=True, cwd=base, check=True)
                 _git(["init", "--quiet", "-b", "main"], cwd=worktree)
                 _git(["add", "-A"], cwd=worktree)
-                _git(["-c", "user.name=devin-dispatch", "-c", "user.email=devin-dispatch@localhost",
+                _git(["-c", "user.name=patch-and-prove", "-c", "user.email=patch-and-prove@localhost",
                       "commit", "--quiet", "-m", f"snapshot of {sha[:12]}"], cwd=worktree)
             else:
                 start = f"origin/{task.branch}" if task.branch else \
                     _git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=base)
                 _git(["worktree", "add", "--quiet", "-b", f"agent/{task.id}", str(worktree), start], cwd=base)
             # Belt and braces next to the tool rules: a `git push` from the worktree goes nowhere.
-            _git(["config", "remote.origin.pushurl", "no-push://devin-dispatch"], cwd=base)
+            _git(["config", "remote.origin.pushurl", "no-push://patch-and-prove"], cwd=base)
         venv = repo_dir / "venvs" / task.id  # outside the worktree so it never lands in the diff
         return worktree, venv, _git(["rev-parse", "HEAD"], cwd=worktree)
 
@@ -892,7 +892,7 @@ class ClaudeCodeBackend:
 # ---------------------------------------------------------------- Gemini (Antigravity CLI)
 
 # First on PATH for the agent: `gh` always fails, so the agent cannot open PRs or comment.
-_GH_SHIM = "#!/bin/sh\necho 'gh is disabled by devin-dispatch' >&2\nexit 1\n"
+_GH_SHIM = "#!/bin/sh\necho 'gh is disabled by Patch & Prove' >&2\nexit 1\n"
 
 
 def parse_agy(stdout: str) -> tuple[dict | None, dict[str, int]]:

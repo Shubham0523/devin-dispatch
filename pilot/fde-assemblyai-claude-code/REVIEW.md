@@ -1,6 +1,6 @@
 # Live pilot: Claude Code on AssemblyAI/assemblyai-python-sdk #331
 
-**Agent:** Claude Code (headless, Sonnet), run with `devin-dispatch run --agent claude-code`. This is not a Devin run.
+**Agent:** Claude Code (headless, Sonnet), run with `patch-and-prove run --agent claude-code`. This is not a Devin run.
 **Date:** 2026-12-08. **Cost:** $0.47 API-equivalent. **Diff:** 4 files, +5 / -4. Nothing was pushed or posted.
 
 **Why this issue:** AssemblyAI is hiring Forward Deployed Engineers in London, and its Python SDK merges outside PRs (26 of its last 29 closed PRs came from contributors). #331 reports that `setup.py` still declares Python >=3.8, but every release since 0.38.0 fails on import on 3.8.
@@ -21,7 +21,7 @@
 
 The harness's final auto-commit swept up `assemblyai.egg-info/` (2,523 lines), which `pip install -e .` had created during setup.
 
-**Fixed in devin-dispatch:** files that setup creates are now excluded, tracked files that setup rewrites are marked skip-worktree, and the result lists them under `setup_modified`. A regression test covers both commit paths.
+**Fixed in Patch & Prove:** files that setup creates are now excluded, tracked files that setup rewrites are marked skip-worktree, and the result lists them under `setup_modified`. A regression test covers both commit paths.
 
 ## Verdict
 

@@ -5,4 +5,4 @@
 - The version in the [pull request](https://github.com/browserless/browserless/pull/5797) no longer matches text. The page evaluates the condition instead. It was tested in a real Chromium.
 - `diffs/` holds the agent's original change, not the final one.
 
-What changed in devin-dispatch because of this run: it reads mocha's test failures, and it prints the agent's own warnings next to the result.
+What changed in Patch & Prove because of this run: it reads mocha's test failures, and it prints the agent's own warnings next to the result.

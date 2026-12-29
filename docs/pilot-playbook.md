@@ -17,12 +17,12 @@ Everything below exists to answer those four with numbers instead of a demo.
 
 - Pull candidates from the customer's real tracker, not invented tasks. A pilot on toy tasks proves nothing.
 - Mix task types on purpose: migrations, test coverage, bugfixes, small features, docs, dependency and vulnerability upgrades. The output is a per-type answer, so each type needs a few samples.
-- **Re-check the backlog right before dispatch.** In this pilot, the first backlog of 9 dask "good first issue" tickets was 8/9 already claimed by someone else's PR when re-checked two days later. Dispatching anyway would have wasted maintainer time and burned credits on duplicate work. `devin-dispatch check` now does this automatically: open, unassigned, no linked PR.
+- **Re-check the backlog right before dispatch.** In this pilot, the first backlog of 9 dask "good first issue" tickets was 8/9 already claimed by someone else's PR when re-checked two days later. Dispatching anyway would have wasted maintainer time and burned credits on duplicate work. `patch-and-prove check` now does this automatically: open, unassigned, no linked PR.
 - Write each task with a **definition of done** ("a regression test fails before and passes after"). Agents and engineers both do better against explicit acceptance criteria, and it makes success measurable.
 
 ## 2. Encode the customer's rules once, not per prompt
 
-Every organisation has rules: how PRs are opened, who may comment where, which tests to run, what must never leave the network. In devin-dispatch these live in the task file's `rules:` and are injected into every prompt.
+Every organisation has rules: how PRs are opened, who may comment where, which tests to run, what must never leave the network. In Patch & Prove these live in the task file's `rules:` and are injected into every prompt.
 
 dask is a good stand-in for an enterprise because it has a written AI policy: agents may open **draft** PRs only, labelled as AI-written, and a human must review and rewrite them before they're marked ready. That maps directly to enterprise controls: change approval, separation of duties, attribution.
 

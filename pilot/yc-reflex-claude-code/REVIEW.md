@@ -1,6 +1,6 @@
 # Live pilot: Claude Code on 2 open Reflex issues (YC W23)
 
-**Agent:** Claude Code (headless, Sonnet), run with `devin-dispatch run --agent claude-code`. This is not a Devin run.
+**Agent:** Claude Code (headless, Sonnet), run with `patch-and-prove run --agent claude-code`. This is not a Devin run.
 **Date:** 2026-12-08.
 **Spend:** $1.48 API-equivalent in total, about 12 minutes of agent time.
 Nothing was pushed or posted. The agent's work stays on local commits until a human reviews it and decides.

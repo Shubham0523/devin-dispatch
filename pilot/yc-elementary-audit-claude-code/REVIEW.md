@@ -15,4 +15,4 @@ checks that a model's full name *ends* with the text you typed.
   PRs were merged.
 - Cost $0.56. Self-report correct.
 - Harness note: first reported as "not proven, no source files changed", because Elementary keeps product code in a folder
-  called `tests`. Fixed in devin-dispatch, with a test.
+  called `tests`. Fixed in Patch & Prove, with a test.

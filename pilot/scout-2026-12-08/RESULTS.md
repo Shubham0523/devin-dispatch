@@ -1,6 +1,6 @@
 # Scout: how many open-source issues are actually free to work on?
 
-**Date:** 2026-12-08. **Command:** `devin-dispatch scout <56 repos> --since 2026-09-01`. Raw output: [`scout-output.tsv`](scout-output.tsv).
+**Date:** 2026-12-08. **Command:** `patch-and-prove scout <56 repos> --since 2026-09-01`. Raw output: [`scout-output.tsv`](scout-output.tsv).
 
 **Repos:**
 - 27 YC-backed or FDE-hiring companies: LiteLLM, Reflex, Browser Use, Skyvern, mem0, OpenHands, LiveKit, Prior Labs, AssemblyAI and others.

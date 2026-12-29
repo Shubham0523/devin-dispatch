@@ -2,7 +2,7 @@
 
 # Replay pilot: Claude Code on 4 real dask/distributed bugs
 
-**Agent:** Claude Code (headless, Sonnet), run with `devin-dispatch run --agent claude-code`. This is not a Devin run. The same task file runs on Devin with `--agent devin`.
+**Agent:** Claude Code (headless, Sonnet), run with `patch-and-prove run --agent claude-code`. This is not a Devin run. The same task file runs on Devin with `--agent devin`.
 **Date:** 2026-12-07.
 **Result:** 2 of 4 bugs were resolved, meaning dask's own tests for the fix passed. Each resolved fix cost about $0.54 (API-equivalent).
 
