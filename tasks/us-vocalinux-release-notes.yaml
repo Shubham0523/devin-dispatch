@@ -1,0 +1,27 @@
+setup:
+- uv venv -q --allow-existing --python 3.12 "$VENV"
+- uv pip install -q --python "$VENV/bin/python" pytest pytest-mock pytest-timeout pytest-cov requests numpy black isort flake8
+verify:
+- PYTHONPATH=src "$VENV/bin/python" -m pytest -q tests/test_update_checker.py
+- '"$VENV/bin/python" -m black --check src/vocalinux/utils/update_checker.py tests/test_update_checker.py'
+- '"$VENV/bin/python" -m isort --check-only --profile black src/vocalinux/utils/update_checker.py tests/test_update_checker.py'
+- '"$VENV/bin/python" -m flake8 --select=E9,F63,F7,F82 src/vocalinux/utils/update_checker.py tests/test_update_checker.py'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md and AGENTS.md first and follow them. AGENTS.md says agents must not add themselves as commit co-authors, so write no Co-Authored-By line. You are already in a linked worktree. Change only src/vocalinux/utils/update_checker.py and tests/test_update_checker.py.
+- 'Prove it first. Write failing tests through format_release_notes, then make the smallest change that passes. No new dependencies.'
+- 'This is a small text cleaner, not a Markdown parser. Keep it small and leave what already works alone, such as links, tables with two columns, headings and quotes.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: vocalinux-release-notes
+  repo: VocaHQ/vocalinux
+  type: bugfix
+  title: "Release notes in the update window lose underscores and bullets"
+  description: >-
+    format_release_notes in src/vocalinux/utils/update_checker.py turns a GitHub release body into the plain text shown under Settings when an update is found. Its emphasis rule, [*_]{1,2}([^*_]+)[*_]{1,2}, removes any pair of * or _ wherever they are, across words and lines, and runs after the code marks are gone. For the current release v0.19.0 the window says "sets ORTDISABLETELEMETRY=1", but the notes say `ORT_DISABLE_TELEMETRY=1`, and "x86_64" shows as "x8664". File names in fenced install commands change the same way. Lists written with "* " bullets, as GitHub's own generated notes are, lose their bullets, because the * of one line pairs with the * of the next.
+  acceptance:
+  - Names with underscores or asterisks are kept in inline code, in fenced code and in plain text, for example ORT_DISABLE_TELEMETRY=1, vocalinux_0.18.5_amd64.deb, x86_64 and _state_lock in backticks
+  - A list with "* " bullets keeps every bullet
+  - "**bold**, __bold__, *italic* and _italic_ still lose their marks, also around text that contains inline code or a name with an underscore"
+  - Links, images, headings, quotes and two column tables come out as before
+  max_budget_usd: 2

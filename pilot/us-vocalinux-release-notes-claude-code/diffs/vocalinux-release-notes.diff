@@ -1,0 +1,88 @@
+diff --git a/src/vocalinux/utils/update_checker.py b/src/vocalinux/utils/update_checker.py
+index 4d12804..b0f9bba 100644
+--- a/src/vocalinux/utils/update_checker.py
++++ b/src/vocalinux/utils/update_checker.py
+@@ -327,13 +327,27 @@ def format_release_notes(body: str) -> str:
+     text = re.sub(r"<img\b[^>]*>", "", text, flags=re.IGNORECASE)
+     text = re.sub(r"</?details[^>]*>", "", text, flags=re.IGNORECASE)
+     text = re.sub(r"</?summary[^>]*>", "", text, flags=re.IGNORECASE)
+-    # Keep fenced code contents (install commands) but drop the fences.
+-    text = re.sub(r"```[^\n]*\n(.*?)```", r"\1", text, flags=re.DOTALL)
+-    text = re.sub(r"`([^`]+)`", r"\1", text)
++    # Keep fenced and inline code contents (install commands, names) but drop
++    # the fences and backticks. Contents are held aside so the emphasis rules
++    # below cannot eat their underscores or asterisks.
++    code: list[str] = []
++
++    def _hold(match: re.Match[str]) -> str:
++        code.append(match.group(1))
++        return f"\x00{len(code) - 1}\x00"
++
++    text = re.sub(r"```[^\n]*\n(.*?)```", _hold, text, flags=re.DOTALL)
++    text = re.sub(r"`([^`]+)`", _hold, text)
+     text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1 (\2)", text)
+     text = re.sub(r"^#{1,6}\s*", "", text, flags=re.MULTILINE)
+     text = re.sub(r"^>\s?", "", text, flags=re.MULTILINE)
+-    text = re.sub(r"[*_]{1,2}([^*_]+)[*_]{1,2}", r"\1", text)
++    # Emphasis must hug its text and stay on one line; "_" also needs a
++    # non-word character outside it, so x86_64 and "* " bullets are kept.
++    text = re.sub(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", r"\1", text)
++    text = re.sub(r"(?<!\w)__(?=\S)(.+?)(?<=\S)__(?!\w)", r"\1", text)
++    text = re.sub(r"(?<![*\w])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![*\w])", r"\1", text)
++    text = re.sub(r"(?<!\w)_(?=[^\s_])(.+?)(?<=[^\s_])_(?!\w)", r"\1", text)
++    text = re.sub(r"\x00(\d+)\x00", lambda m: code[int(m.group(1))], text)
+     # Flatten markdown tables into "Area: Description" lines.
+     text = re.sub(r"^\|[-:| ]+\|\s*$", "", text, flags=re.MULTILINE)
+     text = re.sub(
+diff --git a/tests/test_update_checker.py b/tests/test_update_checker.py
+index 694a851..8d15172 100644
+--- a/tests/test_update_checker.py
++++ b/tests/test_update_checker.py
+@@ -134,6 +134,47 @@ class TestFormatReleaseNotes:
+         assert "docs (https://example.com)" in notes
+         assert "<img" not in notes
+ 
++    def test_keeps_underscores_in_inline_code(self):
++        body = "Sets `ORT_DISABLE_TELEMETRY=1` and guards `_state_lock`."
++        notes = format_release_notes(body)
++        assert "ORT_DISABLE_TELEMETRY=1" in notes
++        assert "_state_lock" in notes
++        assert "`" not in notes
++
++    def test_keeps_underscores_in_fenced_code(self):
++        body = "```bash\nsudo apt install ./vocalinux_0.18.5_amd64.deb\n```"
++        notes = format_release_notes(body)
++        assert "sudo apt install ./vocalinux_0.18.5_amd64.deb" in notes
++
++    def test_keeps_underscores_and_asterisks_in_plain_text(self):
++        body = "Builds for x86_64 and aarch64.\nAlso ORT_DISABLE_TELEMETRY and a*b*c."
++        notes = format_release_notes(body)
++        assert "x86_64" in notes
++        assert "ORT_DISABLE_TELEMETRY" in notes
++        assert "a*b*c" in notes
++
++    def test_keeps_star_bullets(self):
++        body = "## What's Changed\n* fix one by @a\n* fix two by @b\n* fix three"
++        notes = format_release_notes(body)
++        assert notes.splitlines()[1:] == ["* fix one by @a", "* fix two by @b", "* fix three"]
++
++    def test_strips_emphasis_marks(self):
++        body = "**bold** __strong__ *italic* _slanted_"
++        assert format_release_notes(body) == "bold strong italic slanted"
++
++    def test_strips_emphasis_around_code_and_underscored_names(self):
++        body = "**Fixed `_state_lock` race** and _now x86_64 works_"
++        notes = format_release_notes(body)
++        assert notes == "Fixed _state_lock race and now x86_64 works"
++
++    def test_headings_quotes_tables_and_links_unchanged(self):
++        body = (
++            "# Title\n> quoted\n| Area | Desc |\n|---|---|\n| UI | **new** thing |\n"
++            "[l](http://a.com)\n---\nend"
++        )
++        notes = format_release_notes(body)
++        assert notes == "Title\nquoted\n• Area: Desc\n• UI: new thing\nl (http://a.com)\n\nend"
++
+ 
+ class TestFetchLatestRelease:
+     def test_returns_none_on_network_error(self):

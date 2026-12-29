@@ -1,0 +1,28 @@
+setup:
+# SEED_TARGET (optional): a target folder that already has the dependencies built.
+- '[ -d target ] || [ -z "$SEED_TARGET" ] || cp -Rpc "$SEED_TARGET" target'
+- cargo test --locked --no-run
+verify:
+- cargo test --locked -- --test-threads=1 --skip test_connection_wrong_password
+- cargo clippy --locked --all-targets -- -D warnings
+- cargo fmt --check
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md first and follow it. One change per pull request.
+- 'Prove it first. Write failing tests, then make the smallest change that passes. No new dependencies; a feature of a dependency already used is fine.'
+- 'A Postgres with the seed data listens on 127.0.0.1:55432 (user ramen, database ramen_dev). It is PGlite and serves one client at a time, so run tests with --test-threads=1. It has no passwords, which is why test_connection_wrong_password is skipped.'
+- 'Any Value can now reach code that expected a rounded number, so check every reader of serde_json numbers in src (as_i64, as_f64, Value::Number), and that themes, saved settings and the untagged LSP types still load. List anything you could not check under blockers.'
+- 'Leave array columns in SQL exports alone, that is a separate change.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: ramen-exact-numbers
+  repo: reyzai/ramen
+  type: bugfix
+  title: "Large and precise numeric values are rounded in the grid and in exports"
+  description: >-
+    Postgres rows are read as row_to_json into serde_json::Value (pg_run_query_rows and pg_fetch_window in src/db.rs). serde_json keeps a number that is not a 64 bit integer as an f64, so a numeric value loses digits before the app sees it. 12345678901234567890.123456789 becomes 1.2345678901234567e+19, 100000000000000000000000001 becomes 1e+26 and a numeric(10,2) price of 1.10 becomes 1.1. The grid, copy as INSERT and every export format then show or write the wrong value with no warning. Numbers inside json columns are changed the same way.
+  acceptance:
+  - A live Postgres test in the style of the existing ones reads the three numeric values above plus a bigint, a float8 and a json column holding 1.50, and gets the digits Postgres printed
+  - A test without a database shows that CSV, JSON and SQL output of such a parsed row keeps every digit
+  - Integers, floats, nulls and booleans look the same as before
+  max_budget_usd: 3

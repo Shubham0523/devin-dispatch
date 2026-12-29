@@ -1,0 +1,25 @@
+setup:
+- '[ -d "$VENV" ] || uv venv --python 3.12 "$VENV"'
+- uv pip install --python "$VENV/bin/python" -e ".[dev]" dbt-duckdb
+verify:
+- PATH="$VENV/bin:$PATH" "$VENV/bin/python" -m pytest tests/test_bundled_data_engineering.py -q
+- git diff --check
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md and CLAUDE.md first and follow them. No new try/except and no reformatting of lines you do not change.
+- 'Prove it first. Write failing tests in the style of tests/test_bundled_data_engineering.py, then make the smallest change that passes. CI may not have dbt, so tests must not need it.'
+- 'dbt-duckdb is installed in the venv. Use it to try the scripts for real on a small project outside the repository, with a FLOAT[2], an INTEGER[] and a DECIMAL(10,2)[] column next to plain numeric ones.'
+- 'The monotonic check skips a drop that follows a NULL. That is a separate change, leave it alone.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: kapso-list-columns
+  repo: Leeroo-AI/kapso
+  type: bugfix
+  title: "A list column such as an embedding makes fingerprint.py unable to measure the whole table"
+  description: >-
+    NUMERIC_TYPE in fingerprint.py and invariants.py matches a type by its leading word, so DuckDB's list and fixed array types (FLOAT[2], INTEGER[], DECIMAL(10,2)[]) count as plain numbers. fingerprint.py then writes sum(cast(embedding as float)), DuckDB answers "Unimplemented type for cast (FLOAT[2] -> FLOAT)", the table is recorded with an error and --compare stops, so no dataset of the ticket can be compared. invariants.py with "finite" set to "auto" writes isnan(embedding) and reports an error for a check nobody asked for.
+  acceptance:
+  - List and array columns get the distinct count that every other non numeric column gets, and the table is measured
+  - '"finite": "auto" leaves list columns out, and the skill page says so in a few words'
+  - Every type the existing test names is read as before, including decimal(18,3) and double precision
+  max_budget_usd: 2
