@@ -1,0 +1,31 @@
+setup:
+- uv venv -q --allow-existing --python 3.11 "$VENV"
+- uv pip install -q --python "$VENV/bin/python" torch "transformers>=4.36,<4.47" "datasets==2.14.5" "pyarrow<21" "numpy<2" "fsspec<2023.10" pytorch-lightning "accelerate==0.22.0" "evaluate==0.4.0" scipy sentencepiece rouge-score pytest openai cohere anthropic wandb click bitsandbytes peft pyyaml httpx fastapi "black==25.1.0" "isort==5.12.0"
+verify:
+- PYTHONPATH=src HF_HUB_OFFLINE=1 "$VENV/bin/python" -m pytest -q tests/xturing/preprocessors tests/xturing/trainers -m "not slow" -k "mask or dpo or DPO or Preference or preference or loss"
+- '"$VENV/bin/python" -m black --check src/xturing/preprocessors src/xturing/engines/causal.py src/xturing/utils/loss_fns.py tests/xturing/preprocessors'
+- '"$VENV/bin/python" -m isort --profile black --filter-files --check src/xturing/preprocessors src/xturing/engines/causal.py src/xturing/utils/loss_fns.py tests/xturing/preprocessors'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md and .gitlint first and follow them.
+- Do not download a model or a dataset, and do not use the network. In tests build a tiny random GPT-2 from GPT2Config and an offline PreTrainedTokenizerFast from a tokenizers WordLevel model.
+- Only change src/xturing/preprocessors, src/xturing/engines/causal.py, src/xturing/utils/loss_fns.py and tests/xturing/preprocessors. No new dependencies.
+- Prove it first. Write failing tests, then make the smallest change that passes. Test through CausalEngine.training_step which tokens the loss is computed on, not only the shape of the mask.
+- 'Keep the batch key label_masks, which models/causal.py deletes by name. Keep targets as they are.'
+- 'Keep it to which tokens the loss is computed on. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: xturing-label-mask
+  repo: stochasticai/xTuring
+  type: bugfix
+  title: "Fine-tuning ignores the label mask, so models also train on prompts and padding"
+  description: >-
+    InstructionDataCollator and TextDataCollator put a mask called label_masks in the batch, to compute the loss on the answer only. CausalEngine.training_step looks for label_mask, without the s, never finds it, and computes the loss on every position. So a fine-tune also learns the instruction and the text, the padding, and a last position whose target is the first token, because targets is the input rolled by one. Three more faults show once the mask is used. (1) The mask marks the answer tokens themselves, but targets is shifted by one, so the mask has to be shifted the same way, with the last position off; otherwise the first answer token is never learned. (2) TextDataCollator does input_ids += target tokens, which also changes input_text["input_ids"], so with a target column the mask is as long as text plus two targets and leaves the whole answer out. (3) The mask is always padded on the right, but the tokenizer pads on its own padding_side, which is left for Llama tokenizers. PreferenceDataCollator pads its label mask on the right in the same way, so with a left padding tokenizer DPO labels are on the wrong tokens.
+  acceptance:
+  - For an instruction dataset, with the default order, with infix_instruction and with a prompt template, the loss is computed on exactly the answer tokens and the end token of each row, for a batch of rows with different lengths, with left and with right padding
+  - For a text dataset with a target, the same; without a target, on every token after the first and the end token
+  - Padding and the wrap around at the last position are never part of the loss
+  - Truncation at max_length keeps the mask and the tokens in line
+  - A batch with nothing to learn, for example only empty texts, gives a loss of zero and not NaN
+  - PreferenceDataCollator labels are the response tokens and the end token with left padding too, and are unchanged with right padding
+  max_budget_usd: 3

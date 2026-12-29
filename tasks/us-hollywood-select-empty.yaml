@@ -1,0 +1,26 @@
+setup:
+- npm ci --ignore-scripts
+verify:
+- npx vitest run src/expressions.test.ts
+- npm run typecheck
+- npm run lint
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md first and follow it. Use a Conventional Commit title such as fix(expr).
+- Only change src/expressions.ts and src/expressions.test.ts. No new dependencies. Do not edit CHANGELOG.md, package.json or generated YAML.
+- 'Prove it first. Write failing tests that render the expression and then evaluate it with the evaluator already used in src/expressions.test.ts, then make the smallest change that passes.'
+- 'Do not use the case() function: older GitHub Enterprise Server versions do not have it.'
+- 'Output that is already right must not change. A non-empty literal true branch must still render as cond && a || b.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: hollywood-select-empty
+  repo: dedalus-labs/hollywood
+  type: bugfix
+  title: "selectString returns the false branch when the true branch is empty"
+  description: >-
+    selectString(condition, whenTrue, whenFalse) renders condition && whenTrue || whenFalse. In GitHub expressions an empty string is falsy, so when the condition is true and whenTrue is empty the result is whenFalse. For example selectString(eq(github.refName, "main"), "", "--dry-run") renders github.ref_name == 'main' && '' || '--dry-run' and gives --dry-run on every branch, main included. The same happens when whenTrue is an expression that is empty at run time, such as selectString(isPush, github.headRef, "none"), where head_ref is empty on a push. One form that is right for every value is cond && a || !cond && b || '' . For an empty literal true branch it reduces to !cond && b || ''. Group each part with the helpers already there, so a condition made of ==, && or || is negated as a whole.
+  acceptance:
+  - With an empty literal true branch the result is empty when the condition is true and whenFalse when it is false
+  - With an expression true branch that is empty at run time the result is empty when the condition is true
+  - True and false branches made with valueOr, and conditions made with eq, and, or and not, evaluate to the right branch
+  - A non-empty literal true branch renders exactly as before

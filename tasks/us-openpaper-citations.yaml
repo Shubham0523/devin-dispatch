@@ -1,0 +1,25 @@
+setup:
+- cd client && npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts --silent
+verify:
+- cd client && node --import tsx --test src/components/utils/paperUtils.test.ts
+- cd client && npx tsc --noEmit
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Change only client/src/components/utils/paperUtils.ts, client/src/components/CitePaperButton.tsx, client/src/components/CitationArtifactCard.tsx and the new test client/src/components/utils/paperUtils.test.ts. No new dependencies. Keep the indentation style of each file.
+- 'Prove it first. Write failing tests in client/src/components/utils/paperUtils.test.ts with node:test and node:assert, in the style of client/src/components/pdf-viewer/quoteMatching.test.ts, through the exported generators in citationStyles. Then make the smallest change that passes.'
+- 'Fix only what the task lists. Do not change conjunctions, the number of authors shown, field order or placeholders. Citations that are right today must come out exactly the same.'
+- 'Before finishing, run a table of names, titles and styles through the old and the new code, and list every citation that changed. Each change must be one the task asks for. Review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: openpaper-citations
+  repo: khoj-ai/openpaper
+  type: bugfix
+  title: "Copied citations have doubled full stops, stray commas, and the upload year for undated papers"
+  description: >-
+    The Cite button and the citation cards build text in client/src/components/utils/paperUtils.ts. Several come out wrong. (1) IEEE doubles the full stop after every initial, for every paper with a first name: "A.. Vaswani, N.. M.. Shazeer" instead of "A. Vaswani, N. M. Shazeer". (2) An author with one name, such as OpenAI or a consortium, leaves stray punctuation: "OpenAI, . " in MLA and Chicago, ". OpenAI" in IEEE, "OpenAI, " in APA, Harvard, AAA and BibTeX, "OpenAI " in AMA. (3) MLA, Chicago and AMA add a full stop after an author list that already ends in one, so "et al.." and "Smith, John A.." come out. (4) A title that ends in ?, ! or . gets another full stop or comma: "What Is Deep Learning?." and IEEE "What Is Deep Learning?,". Leave out the added full stop or comma after ?, ! or a full stop. (5) CitePaperButton passes publish_date || created_at, and created_at is when the paper was uploaded, so a paper with no known publication date is cited as published in the upload year. It should say n.d., as the citation card already does. In BibTeX leave out the year field when the year is unknown, and do not put n.d. in the citation key.
+  acceptance:
+  - IEEE names have one full stop per initial and none before a single name
+  - A single name has no stray comma, space or full stop in any of the eight styles
+  - No style produces two full stops in a row, or a full stop or comma straight after a title that ends in ?, ! or .
+  - A paper without a publication date gives n.d., never the upload year, from the Cite button too, and BibTeX has no year field for it
+  - Names separated by more than one space give the same result as names separated by one
+
