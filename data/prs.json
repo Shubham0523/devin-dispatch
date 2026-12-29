@@ -1,9 +1,41 @@
 {
  "author": "Shubham0523",
  "since": "2026-12-01",
- "merged_count": 41,
- "open_count": 127,
+ "merged_count": 45,
+ "open_count": 142,
  "merged": [
+  {
+   "repo": "infinitered/reactotron",
+   "number": 1634,
+   "title": "fix(reactotron-core-ui): make \"Copy as cURL\" send the logged request",
+   "url": "https://github.com/infinitered/reactotron/pull/1634",
+   "created_at": "2026-12-29T01:43:12Z",
+   "merged_at": "2026-12-29T15:16:09Z"
+  },
+  {
+   "repo": "AgentWorkforce/relay",
+   "number": 2591,
+   "title": "fix(sdk): tell action.failed listeners when input or output is invalid",
+   "url": "https://github.com/AgentWorkforce/relay/pull/2591",
+   "created_at": "2026-12-29T05:50:00Z",
+   "merged_at": "2026-12-29T15:03:38Z"
+  },
+  {
+   "repo": "0sec-labs/0security",
+   "number": 1723,
+   "title": "fix(sentinel): fire just-after-midnight schedules on the day after the clocks go forward",
+   "url": "https://github.com/0sec-labs/0security/pull/1723",
+   "created_at": "2026-12-29T10:50:50Z",
+   "merged_at": "2026-12-29T14:46:25Z"
+  },
+  {
+   "repo": "alpacahq/alpaca-trade-api-js",
+   "number": 408,
+   "title": "fix(rate-limit): keep the process alive while requests are queued",
+   "url": "https://github.com/alpacahq/alpaca-trade-api-js/pull/408",
+   "created_at": "2026-12-23T15:33:22Z",
+   "merged_at": "2026-12-29T14:35:03Z"
+  },
   {
    "repo": "influxdata/influxdb3_plugins",
    "number": 215,
@@ -335,6 +367,158 @@
  ],
  "open": [
   {
+   "repo": "copper-project/copper-rs",
+   "number": 1946,
+   "title": "cu_hesai: fix mirrored point clouds",
+   "url": "https://github.com/copper-project/copper-rs/pull/1946",
+   "created_at": "2026-12-29T17:10:04Z",
+   "merged_at": null
+  },
+  {
+   "repo": "TracecatHQ/tracecat",
+   "number": 4769,
+   "title": "fix(integrations): check the CSV before replacing a Splunk KV Store collection",
+   "url": "https://github.com/TracecatHQ/tracecat/pull/4769",
+   "created_at": "2026-12-29T17:01:06Z",
+   "merged_at": null
+  },
+  {
+   "repo": "mindsdb/anton",
+   "number": 1039,
+   "title": "fix(memory): find recent messages in resumed chats and keep ones with Unicode line breaks",
+   "url": "https://github.com/mindsdb/anton/pull/1039",
+   "created_at": "2026-12-29T17:00:36Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Countly/countly-server",
+   "number": 8412,
+   "title": "[fix][core] Compare the last N weeks, months and years with the right previous period",
+   "url": "https://github.com/Countly/countly-server/pull/8412",
+   "created_at": "2026-12-29T16:37:34Z",
+   "merged_at": null
+  },
+  {
+   "repo": "khoj-ai/openpaper",
+   "number": 86,
+   "title": "Fix doubled punctuation and upload-year dates in copied citations",
+   "url": "https://github.com/khoj-ai/openpaper/pull/86",
+   "created_at": "2026-12-29T12:14:07Z",
+   "merged_at": null
+  },
+  {
+   "repo": "stochasticai/xTuring",
+   "number": 386,
+   "title": "fix(engines): compute the fine-tuning loss on the labelled tokens only",
+   "url": "https://github.com/stochasticai/xTuring/pull/386",
+   "created_at": "2026-12-29T12:03:16Z",
+   "merged_at": null
+  },
+  {
+   "repo": "reason-machines/reason-network",
+   "number": 359,
+   "title": "fix: setup follows COPILOT_HOME and XDG_CONFIG_HOME, as Copilot CLI and opencode do",
+   "url": "https://github.com/reason-machines/reason-network/pull/359",
+   "created_at": "2026-12-29T11:51:34Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Skyvern-AI/rustwright",
+   "number": 364,
+   "title": "fix(har): match route_from_har recordings by POST body and headers",
+   "url": "https://github.com/Skyvern-AI/rustwright/pull/364",
+   "created_at": "2026-12-29T11:35:51Z",
+   "merged_at": null
+  },
+  {
+   "repo": "nottelabs/browserarena",
+   "number": 265,
+   "title": "Rank providers with no successful run last in the leaderboard API",
+   "url": "https://github.com/nottelabs/browserarena/pull/265",
+   "created_at": "2026-12-29T11:26:51Z",
+   "merged_at": null
+  },
+  {
+   "repo": "inthhq/inrepo",
+   "number": 91,
+   "title": "Rewire require() and import() calls written after a spread",
+   "url": "https://github.com/inthhq/inrepo/pull/91",
+   "created_at": "2026-12-29T11:16:10Z",
+   "merged_at": null
+  },
+  {
+   "repo": "thetahealth/mirobody",
+   "number": 519,
+   "title": "fix(units): a value printed as .5 or \u22122.5 keeps its number and sign",
+   "url": "https://github.com/thetahealth/mirobody/pull/519",
+   "created_at": "2026-12-29T11:15:37Z",
+   "merged_at": null
+  },
+  {
+   "repo": "dodopayments/dodo-migrate",
+   "number": 67,
+   "title": "fix(discounts): carry over only the remaining uses of limited codes",
+   "url": "https://github.com/dodopayments/dodo-migrate/pull/67",
+   "created_at": "2026-12-29T10:55:57Z",
+   "merged_at": null
+  },
+  {
+   "repo": "better-auth/better-fetch",
+   "number": 158,
+   "title": "fix(auth): send Basic auth with an empty password or username, and encode it as UTF-8",
+   "url": "https://github.com/better-auth/better-fetch/pull/158",
+   "created_at": "2026-12-29T10:41:02Z",
+   "merged_at": null
+  },
+  {
+   "repo": "SpekoAI/typescript-sdk",
+   "number": 14,
+   "title": "fix: cancel the response body when a stream is left early",
+   "url": "https://github.com/SpekoAI/typescript-sdk/pull/14",
+   "created_at": "2026-12-29T10:33:40Z",
+   "merged_at": null
+  },
+  {
+   "repo": "VocaHQ/vocalinux",
+   "number": 1143,
+   "title": "fix(updates): keep underscores and bullets in release notes",
+   "url": "https://github.com/VocaHQ/vocalinux/pull/1143",
+   "created_at": "2026-12-29T10:22:52Z",
+   "merged_at": null
+  },
+  {
+   "repo": "BlockRunAI/ClawRouter",
+   "number": 811,
+   "title": "fix(compression): keep the indentation of code in large requests",
+   "url": "https://github.com/BlockRunAI/ClawRouter/pull/811",
+   "created_at": "2026-12-29T10:15:46Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Leeroo-AI/kapso",
+   "number": 266,
+   "title": "fix(data-engineering): a list column no longer leaves its table unmeasured",
+   "url": "https://github.com/Leeroo-AI/kapso/pull/266",
+   "created_at": "2026-12-29T10:15:42Z",
+   "merged_at": null
+  },
+  {
+   "repo": "reyzai/ramen",
+   "number": 64,
+   "title": "Keep the exact digits of numbers read from Postgres",
+   "url": "https://github.com/reyzai/ramen/pull/64",
+   "created_at": "2026-12-29T10:11:34Z",
+   "merged_at": null
+  },
+  {
+   "repo": "oumi-ai/oumi",
+   "number": 2877,
+   "title": "Sample the remaining attributes when a combination names only some",
+   "url": "https://github.com/oumi-ai/oumi/pull/2877",
+   "created_at": "2026-12-29T09:51:06Z",
+   "merged_at": null
+  },
+  {
    "repo": "ForeactLabs/OpenExecutive",
    "number": 1304,
    "title": "fix(knowledge): keep Excel cells under their column after a blank",
@@ -348,14 +532,6 @@
    "title": "Show boolean and list answers in the leads pages",
    "url": "https://github.com/9d8dev/router/pull/53",
    "created_at": "2026-12-29T07:21:14Z",
-   "merged_at": null
-  },
-  {
-   "repo": "neuledge/context",
-   "number": 256,
-   "title": "fix(context): tell overlined reStructuredText headings apart",
-   "url": "https://github.com/neuledge/context/pull/256",
-   "created_at": "2026-12-29T07:15:59Z",
    "merged_at": null
   },
   {
@@ -431,14 +607,6 @@
    "merged_at": null
   },
   {
-   "repo": "AgentWorkforce/relay",
-   "number": 2591,
-   "title": "fix(sdk): tell action.failed listeners when input or output is invalid",
-   "url": "https://github.com/AgentWorkforce/relay/pull/2591",
-   "created_at": "2026-12-29T05:50:00Z",
-   "merged_at": null
-  },
-  {
    "repo": "DefectDojo/django-DefectDojo",
    "number": 17356,
    "title": "fix(anchore_engine): describe only each finding's own package",
@@ -492,14 +660,6 @@
    "title": "fix(commons): keep the structured-output grammar to strict JSON strings",
    "url": "https://github.com/RunanywhereAI/runanywhere-sdks/pull/1714",
    "created_at": "2026-12-29T04:40:28Z",
-   "merged_at": null
-  },
-  {
-   "repo": "infinitered/reactotron",
-   "number": 1634,
-   "title": "fix(reactotron-core-ui): make \"Copy as cURL\" send the logged request",
-   "url": "https://github.com/infinitered/reactotron/pull/1634",
-   "created_at": "2026-12-29T01:43:12Z",
    "merged_at": null
   },
   {
@@ -1007,14 +1167,6 @@
    "merged_at": null
   },
   {
-   "repo": "alpacahq/alpaca-trade-api-js",
-   "number": 408,
-   "title": "fix(rate-limit): keep the process alive while requests are queued",
-   "url": "https://github.com/alpacahq/alpaca-trade-api-js/pull/408",
-   "created_at": "2026-12-23T15:33:22Z",
-   "merged_at": null
-  },
-  {
    "repo": "useautumn/autumn-py",
    "number": 24,
    "title": "Send set_usage to the usage endpoint",
@@ -1351,5 +1503,5 @@
    "merged_at": null
   }
  ],
- "updated_at": "2026-12-29T09:08:28+00:00"
+ "updated_at": "2026-12-29T17:15:58+00:00"
 }

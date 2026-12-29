@@ -5,10 +5,14 @@ AI coding agents often say "done, tests pass" when that isn't true. devin-dispat
 ## Results so far
 
 <!-- merged-prs:start -->
-**41 pull requests merged by other companies' maintainers** (as of 29 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
+**45 pull requests merged by other companies' maintainers** (as of 29 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
 
 | Project | What was fixed |
 |---|---|
+| [reactotron #1634](https://github.com/infinitered/reactotron/pull/1634) | fix(reactotron-core-ui): make "Copy as cURL" send the logged request |
+| [relay #2591](https://github.com/AgentWorkforce/relay/pull/2591) | fix(sdk): tell action.failed listeners when input or output is invalid |
+| [0security #1723](https://github.com/0sec-labs/0security/pull/1723) | fix(sentinel): fire just-after-midnight schedules on the day after the clocks go forward |
+| [alpaca-trade-api-js #408](https://github.com/alpacahq/alpaca-trade-api-js/pull/408) | fix(rate-limit): keep the process alive while requests are queued |
 | [influxdb3_plugins #215](https://github.com/influxdata/influxdb3_plugins/pull/215) | fix(threshold_deadman_checks): query the right window when the server isn't on UTC |
 | [docx-editor #3260](https://github.com/eigenpal/docx-editor/pull/3260) | fix(docx-to-markdown): keep plain-text web addresses working as links |
 | [elmo #1473](https://github.com/elmohq/elmo/pull/1473) | Join the cited pieces of Claude and Mistral answers without line breaks |
