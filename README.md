@@ -2,6 +2,8 @@
 
 AI coding agents often say "done, tests pass" when that isn't true. Patch & Prove gives an agent a real task in a real codebase, then checks the work itself.
 
+**Live proof board:** [shubham0523.github.io/patch-and-prove](https://shubham0523.github.io/patch-and-prove/), every merged fix and the numbers behind it, updated every 15 minutes.
+
 This project was called devin-dispatch until 29 December 2026.
 
 ## Results so far
