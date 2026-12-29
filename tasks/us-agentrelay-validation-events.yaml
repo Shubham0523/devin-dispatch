@@ -1,0 +1,27 @@
+setup:
+- npm ci --no-audit --no-fund
+verify:
+- cd packages/sdk && npx vitest run src/__tests__/typed-action-handle.test.ts src/__tests__/delivery-actions.test.ts src/__tests__/register-action-relay.test.ts src/__tests__/listeners.test.ts
+- cd packages/sdk && npx tsc -p tsconfig.build.json --noEmit
+- npx prettier --check packages/sdk/src/actions/registry.ts packages/sdk/src/__tests__/typed-action-handle.test.ts
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- You are an outside contributor. The parts of AGENTS.md about Agent Relay channels, owner approvals, inbox tools and trajectories are for the company's own agents and do not apply here. Its code, test and commit style do, and so do the files in .claude/rules.
+- Only change packages/sdk/src/actions/registry.ts and packages/sdk/src/__tests__/typed-action-handle.test.ts. Do not edit CHANGELOG.md or changelog.d. No new dependencies.
+- Prove it first. Write failing tests, then make the smallest change that passes.
+- 'Keep it to one topic: the listener event for input or output that fails validation. The returned results, context.emit events and their order must stay as they are. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: agentrelay-validation-events
+  repo: AgentWorkforce/relay
+  type: bugfix
+  title: "SDK: listeners get no action.failed event when an action's input or output is invalid"
+  description: >-
+    InMemoryAgentRelayActions.invoke sends action.failed to context.emit when the input or the output fails its schema, but it never calls emitListenerEvent there. When the handler throws it does both. So relay.addListener('action.failed', ...) and handle.failed() see action.invoked and then nothing for invalid_input and invalid_output results. The cases in evals/suites/action-schema/cases.md expect an action.failed event for both.
+  acceptance:
+  - With an input that fails its schema, handle.failed() and relay.addListener('action.failed', ...) each fire once, with the validation message as error, the caller, the action name and the input as it was sent
+  - With an output that fails its schema they fire once in the same way, and action.completed does not fire
+  - The handler still does not run when the input is invalid
+  - Results, context.emit events, and what listeners get for successful, denied and throwing actions are unchanged
+  - Tests cover a JSON schema and a zod-style schema
+  max_budget_usd: 3

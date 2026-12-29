@@ -337,6 +337,9 @@ def _with_files_at_base(cwd: Path, base_sha: str, keep_tests: bool):
     return cm()
 
 
+_CODE_FILE = re.compile(r"\.(?:py|[cm]?[jt]sx?|rs|go|rb|java|kt|swift|php|cc|cpp|c|lua|exs?|sh)$")
+
+
 def proof_tests(old_out: str, after_out: str, changed: list[str]) -> list[str]:
     """Tests that fail on the original code and pass with the change.
 
@@ -350,7 +353,8 @@ def proof_tests(old_out: str, after_out: str, changed: list[str]) -> list[str]:
 
     def in_touched_file(t: str) -> bool:
         head = t.split("::")[0].split(" ")[0]
-        if not re.search(r"\.[a-z]{1,4}$", head):  # a plain description ("FAIL: the go-ahead is kept"): keep it
+        # a plain description ("FAIL: the go-ahead is kept", "✖ where.or keeps the value"), not a file: keep it
+        if not ("/" in head and re.search(r"\.[a-z]{1,4}$", head)) and not _CODE_FILE.search(head):
             return True
         return any(f == head or f.endswith("/" + head) or head.endswith(f) for f in test_files)
 
@@ -688,8 +692,9 @@ class ClaudeCodeBackend:
                 _git(["-c", "user.name=devin-dispatch", "-c", "user.email=devin-dispatch@localhost",
                       "commit", "--quiet", "-m", f"snapshot of {sha[:12]}"], cwd=worktree)
             else:
-                default = _git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=base)
-                _git(["worktree", "add", "--quiet", "-b", f"agent/{task.id}", str(worktree), default], cwd=base)
+                start = f"origin/{task.branch}" if task.branch else \
+                    _git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=base)
+                _git(["worktree", "add", "--quiet", "-b", f"agent/{task.id}", str(worktree), start], cwd=base)
             # Belt and braces next to the tool rules: a `git push` from the worktree goes nowhere.
             _git(["config", "remote.origin.pushurl", "no-push://devin-dispatch"], cwd=base)
         venv = repo_dir / "venvs" / task.id  # outside the worktree so it never lands in the diff

@@ -1,0 +1,32 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts
+- pnpm --filter "@reticlehq/engine..." build
+verify:
+- pnpm --filter "@reticlehq/engine..." build
+- pnpm exec vitest run engine/src/question/predicate/property.test.ts engine/src/question/predicate/relative-property.test.ts engine/src/question/predicate/predicate-compare.test.ts
+- pnpm --filter @reticlehq/engine lint
+- pnpm exec prettier --check engine/src/question/predicate .changes
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch with "git commit -s"; a human reviews and submits it.
+- Read AGENTS.md first and follow it, in particular rules 5, 6, 13, 16 and 17.
+- Only change engine/src/question/predicate/property.ts, tests next to it, and add one file in .changes named 2825-shortened-number.md. No new dependencies.
+- Prove it first. Write failing tests, then make the smallest change that passes.
+- 'Keep it to one topic: the two misread shapes below. "ORD-1024" read as negative and "(13.78)" read as positive stay as they are.'
+- "The commit message follows Conventional Commits with the scope engine: fix(engine) followed by a colon and a short summary."
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: reticle-short-numbers
+  repo: reticlehq/reticle
+  type: bugfix
+  title: 'compare as number, increased and decreased read "1.2K" as 1.2 and "$.99" as 99'
+  description: >-
+    numberOf in engine/src/question/predicate/property.ts is the one number reader behind compare as "number", increased and decreased. (1) It reads a shortened number without its scale, so "1.2K" is 1.2, "$1.2M" is 1.2 and "34 million" is 34. A change from "$950K" to "$1.2M" then passes a "decreased" check, and "999 views" to "1K views" fails an "increased" check. Intl.NumberFormat writes this form with notation "compact". (2) It drops a leading decimal point, so "$.99" is read as 99 and "-.5" as 5. A shortened number is rounded, so its exact value is not known: refuse it with a reason, as the reader already refuses a text with two numbers. A refused reading becomes inconclusive in both callers.
+  acceptance:
+  - A number followed directly by K, k, M, B, T or bn, and not by another letter or digit, is refused with a reason that names the text and says the number is shortened, so the exact value is unknown, and what to assert instead
+  - A number followed by thousand, million, billion or trillion as a word, with or without a space, is refused too, in any letter case
+  - Units stay readable as before, for example "5 MB", "5kg", "5m", "5 min", "3rd", "50%", "12 Monday" and "5 Boxes"
+  - '".99", "$.99", "-.5" and "-$.99" are read as 0.99, 0.99, -0.5 and -0.99; "Fig.5" and "Loading...5" are still read as 5; "1.2.3" is still refused'
+  - Every string that Intl.NumberFormat writes for en-US in plain and currency format reads as before
+  - Two equal shortened texts still compare equal without as "number", as before
+  - All existing tests pass unchanged
+  max_budget_usd: 3

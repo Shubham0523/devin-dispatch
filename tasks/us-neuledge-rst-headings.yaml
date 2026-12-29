@@ -1,0 +1,28 @@
+setup:
+- pnpm install --frozen-lockfile
+- pnpm -C packages/context build
+verify:
+- pnpm -C packages/context exec vitest run src/build.test.ts
+- pnpm lint
+- pnpm -C packages/context build
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CLAUDE.md first. Keep to its minimal style, and extract shared logic instead of repeating it. Add a changeset (patch) for @neuledge/context as it describes.
+- Only change packages/context/src/build.ts, packages/context/src/build.test.ts and one new file in .changeset. No new dependencies.
+- Prove it first. Write failing tests, then make the smallest change that passes.
+- 'Keep it to one topic: which lines are headings in reStructuredText and at which level. Do not change how sections are packed, or the Markdown, AsciiDoc and HTML parsers. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: neuledge-rst-headings
+  repo: neuledge/context
+  type: bugfix
+  title: "reStructuredText pages whose title has a line above it lose their section headings"
+  description: >-
+    In reStructuredText a heading's style is its underline character together with whether it also has an overline, so a title with ==== above and below and a section with ==== only below are two levels (docutils spec, "Sections"). Python projects use this a lot. parseRestructuredText in packages/context/src/build.ts tells styles apart by the character alone. So in "=====\nTitle\n=====\n\nInstall\n=======\n\nFrom source\n-----------" the h2 level becomes "-", the "Install" heading is taken for a document title and dropped, and its text ends up under the section before it. Measured on real docs, 358 of 1132 section headings in numpy, 441 of 560 in celery, 184 of 415 in scrapy and every version heading in pytest's changelog are missing from the output. The overline itself is also left in the content of the section before the heading.
+  acceptance:
+  - A title with an overline and sections underlined with the same character are two levels, and each section is its own chunk with its own title
+  - The overline of a heading does not show up in the content of any section
+  - An overlined title may be indented (centred) as docutils allows; a transition line (---- between blank lines) and a table border are not overlines
+  - Pages without overlines give exactly the same result as before
+  - All existing tests pass unchanged
+  max_budget_usd: 3

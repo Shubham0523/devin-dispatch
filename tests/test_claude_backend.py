@@ -106,6 +106,24 @@ def test_success_produces_branch_diff_and_usd_cost(env):
     assert "1 file changed" in r["diff_stat"]
 
 
+def test_a_task_can_start_from_another_branch(env):
+    bare = env["tmp"] / "upstream.git"
+    git("branch", "dev", "main", cwd=bare)
+    seed = env["tmp"] / "seed"
+    git("checkout", "-qb", "dev", cwd=seed)
+    (seed / "only_on_dev").write_text("x\n")
+    git("add", "-A", cwd=seed)
+    git("commit", "-qm", "dev work", cwd=seed)
+    git("push", "-q", str(bare), "dev", cwd=seed)
+
+    r = env["make"]("success").run(task(branch="dev"))
+    assert r["outcome"] == "changes_ready"
+    assert "1 file changed" in r["diff_stat"]  # measured against dev, not the default branch
+    assert (env["tmp"] / "work" / "acme__widgets" / "t1" / "only_on_dev").exists()
+    assert "Base branch: dev" in task(branch="dev").to_prompt("claude-code")
+    assert "Base branch" not in task().to_prompt("claude-code")
+
+
 def test_uncommitted_changes_are_committed_and_marked_untested(env):
     r = env["make"]("untested").run(task())
     assert r["outcome"] == "changes_untested"
@@ -421,6 +439,9 @@ def test_proof_ignores_unrelated_tests_that_flip_by_chance():
     # plain-sentence names (shell test scripts) carry no path: kept
     assert proof_tests("FAIL: the go-ahead is kept\n", "", ["forge.yml", "tests/forge-contract.sh"]) == \
         ["the go-ahead is kept"]
+    # a test title can start with a dotted word that is no file
+    assert proof_tests("✖ where.or keeps the value (18.3ms)\n✖ other.test.js (2ms)\n", "", ["lib/a.js", "test/or.test.js"]) == \
+        ["where.or keeps the value"]
     # no test files touched (e.g. a scripted check): keep everything
     assert proof_tests("FAIL: a check\n", "", ["src/x.sh"]) == ["a check"]
 

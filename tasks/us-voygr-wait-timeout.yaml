@@ -1,0 +1,26 @@
+setup:
+- uv venv --allow-existing -q -p 3.11 "$VENV"
+- uv pip install -q -p "$VENV/bin/python" -e ".[dev]"
+verify:
+- '"$VENV/bin/python" -m pytest -q tests'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change src/voygr/client.py and tests/test_client.py. Change README.md only if a sentence there would no longer be true. No new dependencies. Do not bump the version.
+- Prove it first. Write failing tests, then make the smallest change that passes. Tests must not really sleep; follow the scripted transport and mocked time already used in TestWaitForJob.
+- Keep it to one topic, the timeout of wait_for_job. Which calls are retried, and on which errors, must stay as it is. List anything else you notice under blockers.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: voygr-wait-timeout
+  repo: voygr-tech/dev-tools
+  type: bugfix
+  title: "wait_for_job does not keep its timeout when the server is slow or busy"
+  description: >-
+    The README says wait_for_job raises TimeoutError after `timeout` seconds and never starts a poll after that. Two cases break this. (1) The last poll request is cut to the time left, and when that cut request times out the caller gets APIError("Request timed out") instead of TimeoutError. (2) With Client(retries=3), a poll answered by 429 or 5xx is retried with its full backoff or Retry-After pause (up to 60 seconds each), so with timeout=2 and Retry-After 4 the call runs for 12 seconds, sends polls after the deadline and then raises APIError.
+  acceptance:
+  - When the time runs out during a poll request or during a retry pause, wait_for_job raises TimeoutError with the existing message, at about the deadline
+  - No request starts after the deadline, and retry pauses are cut to the time left
+  - Retries that fit before the deadline still happen, with the same pauses as today
+  - An API error that is not caused by the deadline (for example 404, 401, or a 5xx with retries used up while time is left) is still raised as APIError
+  - timeout=0 still polls once, and a job that finishes on the last poll is still returned
+  - With timeout=None, and for every other call, nothing changes
+  max_budget_usd: 3

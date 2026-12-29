@@ -1,0 +1,23 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --dev
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/output_generators'
+- '"$VENV/bin/python" -m black --check output_generators tests/output_generators'
+- '"$VENV/bin/python" -m mypy output_generators'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change output_generators/sphinx.py and the files in tests/output_generators. No new dependencies, and no Sphinx in the tests.
+- Prove it first. Write failing tests, then make the smallest change that passes.
+- Keep it to one topic, the Expand link in RST output. Do not touch the Markdown, MDX or HTML writers. List anything else you notice under blockers.
+tasks:
+- id: codeboarding-rst-expand
+  repo: CodeBoarding/CodeBoarding
+  type: bugfix
+  title: "Every Expand link in the rendered RST docs is broken"
+  description: >-
+    output_generators/sphinx.py component_header writes ":ref:`Expand <Component_Name>`" for a component that has its own page. :ref: needs an explicit label (".. _Component_Name:"), and no page defines one, so Sphinx warns "undefined label" and prints "Expand" as plain text. Rendering the repository's own .codeboarding/analysis.json with "codeboarding-render --format rst" and building it with Sphinx gives 31 such warnings and no working Expand link. The pages are sibling files named after the component, so the :doc: role with the page name works. The Markdown and HTML outputs link to the same pages correctly.
+  acceptance:
+  - A component with its own page gets a link that Sphinx resolves, ":doc:`Expand <Component_Name>`"
+  - A component without its own page still has no link
+  - A test that goes through render() for the rst format checks that every Expand target is a page that was written in the same render
+  max_budget_usd: 2

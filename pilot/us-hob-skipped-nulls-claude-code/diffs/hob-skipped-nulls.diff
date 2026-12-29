@@ -1,0 +1,108 @@
+diff --git a/app/src/engine/tools.ts b/app/src/engine/tools.ts
+index d005833..f080524 100644
+--- a/app/src/engine/tools.ts
++++ b/app/src/engine/tools.ts
+@@ -54,6 +54,18 @@ function allowsNull(s: unknown, root: Schema): boolean {
+   const options = Array.isArray(x.anyOf) ? x.anyOf : Array.isArray(x.oneOf) ? x.oneOf : []
+   return options.some((o) => allowsNull(o, root))
+ }
++/** the schema with its $ref and allOf resolved (also a $ref inside allOf, as in allOf: [{ $ref }]) */
++const resolve = (s: Schema, root: Schema): Schema => mergeAll(deref(mergeAll(deref(s, root)), root))
++/** how well a value fits a schema: -Infinity if its type is wrong, else how many of its fields (or its items' fields) the schema names */
++function fit(v: unknown, s: unknown, root: Schema): number {
++  if (!isObj(s)) return 0
++  const x = resolve(s, root)
++  const types = Array.isArray(x.type) ? x.type : x.type !== undefined ? [x.type] : isObj(x.properties) ? ['object'] : x.items !== undefined ? ['array'] : []
++  const kind = v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v
++  if (types.length && !types.includes(kind) && !(kind === 'number' && types.includes('integer'))) return -Infinity
++  if (Array.isArray(v)) return v.reduce((n: number, e) => n + Math.max(fit(e, x.items, root), -1), 0)
++  return isObj(v) && isObj(x.properties) ? Object.keys(v).filter((k) => Object.hasOwn(x.properties as Schema, k)).length : 0
++}
+ 
+ /**
+  * The grammar writes every property, so optional ones may be null, meaning "skipped".
+@@ -61,21 +73,24 @@ function allowsNull(s: unknown, root: Schema): boolean {
+  */
+ export function dropSkipped(args: unknown, schema: unknown, root: Schema = isObj(schema) ? schema : {}): unknown {
+   if (!isObj(schema)) return args
+-  const s = mergeAll(deref(schema, root))
+-  if (Array.isArray(args)) return args.map((a) => dropSkipped(a, s.items, root))
+-  if (!isObj(args)) return args
+-  const options = (Array.isArray(s.anyOf) ? s.anyOf : Array.isArray(s.oneOf) ? s.oneOf : []).filter(isObj).map((o) => mergeAll(deref(o, root)))
++  const s = resolve(schema, root)
++  const options = (Array.isArray(s.anyOf) ? s.anyOf : Array.isArray(s.oneOf) ? s.oneOf : []).filter(isObj)
+   if (options.length) {
+-    // the object choice whose fields fit best
+-    const keys = Object.keys(args)
+-    const best = options.filter((o) => isObj(o.properties)).sort((a, b) => keys.filter((k) => k in (b.properties as Schema)).length - keys.filter((k) => k in (a.properties as Schema)).length)[0]
+-    return best ? dropSkipped(args, best, root) : args
++    // the choice that fits the value best
++    const best = options.map((o) => ({ o, n: fit(args, o, root) })).filter((c) => c.n > -Infinity).sort((a, b) => b.n - a.n)[0]
++    return best ? dropSkipped(args, best.o, root) : args
+   }
++  if (Array.isArray(args)) return args.map((a) => dropSkipped(a, s.items, root))
++  if (!isObj(args)) return args
+   const props = isObj(s.properties) ? s.properties : {}
+   const required = Array.isArray(s.required) ? s.required : []
++  const extra = s.additionalProperties
++  // a key not named in properties is a map entry: the model wrote it on purpose, so its null stays if the map takes null
++  const keep = (k: string) => required.includes(k) || (Object.hasOwn(props, k) ? allowsNull(props[k], root)
++    : extra === true || (extra === undefined && !Object.keys(props).length) || allowsNull(extra, root))
+   return Object.fromEntries(Object.entries(args)
+-    .filter(([k, v]) => !(v === null && !required.includes(k) && !allowsNull(props[k], root)))
+-    .map(([k, v]) => [k, dropSkipped(v, props[k], root)]))
++    .filter(([k, v]) => v !== null || keep(k))
++    .map(([k, v]) => [k, dropSkipped(v, Object.hasOwn(props, k) ? props[k] : extra, root)]))
+ }
+ 
+ /**
+diff --git a/app/test/engine-tools.test.ts b/app/test/engine-tools.test.ts
+index c725b97..6ee45cb 100644
+--- a/app/test/engine-tools.test.ts
++++ b/app/test/engine-tools.test.ts
+@@ -87,4 +87,45 @@ describe('engineSchema review fixes', () => {
+     expect(dropSkipped({ items: [{ a: 'x', b: null }], assignee: null, pick: { x: '1', y: null }, ref: { r: null } }, schema))
+       .toEqual({ items: [{ a: 'x' }], assignee: null, pick: { x: '1' }, ref: {} })
+   })
++  it('drops skipped nulls inside optional lists (as Pydantic sends them) and the values of a map', () => {
++    const item = { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } }, required: ['a'] }
++    const schema = {
++      type: 'object',
++      properties: {
++        list: { anyOf: [{ type: 'array', items: item }, { type: 'null' }] },
++        one: { oneOf: [{ type: 'null' }, { type: 'array', items: { $ref: '#/$defs/I' } }] },
++        all: { allOf: [{ $ref: '#/$defs/L' }] },
++        map: { type: 'object', additionalProperties: item },
++      },
++      $defs: { I: item, L: { anyOf: [{ type: 'array', items: item }, { type: 'null' }] } },
++    }
++    expect(dropSkipped({ list: [{ a: 'x', b: null }], one: [{ a: 'y', b: null }], all: [{ a: 'z', b: null }], map: { k: { a: 'w', b: null } } }, schema))
++      .toEqual({ list: [{ a: 'x' }], one: [{ a: 'y' }], all: [{ a: 'z' }], map: { k: { a: 'w' } } })
++  })
++  it('keeps a null in a map that accepts it, so a field can be cleared', () => {
++    const schema = {
++      type: 'object', required: ['fields', 'free', 'loose', 'typed', 'strict', 'mixed'],
++      properties: {
++        fields: { type: 'object', additionalProperties: true },
++        free: { type: 'object' },
++        loose: { type: 'object', additionalProperties: { type: ['string', 'null'] } },
++        typed: { type: 'object', additionalProperties: { type: 'string' } },
++        strict: { type: 'object', properties: { a: { type: 'string' } } },
++        mixed: { type: 'object', properties: { a: { type: 'string' }, n: { type: ['string', 'null'] } }, additionalProperties: true },
++      },
++    }
++    expect(dropSkipped({ fields: { Due: null }, free: { x: null }, loose: { y: null }, typed: { z: null }, strict: { a: null, b: null }, mixed: { a: null, n: null, Due: null } }, schema))
++      .toEqual({ fields: { Due: null }, free: { x: null }, loose: { y: null }, typed: {}, strict: {}, mixed: { n: null, Due: null } })
++  })
++  it('picks the choice that fits the value: an array or an object, and the array whose items fit', () => {
++    const schema = {
++      type: 'object',
++      properties: {
++        either: { anyOf: [{ type: 'object', properties: { a: { type: 'string' } } }, { type: 'array', items: { type: 'object', properties: { b: { type: 'string' } } } }] },
++        arrays: { anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'array', items: { type: 'object', properties: { c: { type: 'string' }, d: { type: 'string' } } } }] },
++      },
++    }
++    expect(dropSkipped({ either: [{ b: 'x', z: null }], arrays: [{ c: 'y', d: null }] }, schema)).toEqual({ either: [{ b: 'x' }], arrays: [{ c: 'y' }] })
++    expect(dropSkipped({ either: { a: null } }, schema)).toEqual({ either: {} })
++  })
+ })

@@ -1,0 +1,44 @@
+# Needs an empty Postgres (or PGlite with pg_trgm) on localhost:5442, migrated once with manage.py migrate.
+env:
+  DD_SECRET_KEY: test
+  DD_CREDENTIAL_AES_256_KEY: test
+  DD_DATABASE_HOST: localhost
+  DD_DATABASE_PORT: "5442"
+  DD_DATABASE_USER: postgres
+  DD_DATABASE_PASSWORD: postgres
+  DD_DATABASE_NAME: postgres
+  DD_TEST_DATABASE_NAME: postgres
+  DD_CELERY_BROKER_URL: ""
+  DD_CELERY_BROKER_SCHEME: memory
+  DD_CELERY_BROKER_PATH: ""
+  DD_CACHE_URL: ""
+  DD_TRACK_MIGRATIONS: "True"
+  PYTHONDONTWRITEBYTECODE: "1"
+setup:
+- uv venv -q -p 3.13 --allow-existing "$VENV"
+- sed 's/psycopg\[c\]/psycopg[binary]/' requirements.txt > "$VENV/requirements.txt"
+- VIRTUAL_ENV="$VENV" uv pip install -q -r "$VENV/requirements.txt" -r requirements-dev.txt -r requirements-lint.txt
+verify:
+- '"$VENV/bin/python" manage.py test unittests.tools.test_anchore_engine_parser --keepdb --no-input'
+- '"$VENV/bin/ruff" check dojo/tools/anchore_engine unittests/tools/test_anchore_engine_parser.py'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change dojo/tools/anchore_engine/parser.py and unittests/tools/test_anchore_engine_parser.py. Use the sample reports that are already in unittests/scans/anchore_engine. No new dependencies and no settings changes.
+- Read AGENTS.md and .claude/skills/defectdojo-parser/SKILL.md first. Prove it first. Write a failing test, then make the smallest change that passes.
+- 'Keep it to one topic: what the description of each finding contains. Titles, severities, mitigations, component names, duplicate handling and the older report format must stay as they are. List anything else you notice under blockers.'
+- 'The tests need the database described in env. If your sandbox cannot reach it, say so plainly and do not claim the tests pass.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: defectdojo-anchore-descriptions
+  repo: DefectDojo/django-DefectDojo
+  branch: dev
+  type: bugfix
+  title: "Anchore Enterprise reports: each finding also describes every package before it"
+  description: >-
+    AnchoreEngineParser.get_findings_with_metadata builds the text "details" once before the loop over securityEvaluation and then appends each item's package, path and type to it. So the description of a finding also lists the packages of every item before it. In unittests/scans/anchore_engine/new_format_issue_11552.json the last of the 84 findings lists 84 packages, and the 84 descriptions add up to 397,669 characters.
+  acceptance:
+  - In new_format_issue_11552.json every finding's description names exactly one package, and it is that finding's own component_name, with its own path and package type
+  - Every description still starts with the image hash line, in the same format as today
+  - The first finding's description is unchanged, and so is every other field of every finding
+  - Reports in the older format without metadata give the same findings as before
+  max_budget_usd: 3

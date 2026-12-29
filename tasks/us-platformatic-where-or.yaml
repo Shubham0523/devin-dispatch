@@ -1,0 +1,26 @@
+setup:
+- pnpm install --frozen-lockfile
+verify:
+- cd packages/sql-openapi && DB=sqlite node --test --test-reporter=spec --test-concurrency=1 test/or.test.js test/where-or-field-name.test.js test/where.test.js test/updateMany.test.js
+- cd packages/sql-openapi && npx eslint
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change packages/sql-openapi/lib/shared.js and add tests to packages/sql-openapi/test/or.test.js (and test/updateMany.test.js if useful). No new dependencies.
+- Prove it first. Write failing tests, then make the smallest change that passes. Run the tests with DB=sqlite; there is no PostgreSQL or MySQL here, so keep SQL in tests portable the way or.test.js does.
+- 'Keep it to one topic: what a condition inside where.or means. Known and out of scope: the location header of POST for a primary key with an underscore. List anything else you notice under blockers.'
+- Commit with git commit -s.
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: platformatic-where-or
+  repo: platformatic/platformatic
+  type: bugfix
+  title: "where.or cuts a value at its second = and fails on isNull"
+  description: >-
+    docs/reference/sql-openapi/api.md says the conditions in where.or are the same as in where. parseWhereOr in packages/sql-openapi/lib/shared.js splits each condition with v.split('=') and keeps two parts, so where.or=(title.eq=a=b|title.eq=c) looks for "a" and not "a=b". The list misses the row or returns another one, and PUT, which got where.or in #5462, updates the wrong rows. Second, isNull works in where.note.isNull=true, where the query schema turns the text into a boolean, but in where.or it stays the text "true", which the mapper skips, so the SQL has an empty group and the answer is 500 (syntax error). Third, for array fields the list operators contains, contained and overlaps are split on the comma in where but not in where.or.
+  acceptance:
+  - where.or=(title.eq=a=b|title.eq=c) returns the rows titled a=b and c, and not a row titled a, on GET and on PUT
+  - where.or=(note.isNull=true) and (note.isNull=false) return the same rows as where.note.isNull=true and false, and combine with other conditions
+  - An isNull value that is not true or false in where.or gets a 400 answer, not a 500
+  - contains, contained and overlaps on an array field get a list in where.or as they do in where
+  - All existing tests pass unchanged
+  max_budget_usd: 3

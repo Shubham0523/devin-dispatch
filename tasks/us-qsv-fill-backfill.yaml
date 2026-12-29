@@ -1,0 +1,27 @@
+setup:
+- cargo build --locked --bin qsvlite -F lite
+verify:
+- cargo test --locked -F lite test_fill
+- cargo clippy --locked --bin qsvlite -F lite -- -D warnings
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change src/cmd/fill.rs and tests/test_fill.rs. No new dependencies. Do not touch CHANGELOG.md, docs or generated help files.
+- Prove it first. Write failing tests, then make the smallest change that passes. Do not reformat other code; the repo formats with nightly rustfmt options, so keep the surrounding style by hand.
+- Keep the fast path without --backfill as it is, and do not add per-row work to it.
+- 'Keep it to one topic: the value that --backfill writes. The order of rows with --groupby and the memory use stay as they are; list anything you notice under blockers.'
+- "The commit message follows the style of the git log, for example fix(fill) followed by a colon and a short summary."
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: qsv-fill-backfill
+  repo: dathere/qsv
+  type: bugfix
+  title: "fill --backfill writes a later value, not the first one, when several columns are selected"
+  description: >-
+    qsv fill --backfill promises to fill empty values at the start with the first valid value in that column. With one selected column it does. With two or more, a row is buffered until every selected column has a value, and group.fill then uses the latest value memorized for the column. So for a,b with rows (,), (a1,), (a2,b1), "qsv fill --backfill a,b" writes a2 in the first row; it must write a1, which is also what "qsv fill --backfill a" writes. The rows left in the buffer at the end of the file have the same problem, for example when column b never has a value. With --first the result is right already.
+  acceptance:
+  - With several selected columns, each leading empty value gets the first valid value of its own column, the same as filling the columns one at a time
+  - The same holds with --groupby, within each group, and for rows still buffered at the end of the file
+  - Empty values after the first valid value still get the latest value before them, not the first one
+  - --first and --default give the same output as before
+  - The output without --backfill is unchanged
+  max_budget_usd: 3

@@ -1,0 +1,25 @@
+setup:
+- pnpm install --frozen-lockfile
+verify:
+- pnpm -C app exec vitest run test/engine-tools.test.ts
+- pnpm -C app typecheck
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change app/src/engine/tools.ts and app/test/engine-tools.test.ts. No new dependencies.
+- Prove it first. Write failing tests, then make the smallest change that passes. Follow the compact style of the file.
+- 'Keep it to one topic: which nulls dropSkipped removes. engineSchema stays as it is. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: hob-skipped-nulls
+  repo: FrigadeHQ/hob
+  type: bugfix
+  title: "Connector calls keep skipped nulls inside optional lists and maps, and lose nulls a map accepts"
+  description: >-
+    The model's grammar writes every property of a tool call, so an optional one it skips comes out as null, and dropSkipped in app/src/engine/tools.ts removes those nulls "at any depth" before the connector sees them, while "nulls the tool itself accepts stay". Two things break this. (1) dropSkipped checks for an array before it looks at anyOf/oneOf, so for {"anyOf":[{"type":"array","items":{...}},{"type":"null"}]}, which Python MCP servers built on Pydantic send for every optional list, the items are not cleaned and the server rejects the call. Values of a map (additionalProperties with a schema) are not cleaned either. (2) A null in a map is always removed, even when the map takes any value (additionalProperties true or left out) or its value schema allows null, so a call like {"fields":{"Due":null}}, meant to clear a field, arrives as {"fields":{}}.
+  acceptance:
+  - Skipped nulls are removed inside items of an optional list written with anyOf or oneOf, also through $ref and allOf, and inside the values of a map with a schema
+  - Keys that are not named in properties keep their null when the map accepts it, that is additionalProperties true, left out with no named properties, or a schema that allows null
+  - Named optional properties that do not allow null still lose their null, and required or nullable ones still keep it
+  - When a tool takes several array choices or an array and an object, the choice that fits the value is used
+  - All existing tests pass unchanged
+  max_budget_usd: 3

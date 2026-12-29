@@ -1,0 +1,146 @@
+diff --git a/__tests__/lead-values.test.tsx b/__tests__/lead-values.test.tsx
+new file mode 100644
+index 0000000..c892173
+--- /dev/null
++++ b/__tests__/lead-values.test.tsx
+@@ -0,0 +1,76 @@
++import { cleanup, render, screen, within } from "@testing-library/react";
++import { afterEach, describe, expect, it, vi } from "vitest";
++
++const dataMocks = vi.hoisted(() => ({
++  getLeadsByEndpoint: vi.fn(),
++  getLeadData: vi.fn(),
++}));
++
++vi.mock("@/lib/data/leads", () => dataMocks);
++vi.mock("next/navigation", () => ({
++  notFound: vi.fn(() => {
++    throw new Error("NEXT_NOT_FOUND");
++  }),
++}));
++vi.mock("next/image", () => ({ default: () => null }));
++vi.mock("@/public/icon.svg", () => ({ default: "icon.svg" }));
++vi.mock("@/components/parts/export-csv", () => ({ default: () => null }));
++
++import EndpointLeadsPage from "../app/endpoints/[id]/leads/page";
++import LeadPage from "../app/leads/[id]/page";
++
++const values = {
++  name: "Ada",
++  age: 0,
++  consent: true,
++  newsletter: false,
++  topics: ["sales", "support"],
++};
++
++const params = Promise.resolve({ id: "abc" });
++
++function bodyCells() {
++  const [, body] = screen.getAllByRole("rowgroup");
++  return within(body).getAllByRole("cell").map((cell) => cell.textContent);
++}
++
++describe("Lead value cells", () => {
++  afterEach(() => { cleanup(); vi.clearAllMocks(); });
++
++  it("shows booleans and lists on the endpoint leads page", async () => {
++    dataMocks.getLeadsByEndpoint.mockResolvedValue({
++      data: {
++        leadData: [{ data: values }],
++        schema: [
++          { key: "name", value: "string" },
++          { key: "age", value: "number" },
++          { key: "consent", value: "boolean" },
++          { key: "newsletter", value: "boolean" },
++          { key: "topics", value: "string_array" },
++          { key: "phone", value: "phone", required: false },
++        ],
++      },
++    });
++
++    render(await EndpointLeadsPage({ params }));
++
++    expect(bodyCells()).toEqual(["Ada", "0", "true", "false", "sales, support", ""]);
++  });
++
++  it("shows booleans and lists on the lead detail page", async () => {
++    dataMocks.getLeadData.mockResolvedValue({
++      data: { data: { ...values, phone: undefined } },
++    });
++
++    render(await LeadPage({ params }));
++
++    expect(bodyCells()).toEqual([
++      "name", "Ada",
++      "age", "0",
++      "consent", "true",
++      "newsletter", "false",
++      "topics", "sales, support",
++      "phone", "",
++    ]);
++  });
++});
+diff --git a/app/endpoints/[id]/leads/page.tsx b/app/endpoints/[id]/leads/page.tsx
+index 954cea6..cf9e5d9 100644
+--- a/app/endpoints/[id]/leads/page.tsx
++++ b/app/endpoints/[id]/leads/page.tsx
+@@ -21,6 +21,7 @@ import Image from "next/image";
+ import { PageWrapper } from "@/components/parts/page-wrapper";
+ import { Header } from "@/components/parts/header";
+ import ExportCSV from "@/components/parts/export-csv";
++import { formatLeadValue } from "@/lib/helpers/format-lead-value";
+ import { notFound } from "next/navigation";
+ 
+ const pageData = {
+@@ -63,7 +64,7 @@ export default async function Page({
+                 <TableRow key={rowIndex}>
+                   {schema.map((column) => (
+                     <TableCell key={column.key}>
+-                      {lead.data[column.key]}
++                      {formatLeadValue(lead.data[column.key])}
+                     </TableCell>
+                   ))}
+                 </TableRow>
+diff --git a/app/leads/[id]/page.tsx b/app/leads/[id]/page.tsx
+index a04a142..1ee9fd1 100644
+--- a/app/leads/[id]/page.tsx
++++ b/app/leads/[id]/page.tsx
+@@ -20,6 +20,7 @@ import Image from "next/image";
+ import { Header } from "@/components/parts/header";
+ import { PageWrapper } from "@/components/parts/page-wrapper";
+ import { getLeadData } from "@/lib/data/leads";
++import { formatLeadValue } from "@/lib/helpers/format-lead-value";
+ import { notFound } from "next/navigation";
+ 
+ const pageData = {
+@@ -60,7 +61,7 @@ export default async function Page({
+             {dataEntries.map(([key, value], index) => (
+               <TableRow key={index}>
+                 <TableCell>{key}</TableCell>
+-                <TableCell>{value as React.ReactNode}</TableCell>
++                <TableCell>{formatLeadValue(value)}</TableCell>
+               </TableRow>
+             ))}
+           </TableBody>
+diff --git a/lib/helpers/format-lead-value.ts b/lib/helpers/format-lead-value.ts
+new file mode 100644
+index 0000000..ae3568a
+--- /dev/null
++++ b/lib/helpers/format-lead-value.ts
+@@ -0,0 +1,16 @@
++import type { ReactNode } from "react";
++
++/**
++ * Formats a stored lead value for display in a table cell.
++ *
++ * React renders nothing for booleans and concatenates arrays, so booleans
++ * are shown as "true"/"false" and lists are joined with ", ".
++ *
++ * @param value - The stored lead value.
++ * @returns The value ready to render.
++ */
++export const formatLeadValue = (value: unknown): ReactNode => {
++  if (typeof value === "boolean") return String(value);
++  if (Array.isArray(value)) return value.join(", ");
++  return value as ReactNode;
++};

@@ -1,0 +1,28 @@
+setup:
+- UV_VENV_CLEAR=1 uv venv -q -p 3.12 "$VENV" && VIRTUAL_ENV="$VENV" uv pip install -q -e ".[dev]"
+verify:
+- '"$VENV/bin/python" -m pytest tests/unit/core/synthesis tests/unit/core/configs -q 2>&1'
+- uvx ruff check src/oumi/core/synthesis tests/unit/core/synthesis && uvx ruff format --check src/oumi/core/synthesis tests/unit/core/synthesis
+rules:
+- Do not push, fork, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it. AGENTS.md says the same.
+- Only change src/oumi/core/synthesis/dataset_planner.py, tests/unit/core/synthesis/test_dataset_planner.py and, if a sentence helps users, the Combination Sampling part of docs/user_guides/synth.md.
+- Prove it first. Add tests that fail on the current code because attributes are missing, then make the smallest change that makes them pass.
+- 'Keep it to one topic: attributes that a combination does not name. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: oumi-partial-combinations
+  repo: oumi-ai/oumi
+  type: bugfix
+  title: Rows drawn from a combination lose every attribute the combination does not name
+  description: >-
+    combination_sampling in a synthesis config gives a combination of sampled attribute values its own rate. The guide's example names difficulty and topic only.
+    In DatasetPlanner._plan_permutable_attributes, a row drawn from a combination starts with the combination's values. The loop below it, commented "Sample remaining attributes", should fill in the other sampled attributes, but its condition is already false at that point, so it never runs.
+    With three sampled attributes and a combination that names two, every row drawn from the combination has no value for the third. A prompt that uses {third} then fails with "Missing value for placeholder", which ends the whole synthesis run.
+    The dict put into each of these rows is also the combination's own dict, shared by every row and by the config.
+  acceptance:
+  - Every planned row has a value for every sampled attribute, for combinations that name some or all of them
+  - The attributes a combination does not name follow their own configured distribution
+  - The share of rows drawn from each combination still equals its sample_rate
+  - With a fixed random seed, plans with no combinations, or whose combinations name every attribute, are the same as today
+  - Changing one planned row changes no other row and not the config
+  max_budget_usd: 3

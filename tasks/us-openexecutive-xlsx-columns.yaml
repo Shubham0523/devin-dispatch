@@ -1,0 +1,27 @@
+setup:
+- cd packages/core && UV_PYTHON=3.11 UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --all-extras
+verify:
+- 'cd packages/core && "$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/unit/test_loader_extract.py tests/unit/test_drive_sync.py'
+- 'cd packages/core && "$VENV/bin/python" -m ruff check openexecutive/knowledge tests/unit/test_loader_extract.py'
+- 'cd packages/core && "$VENV/bin/python" -m mypy openexecutive/knowledge/loader.py'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change packages/core/openexecutive/knowledge/loader.py and packages/core/tests/unit/test_loader_extract.py. No new dependencies.
+- Prove it first. Write failing tests, then make the smallest change that passes. Follow the style of extract_text_from_docx next to it.
+- 'Keep it to one topic: columns of an Excel row. Do not change chunk_text, the row and column caps, or how numbers and dates are written. List anything else you notice under blockers.'
+- 'If a CI rule asks for architecture docs, put this line in the commit message: Arch-Docs: n/a - the rag section does not describe how a row is written out'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: openexecutive-xlsx-columns
+  repo: ForeactLabs/OpenExecutive
+  type: bugfix
+  title: "Reading an Excel file shifts figures into the wrong column when a cell is blank"
+  description: >-
+    extract_text_from_xlsx in packages/core/openexecutive/knowledge/loader.py drops empty cells (str(c) for c in row if c is not None) and joins the rest with tabs. With the header Region, Q1, Q2, Q3 the row APAC, blank, 50, 60 is read as "APAC 50 60", so the Q2 figure sits under Q1, and LATAM, blank, blank, 30 reads as Q1 = 30. The Executive then answers from wrong figures. extract_text_from_docx beside it keeps empty cells in place on purpose, joins cells with " | ", and folds line breaks inside a cell. The tab also does not survive indexing, because chunk_text splits on whitespace, so uploaded and synced workbooks lose empty cells there even if a tab is kept; " | " survives. A cell with a line break in it (Alt+Enter) also splits its row over two lines.
+  acceptance:
+  - Each cell of a row keeps its column, with blanks kept between and before filled cells, and blank cells at the end of a row left off
+  - The columns are still right after chunk_text, that is each chunk of a small workbook has the same number of separators per row
+  - A line break or tab inside a cell does not split the row or add a column
+  - Rows that are entirely blank, or hold only whitespace, and blank sheets still add nothing; row, column and character caps still work and existing tests for them pass
+  - Existing assertions change only where they spell out the tab between cells
+  max_budget_usd: 3

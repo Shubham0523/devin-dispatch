@@ -44,6 +44,8 @@ class Task:
     description: str
     acceptance: list[str] = field(default_factory=list)
     issue_url: str | None = None
+    # branch to start from, for projects that take fixes somewhere else than their default branch (e.g. `dev`)
+    branch: str | None = None
     max_acu_limit: int | None = None
     max_budget_usd: float | None = None
     # historical replay metadata (base_sha, fix_sha, tests); the agent gets a history-free snapshot at base_sha
@@ -91,6 +93,8 @@ class Task:
         ]
         if self.issue_url:
             lines.append(f"Issue: {self.issue_url}")
+        if self.branch:
+            lines.append(f"Base branch: {self.branch} (fixes go there, not to the default branch)")
         lines += ["", self.description.strip(), ""]
         if self.acceptance:
             lines.append("Done means:")

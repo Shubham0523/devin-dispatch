@@ -1,0 +1,28 @@
+setup:
+- cargo fetch
+- cargo test -p cu-hesai --no-run
+verify:
+- cargo test -p cu-hesai
+- cargo clippy -p cu-hesai --all-targets -- --deny warnings
+- cargo fmt -p cu-hesai -- --check
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read AGENTS.md and CONTRIBUTING.md first and follow them.
+- Only change files under components/sources/cu_hesai. No new dependencies, no public API removed or renamed.
+- Prove it first. Write failing tests, then make the smallest change that passes. Use the packet bytes already in the parser tests and tests/hesai-xt32-small.pcap, and add no binary files.
+- 'Keep it to reading a real XT32 packet and giving its points the right times. Do not change the axis convention of the points, the 0.28 us and 5.632 us constants, or add dual return filtering. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: copper-xt32-packets
+  repo: copper-project/copper-rs
+  type: bugfix
+  title: "cu_hesai rejects real XT32 packets and gives points the wrong time"
+  description: >-
+    Three faults in the Hesai XT32 driver, all visible with the capture in the repo. (1) An XT32 sends 1080 bytes per UDP packet, which is the 1076 byte Packet struct plus a 4 byte UDP sequence number. Header::check_invariants even requires the flag that says the sequence number is there. parse_packet refuses anything longer than 1076 bytes, so every packet from the sensor is an error. The tests do not see it because they cut each packet to size_of Packet first. (2) Header::is_dual_return is return_number == 1, but the field is the number of returns, 1 for single and 2 for dual. All 1000 packets in tests/hesai-xt32-small.pcap have return_number 2, return mode 0x3C (first and strongest) and azimuths equal in pairs, and get the single return block offsets. (3) Xt32::process gives the points of all 8 blocks the time of block 6, and calls channel_time with a 0 based channel index although its formula counts channels from 1. Hesai's own SDK uses block time = packet time + 5.632 us - 50 us * (8 - block) for single return, and one 50 us step per pair of blocks for dual return, then adds the firing time of the channel.
+  acceptance:
+  - parse_packet accepts the 1080 byte packet with its sequence number and still accepts 1076 bytes; other sizes, an empty packet and a one byte packet are an error and not a panic
+  - The packet in the parser tests is reported as dual return, a packet with return_number 1 is not
+  - Block times are 3,3,2,2,1,1,0,0 steps of 50 us before the last block for dual return and 7 to 0 steps for single return
+  - Each point gets the time of its own block plus 1.512 us * (channel - 1) + 0.28 us with channel from 1 to 32, tested through Xt32::process on a full 1080 byte packet
+  - The message time range still runs from the first to the last point time
+  max_budget_usd: 3

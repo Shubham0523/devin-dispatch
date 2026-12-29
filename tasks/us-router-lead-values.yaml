@@ -1,0 +1,25 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts
+verify:
+- NODE_OPTIONS=--no-experimental-webstorage pnpm test:unit
+- pnpm typecheck
+- pnpm lint
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Match the style of the files around your change. No new dependencies.
+- Prove it first. Write failing tests, then make the smallest change that passes. Tests go in __tests__ and use @testing-library/react as __tests__/usage.test.tsx does. Render the two real pages in the tests, with the data functions mocked.
+- 'Keep it to one topic: how a lead value is shown in the two pages. Do not touch the submission route, validation, CSV export or the form leads page. List anything else you notice under blockers.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: router-lead-values
+  repo: 9d8dev/router
+  type: bugfix
+  title: "Yes/no answers show as empty cells in the leads pages, and lists run together"
+  description: >-
+    app/endpoints/[id]/leads/page.tsx and app/leads/[id]/page.tsx put a stored lead value straight into a table cell. React renders nothing for true and false, so a boolean answer such as "consent" is an empty cell and the owner cannot tell yes from no, or either from an answer that was not given. A string_array value such as ["sales", "support"] is rendered as "salessupport". Both are normal field types that the endpoint editor offers.
+  acceptance:
+  - Both pages show true and false as text ("true" and "false", as the form leads page and the CSV export do) and a list joined with ", "
+  - Strings and numbers (0 included) look the same as before, and a missing optional value stays an empty cell
+  - The two pages share one small helper instead of repeating the logic
+  - All existing tests pass unchanged
+  max_budget_usd: 3

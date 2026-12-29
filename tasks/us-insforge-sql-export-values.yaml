@@ -1,0 +1,29 @@
+setup:
+- npm ci --ignore-scripts --no-audit --no-fund
+verify:
+- cd backend && npx vitest run tests/unit/database-advance.test.ts tests/unit/database-advance-export.test.ts tests/unit/context-export.test.ts tests/unit/sql-parser.test.ts
+- cd backend && npx tsc --noEmit
+- npx eslint backend/src/services/database/database-advance.service.ts backend/tests/unit/database-advance-export.test.ts
+- npx prettier --check backend/src/services/database/database-advance.service.ts backend/tests/unit/database-advance-export.test.ts
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change backend/src/services/database/database-advance.service.ts and add backend/tests/unit/database-advance-export.test.ts. No new dependencies.
+- Prove it first. Write failing tests, then make the smallest change that passes. There is no Postgres server here, so unit tests use a fake client; assert the SQL sent and the SQL written. A human will run the export and import on a real Postgres afterwards, so think hard about what Postgres accepts.
+- 'Keep it to one topic: the SQL format of exportDatabase, its INSERT values and its CREATE TABLE columns. The JSON format, primary keys, constraint order, generated columns and streaming stay as they are; list what you notice there under blockers.'
+- "Commit message follows Conventional Commits, for example fix(database) followed by a colon and a short summary."
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: insforge-sql-export-values
+  repo: InsForge/InsForge
+  type: bugfix
+  title: "SQL database export writes values and column types that Postgres cannot read back"
+  description: >-
+    DatabaseAdvanceService.exportDatabase with format 'sql' selects rows through node-postgres, which turns values into JavaScript objects, and then writes them with JSON.stringify, toISOString or String. The result often cannot be imported again, or imports as something else. bytea becomes the text {"type":"Buffer","data":[...]} (silent corruption), timestamps lose microseconds, date and timestamp columns shift when the server's time zone is not UTC, arrays become '["a"]' (malformed array literal), interval and point become JSON, a jsonb string, number or null breaks, large numbers inside jsonb lose digits, and Infinity is written unquoted. exportTableSchemaBySQL also writes column types from information_schema data_type and unquoted column names, so arrays are written as ARRAY and enums as USER-DEFINED (both syntax errors), numeric(10,2) loses its scale, char(3) becomes char(1), and "userId" becomes userid, which the INSERT below it does not match.
+  acceptance:
+  - In the SQL format every value is the text Postgres itself gives for it (column::text), written as a quoted literal, or NULL
+  - That covers bytea, timestamps with microseconds, date, interval, arrays, point, jsonb scalars including JSON null versus SQL NULL, large numbers in jsonb, and Infinity and NaN
+  - Column names keep their order and are quoted when needed, both in CREATE TABLE and in INSERT
+  - CREATE TABLE uses the full column type, such as text[], numeric(10,2), character(3) and the enum's own name
+  - rowLimit, the truncation warning, empty tables and the JSON format behave as before
+  - Quotes and backslashes inside values stay correct
+  max_budget_usd: 3

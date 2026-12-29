@@ -1,0 +1,24 @@
+setup:
+- UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --python 3.11 --extra pinecone --extra qdrant --extra postgres --extra fastembed
+verify:
+- '"$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/unit/encoders'
+- '"$VENV/bin/python" -m ruff check semantic_router/encoders tests/unit/encoders'
+- '"$VENV/bin/python" -m ruff format --check semantic_router/encoders tests/unit/encoders'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Only change semantic_router/encoders/openai.py and tests/unit/encoders/test_openai.py. No new dependencies. Do not bump the version.
+- Prove it first. Write failing tests, then make the smallest change that passes. Use the real tiktoken encoding in the test if it is already cached, and the mocked client pattern of the test file for the API call. No test may call the API.
+- Keep the commit title a conventional commit subject of at most 60 characters.
+- List anything else you notice under blockers. Do not fix it.
+tasks:
+- id: aurelio-long-special-token
+  repo: aurelio-labs/semantic-router
+  type: bugfix
+  title: "OpenAIEncoder raises on a long text that contains a special token such as <|endoftext|>"
+  description: >-
+    OpenAIEncoder._truncate counts tokens with encode_ordinary on purpose, so text such as "<|endoftext|>" is treated as plain text. But after it shortens a text over the token limit, the log line counts the result with the plain encode(), which raises ValueError ("Encountered text corresponding to disallowed special token") when the shortened text still contains one. So a long message with "<|endoftext|>" in it makes the encoder, and any router using it, raise instead of truncating. The same text under the limit works, and so does a long text without it. Both __call__ and acall go through _truncate.
+  acceptance:
+  - A text over the token limit that contains "<|endoftext|>" is truncated and embedded, in both __call__ and acall
+  - The truncated text and the log messages for ordinary long texts are the same as today
+  - Texts under the limit are still returned unchanged
+  max_budget_usd: 2
