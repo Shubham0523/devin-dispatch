@@ -52,3 +52,21 @@ def test_new_merge_is_reported_by_check(tmp_path, monkeypatch):
     more["merged_count"] = 3
     monkeypatch.setattr(prs, "collect", lambda token: more)
     assert prs.main(["--root", str(tmp_path), "--check"]) == 1
+
+
+def test_readme_shows_featured_merges_first_and_links_the_full_list():
+    notes = {"https://github.com/acme/tools/pull/3": {"featured": True}}
+    block = prs.render_summary(DATA, notes, "29 December 2026")
+    assert "**2 pull requests merged" in block
+    assert block.index("tools #3") < block.index("widgets #7")  # featured first, then the newest
+    assert f"[See all 2 merged pull requests]({prs.MERGED_FILE})" in block
+    assert len(prs.featured(DATA, notes, n=1)) == 1
+
+
+def test_main_writes_the_full_list_to_its_own_file(tmp_path, monkeypatch):
+    (tmp_path / "README.md").write_text(README)
+    monkeypatch.setattr(prs, "collect", lambda token: json.loads(json.dumps(DATA)))
+    assert prs.main(["--root", str(tmp_path)]) == 0
+    full = (tmp_path / prs.MERGED_FILE).read_text()
+    assert full.startswith("# Merged pull requests") and "widgets #7" in full and "tools #3" in full
+    assert "See all 2 merged pull requests" in (tmp_path / "README.md").read_text()

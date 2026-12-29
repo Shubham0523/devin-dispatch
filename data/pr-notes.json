@@ -5,7 +5,8 @@
  },
  "https://github.com/CopilotKit/aimock/pull/803": {
   "label": "CopilotKit aimock #803",
-  "note": "Ollama tool calls lost their ids, so tool results could not be matched to the call that asked for them"
+  "note": "Ollama tool calls lost their ids, so tool results could not be matched to the call that asked for them",
+  "featured": true
  },
  "https://github.com/extend-hq/react-xlsx/pull/96": {
   "label": "Extend react-xlsx #96",
@@ -13,11 +14,13 @@
  },
  "https://github.com/workos/emulate/pull/257": {
   "label": "WorkOS emulate #257",
-  "note": "List calls ignored the search, domain and organization filters"
+  "note": "List calls ignored the search, domain and organization filters",
+  "featured": true
  },
  "https://github.com/launchdarkly/js-core/pull/2324": {
   "label": "LaunchDarkly js-core #2324",
-  "note": "Token usage was not reported for structured output in the LangChain provider"
+  "note": "Token usage was not reported for structured output in the LangChain provider",
+  "featured": true
  },
  "https://github.com/serpapi/serpapi-mcp/pull/94": {
   "label": "SerpApi MCP #94",
@@ -77,7 +80,8 @@
  },
  "https://github.com/PostHog/posthog-python/pull/1386": {
   "label": "PostHog Python #1386",
-  "note": "An event was lost if it contained a NumPy number, such as a pandas total"
+  "note": "An event was lost if it contained a NumPy number, such as a pandas total",
+  "featured": true
  },
  "https://github.com/PostHog/posthog-js/pull/6214": {
   "label": "PostHog JS #6214",
@@ -85,7 +89,8 @@
  },
  "https://github.com/lancedb/lancedb/pull/5860": {
   "label": "LanceDB #5860",
-  "note": "Adding a second search filter silently changed how the first one was applied"
+  "note": "Adding a second search filter silently changed how the first one was applied",
+  "featured": true
  },
  "https://github.com/apache/hamilton/pull/1860": {
   "label": "Hamilton #1860",
