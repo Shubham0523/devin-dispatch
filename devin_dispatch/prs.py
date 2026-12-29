@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 AUTHOR = "Shubham0523"
-SINCE = "2026-12-01"  # pull requests made with devin-dispatch; older ones were made by hand
+SINCE = "2026-12-01"  # pull requests made with this tool; older ones were made by hand
 START, END = "<!-- merged-prs:start -->", "<!-- merged-prs:end -->"
 API = "https://api.github.com/search/issues"
 
@@ -32,7 +32,7 @@ def search(query: str, token: str | None) -> list[dict[str, Any]]:
     for page in range(1, 11):
         url = f"{API}?{urllib.parse.urlencode({'q': query, 'per_page': 100, 'page': page})}"
         req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
-                                                   "User-Agent": "devin-dispatch-prs"})
+                                                   "User-Agent": "patch-and-prove-prs"})
         if token:
             req.add_header("Authorization", f"Bearer {token}")
         with urllib.request.urlopen(req, timeout=30) as resp:

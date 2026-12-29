@@ -1,7 +1,7 @@
 """A one-file web dashboard of the track record: every run, its proof, and every PR, with search and filters.
 
 No server or build step: the data is embedded in a single HTML file, so it opens from disk, a static host, or
-GitHub Pages. `devin-dispatch dashboard --serve` also serves it locally.
+GitHub Pages. `patch-and-prove dashboard --serve` also serves it locally.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def build(rows: list[dict[str, Any]], root: Path) -> str:
     summary = summarise(rows)
     stats = {a: s["overall"] for a, s in summary.items()}
     payload = json.dumps({"runs": data, "stats": stats}).replace("</", "<\\/")
-    return _TEMPLATE.replace("__DATA__", payload).replace("__TITLE__", html.escape("devin-dispatch track record"))
+    return _TEMPLATE.replace("__DATA__", payload).replace("__TITLE__", html.escape("Patch & Prove track record"))
 
 
 _TEMPLATE = """<!DOCTYPE html>
@@ -60,7 +60,7 @@ cursor:pointer;user-select:none;white-space:nowrap}tr:last-child td{border-botto
 .yes,.merged{color:var(--ok);border-color:var(--ok)}.no,.closed{color:var(--bad);border-color:var(--bad)}
 .small{color:var(--mut);font-size:12px}h2{font-size:16px;margin:28px 0 10px}
 </style></head><body><main>
-<h1>devin-dispatch track record</h1>
+<h1>Patch &amp; Prove track record</h1>
 <p class="sub">AI coding agents on real open-source repos. Each change is checked by the project's own tests, and a fix
 counts as <b>proven</b> only when a test fails on the original code and passes with the change.</p>
 <div class="cards" id="cards"></div>

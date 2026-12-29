@@ -88,8 +88,8 @@ def build(prs: dict[str, Any], notes: dict[str, dict[str, str]], stats: dict[str
     title = f"{prs['merged_count']} fixes merged by the maintainers of {projects} open source projects"
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>devin-dispatch proof board</title>
-<meta name="claude:search" content="A public proof board for devin-dispatch, a tool that runs an AI coding agent on real open source bugs and checks its work. It shows how many of its fixes other companies have merged, a bar chart of merges per day, the key numbers from every run, and the full list of merged pull requests. Light blue page with dark ink and a pink accent, like a data news story.">
+<title>Patch &amp; Prove proof board</title>
+<meta name="claude:search" content="A public proof board for Patch &amp; Prove, a tool that runs an AI coding agent on real open source bugs and checks its work. It shows how many of its fixes other companies have merged, a bar chart of merges per day, the key numbers from every run, and the full list of merged pull requests. Light blue page with dark ink and a pink accent, like a data news story.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -148,7 +148,7 @@ footer{{font-size:14px;color:var(--soft)}}
 <section class="band"><div class="wrap"><h2>Every merged fix</h2>
 <div class="scroll"><table class="stack"><thead><tr><th>Project</th><th>What was fixed</th><th>Merged</th></tr></thead><tbody>{rows}</tbody></table></div>
 </div></section>
-<footer class="band" style="padding-top:0"><div class="wrap">Updated {updated:%d %b %Y, %H:%M} UTC from GitHub, every 15 minutes. Code and every run's record: <a href="{REPO}">github.com/Shubham0523/devin-dispatch</a>.</div></footer>
+<footer class="band" style="padding-top:0"><div class="wrap">Updated {updated:%d %b %Y, %H:%M} UTC from GitHub, every 15 minutes. Code and every run's record: <a href="{REPO}">Patch &amp; Prove on GitHub</a>.</div></footer>
 </body></html>
 """
 

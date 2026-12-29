@@ -1,6 +1,6 @@
 # Running an AI-engineer pilot on a customer's codebase
 
-This is the method behind devin-dispatch, written the way I'd run it with a customer in their first two weeks. The tool is agent-neutral: today's runs use Claude Code because I don't have Devin credits, and the same backlog runs on Devin with `--agent devin`.
+This is the method behind Patch & Prove, written the way I'd run it with a customer in their first two weeks. The tool is agent-neutral: today's runs use Claude Code because I don't have Devin credits, and the same backlog runs on Devin with `--agent devin`.
 
 ## The question a pilot has to answer
 

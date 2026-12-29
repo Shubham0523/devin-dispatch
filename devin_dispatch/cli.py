@@ -201,7 +201,7 @@ def track(root: Path = typer.Option(Path("pilot"), help="Folder of pilot runs, o
 def proof_summary(v: dict) -> str:
     """Markdown verdict for one change: verify result, fail-then-pass proof, mutation check."""
     proof, mut = v.get("proof") or {}, v.get("mutation") or {}
-    lines = ["## devin-dispatch proof check", ""]
+    lines = ["## Patch & Prove proof check", ""]
     if not v["passed"]:
         new = v.get("new_failures")
         new = new or v.get("broken_checks")
@@ -406,7 +406,7 @@ def replay_score(
 
     out = out or log.parent / "scored.jsonl"
     score(tasks_file, log, workdir, out)
-    typer.echo(f"wrote {out}; run `devin-dispatch report --log {out}`")
+    typer.echo(f"wrote {out}; run `patch-and-prove report --log {out}`")
 
 
 @app.command("mock-server")

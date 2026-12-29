@@ -1,4 +1,4 @@
-name: devin-dispatch proof check
+name: Patch & Prove proof check
 description: >-
   Gate a pull request on proof, not trust: the tests must pass, and at least one test must fail on the base branch
   and pass with the change. Optional mutation check shows how tightly those tests pin the change down.
@@ -54,5 +54,5 @@ runs:
         if [ "$REQUIRE" = "true" ]; then proof=--require-proof; else proof=--no-require-proof; fi
         # installed as a tool, so the project's own python and test runner stay first on PATH
         uv tool install --quiet "$GITHUB_ACTION_PATH"
-        "$(uv tool dir --bin)/devin-dispatch" prove-pr \
+        "$(uv tool dir --bin)/patch-and-prove" prove-pr \
           --base "$BASE" --mutate "$MUTATE" "$proof" "${args[@]}"

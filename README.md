@@ -1,6 +1,8 @@
-# devin-dispatch
+# Patch & Prove
 
-AI coding agents often say "done, tests pass" when that isn't true. devin-dispatch gives an agent a real task in a real codebase, then checks the work itself.
+AI coding agents often say "done, tests pass" when that isn't true. Patch & Prove gives an agent a real task in a real codebase, then checks the work itself.
+
+This project was called devin-dispatch until 29 December 2026.
 
 ## Results so far
 
@@ -85,19 +87,19 @@ uv sync
 uv run pytest    # 169 tests, no network needed
 
 # Preview the instructions the agent would get
-uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code --dry-run
+uv run patch-and-prove run tasks/dask-distributed.yaml --agent claude-code --dry-run
 
 # Run it, with the agent's internet access turned off
-uv run devin-dispatch run tasks/dask-distributed.yaml --agent claude-code --sandbox \
+uv run patch-and-prove run tasks/dask-distributed.yaml --agent claude-code --sandbox \
   --workdir ../pilot-work --log results/dask.jsonl --budget-usd 2
 
 # Build the dashboard
-uv run devin-dispatch dashboard
+uv run patch-and-prove dashboard
 ```
 
-`uv run devin-dispatch --help` lists every command.
+`uv run patch-and-prove --help` lists every command. The old `devin-dispatch` command still works.
 
-**Check any pull request, whoever wrote it:** `devin-dispatch prove-pr` passes only if the change comes with a test that fails without it. It also runs as a [GitHub Action](examples/proof-check.yml).
+**Check any pull request, whoever wrote it:** `patch-and-prove prove-pr` passes only if the change comes with a test that fails without it. It also runs as a [GitHub Action](examples/proof-check.yml).
 
 ## Which agents it supports
 
