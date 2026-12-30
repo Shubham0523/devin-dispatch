@@ -1,0 +1,25 @@
+setup:
+- npm ci --ignore-scripts --no-audit --no-fund
+verify:
+- npm test
+- npm run format:check
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Only change src/parse.mjs, src/render.mjs and their test files (a new src/render.test.mjs is fine). No new dependencies, and do not touch package.json or package-lock.json.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Share one small helper instead of writing the rule twice.'
+- 'Output for replacements without a long backtick run must stay byte for byte the same as today.'
+- 'Run npm run format before committing (AGENTS.md asks for it).'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: weave-suggestion-fence
+  repo: weave-os/checks
+  branch: main
+  type: bugfix
+  title: "A suggested replacement that contains a code fence is cut off on GitHub"
+  description: >-
+    formatReviewComment() in src/parse.mjs always wraps a finding's replacement in a three-backtick suggestion block. When the replacement itself contains a line of three backticks, which is normal for a finding on README.md or any other Markdown file, that line closes the suggestion early. GitHub then offers only the part before it as the committable change, so pressing "Commit suggestion" writes a cut-off file, and the rest of the replacement spills into the comment as ordinary Markdown. renderMarkdown() in src/render.mjs, used by the CLI's Markdown output, has the same problem. CommonMark and GitHub both accept a longer fence (GitHub writes a four-backtick suggestion block itself in this case), so the fence should be longer than the longest run of backticks in the replacement, and at least three.
+  acceptance:
+  - A replacement containing a three-backtick block is wrapped in a fence of four or more backticks, in both places
+  - A replacement containing a four-backtick run gets five
+  - The opening and closing fences have the same length and the replacement text is unchanged
+  - Replacements with no backticks, or only inline code, are formatted exactly as today

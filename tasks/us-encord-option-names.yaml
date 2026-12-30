@@ -1,0 +1,33 @@
+setup:
+- uv venv -q --python 3.12 "$VENV"
+- uv pip install -q -p "$VENV/bin/python" -e ".[vision]" "pydantic==2.9.2" pytest pytest-cov pytest-env pytest-xdist "ruff>=0.6.9,<0.7"
+- uv venv -q --python 3.12 "$VENV-new"
+- uv pip install -q -p "$VENV-new/bin/python" -e ".[vision]" pytest pytest-cov pytest-env
+verify:
+- '"$VENV/bin/python" -m pytest -q --noconftest -p no:cacheprovider tests/test_ontology_model.py tests/test_vision.py'
+- '"$VENV-new/bin/python" -m pytest -q --noconftest -p no:cacheprovider tests/test_ontology_model.py tests/test_vision.py'
+- '"$VENV/bin/ruff" check encord_agents/core/ontology.py tests/test_ontology_model.py'
+- '"$VENV/bin/ruff" format --check encord_agents/core/ontology.py tests/test_ontology_model.py'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Only change encord_agents/core/ontology.py and tests/test_ontology_model.py. No new dependencies, and do not touch pyproject.toml or uv.lock.'
+- 'Make two commits: first the pydantic fix, then the option names fix, each with a conventional commit message such as "fix: ...".'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. The two environments are $VENV (pydantic 2.9.2, as in uv.lock) and $VENV-new (current pydantic); run the ontology tests in both.'
+- 'Names that work today must keep exactly the same field names in the JSON schema, because users have prompts and stored answers built on them.'
+- "tests/conftest.py needs an Encord key file that is not here, so run the two test files with --noconftest, as the verify lines do. Do not create any key. Six ontology tests fail on current pydantic before you start; that is problem 1."
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: encord-option-names
+  repo: encord-team/encord-agents
+  branch: main
+  type: bugfix
+  title: "OntologyDataModel saves the wrong checklist option when names differ only by a symbol, and fails on pydantic 2.11+"
+  description: >-
+    OntologyDataModel in encord_agents/core/ontology.py turns an ontology into a pydantic model for an LLM and turns the answer back into labels. Two problems. (1) create_radio_field() passes is_flat=is_flat to create_model(). From pydantic 2.11 a bare value there is read as a type, so every radio attribute raises PydanticSchemaGenerationError "Unable to generate pydantic-core schema for True". pyproject allows pydantic up to 3, and uv.lock has 2.9.2, so the test suite does not see it. create_objects_model() already passes (ClassVar[bool], is_flat). (2) Field names come from safe_key(), which drops every symbol, so different names can give the same key. For a checklist with options "A+", "A-", "B" the first two share the key "A", so the model has two fields for three options, and set_answer() pairs options with values by position (zip), so everything after the clash shifts: an answer that ticks "B" is saved as "A-", with no error. "<5" and "5", or "C" and "C++", do the same. Names that start with a symbol, such as "> 50", give a key with a leading underscore, which pydantic refuses, and a name with only symbols gives an empty key. The same clash loses fields when two attributes or two classifications are called, for example, "Notes" and "Notes?", because the fields are collected with dict(), and a flat radio or flat object list with clashing names maps an answer to the wrong option or cannot be chosen.
+  acceptance:
+  - With current pydantic, radio attributes (flat and nested) and objects build and parse
+  - For a checklist with options A+, A-, B, ticking each one alone gives exactly that option, and all three appear in the schema
+  - The same holds for flat radio options and flat objects whose names differ only by symbols
+  - Options such as "> 50" and "< 50", and "+" and "-", build and parse
+  - Two classifications named "Notes" and "Notes?" both appear in the schema and both come back as labels
+  - Field names for ontologies without clashes are unchanged

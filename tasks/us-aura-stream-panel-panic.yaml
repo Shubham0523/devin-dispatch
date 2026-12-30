@@ -1,0 +1,27 @@
+setup:
+- cargo test -p aura-cli --no-default-features --lib --no-run
+verify:
+- cargo fmt --all -- --check
+- cargo test -p aura-cli --no-default-features --lib
+- cargo clippy -p aura-cli --no-default-features --lib --tests -- -D warnings
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Read CONTRIBUTING.md first. Conventional commit, subject entirely lowercase, under 72 characters, no full stop at the end, for example "fix(cli): ...". Comment the why, not the what.'
+- 'Only change crates/aura-cli/src/ui/stream_panel.rs, plus crates/aura-cli/src/ui/text.rs only if a shared helper really belongs there. No new dependencies; unicode-width and unicode-segmentation are already used in that crate.'
+- 'cmake is not installed here, so build only with -p aura-cli --no-default-features. Do not try to build the server or the whole workspace.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Keep the output for ASCII values exactly as today, including the single "…" character.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: aura-stream-panel-panic
+  repo: mezmo/aura
+  branch: nightly
+  type: bugfix
+  title: "Expanding an event with non-ASCII text in the SSE stream panel panics the CLI"
+  description: >-
+    The CLI's SSE stream panel shows an expanded event's fields, each cut to the terminal width. The cut is a byte slice: build_detail_lines() in crates/aura-cli/src/ui/stream_panel.rs does &sub_str[..max_val.saturating_sub(1)] and &val_str[..max_val.saturating_sub(1)], and both renderers do the same with &evt.data[..max_data.saturating_sub(1)]. When that byte falls inside a multi-byte character (an accent, an em dash, a curly quote, CJK text, an emoji), Rust panics with "byte index N is not a char boundary" and the CLI dies in the middle of a session. Tool results and agent text often contain such characters. The length test also compares bytes with columns, so a value that would fit is cut too early. Cut by display columns instead, on grapheme boundaries, the way truncate_with_ellipsis() in ui/text.rs already measures. truncate_to_width() in the same file has the related problem that it counts characters, not columns, so a line of double-width characters is wider than the terminal and wraps, which breaks the panel layout; fix it with the same helper.
+  acceptance:
+  - Expanding an event whose value has a multi-byte character at the cut point does not panic, for top-level values, nested values and unparsed data
+  - A cut value ends with one … and never takes more display columns than the space it is given
+  - A non-ASCII value that fits is shown whole
+  - truncate_to_width never returns more than max display columns and never splits a grapheme
+  - ASCII values are shown exactly as before
