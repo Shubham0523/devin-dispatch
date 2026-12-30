@@ -4,10 +4,15 @@ Every fix made with Patch & Prove that another project's maintainers merged, new
 every 15 minutes. Back to the [README](README.md).
 
 <!-- merged-prs:start -->
-**51 pull requests merged by other companies' maintainers** (as of 30 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
+**56 pull requests merged by other companies' maintainers** (as of 30 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
 
 | Project | What was fixed |
 |---|---|
+| [conductor-skills #35](https://github.com/conductor-oss/conductor-skills/pull/35) | fix: honor --include-tasks and --status in the fallback API script |
+| [ClawRouter #811](https://github.com/BlockRunAI/ClawRouter/pull/811) | fix(compression): keep the indentation of code in large requests |
+| [oumi #2877](https://github.com/oumi-ai/oumi/pull/2877) | Sample the remaining attributes when a combination names only some |
+| [apostrophe #5884](https://github.com/apostrophecms/apostrophe/pull/5884) | db-connect: return the right documents for $not and $nin on SQLite and PostgreSQL |
+| [media-elements #276](https://github.com/muxinc/media-elements/pull/276) | fix(spotify-audio-element): support intl- prefixed and embed src links |
 | [ktx #524](https://github.com/Kaelio/ktx/pull/524) | fix(ingest): import dbt percentile and sum_boolean measures as SQL that runs |
 | [slonik #847](https://github.com/gajus/slonik/pull/847) | fix: do not skip rows with NULL sort values in the connection loader |
 | [django-DefectDojo #17356](https://github.com/DefectDojo/django-DefectDojo/pull/17356) | fix(anchore_engine): describe only each finding's own package |

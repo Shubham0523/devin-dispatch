@@ -1,9 +1,49 @@
 {
  "author": "Shubham0523",
  "since": "2026-12-01",
- "merged_count": 51,
- "open_count": 142,
+ "merged_count": 56,
+ "open_count": 148,
  "merged": [
+  {
+   "repo": "conductor-oss/conductor-skills",
+   "number": 35,
+   "title": "fix: honor --include-tasks and --status in the fallback API script",
+   "url": "https://github.com/conductor-oss/conductor-skills/pull/35",
+   "created_at": "2026-12-23T18:40:12Z",
+   "merged_at": "2026-12-30T23:27:31Z"
+  },
+  {
+   "repo": "BlockRunAI/ClawRouter",
+   "number": 811,
+   "title": "fix(compression): keep the indentation of code in large requests",
+   "url": "https://github.com/BlockRunAI/ClawRouter/pull/811",
+   "created_at": "2026-12-29T10:15:46Z",
+   "merged_at": "2026-12-30T22:42:30Z"
+  },
+  {
+   "repo": "oumi-ai/oumi",
+   "number": 2877,
+   "title": "Sample the remaining attributes when a combination names only some",
+   "url": "https://github.com/oumi-ai/oumi/pull/2877",
+   "created_at": "2026-12-29T09:51:06Z",
+   "merged_at": "2026-12-30T22:08:23Z"
+  },
+  {
+   "repo": "apostrophecms/apostrophe",
+   "number": 5884,
+   "title": "db-connect: return the right documents for $not and $nin on SQLite and PostgreSQL",
+   "url": "https://github.com/apostrophecms/apostrophe/pull/5884",
+   "created_at": "2026-12-28T23:46:56Z",
+   "merged_at": "2026-12-30T19:13:50Z"
+  },
+  {
+   "repo": "muxinc/media-elements",
+   "number": 276,
+   "title": "fix(spotify-audio-element): support intl- prefixed and embed src links",
+   "url": "https://github.com/muxinc/media-elements/pull/276",
+   "created_at": "2026-12-24T07:48:10Z",
+   "merged_at": "2026-12-30T19:11:52Z"
+  },
   {
    "repo": "Kaelio/ktx",
    "number": 524,
@@ -415,6 +455,94 @@
  ],
  "open": [
   {
+   "repo": "encord-team/encord-agents",
+   "number": 222,
+   "title": "fix: ontology model picks the wrong option for similar names and fails on pydantic 2.11+",
+   "url": "https://github.com/encord-team/encord-agents/pull/222",
+   "created_at": "2026-12-30T21:32:52Z",
+   "merged_at": null
+  },
+  {
+   "repo": "mezmo/aura",
+   "number": 1094,
+   "title": "fix(cli): cut stream panel values by display width",
+   "url": "https://github.com/mezmo/aura/pull/1094",
+   "created_at": "2026-12-30T21:29:31Z",
+   "merged_at": null
+  },
+  {
+   "repo": "weave-os/checks",
+   "number": 25,
+   "title": "fix: keep suggestions whole when the replacement has a code fence",
+   "url": "https://github.com/weave-os/checks/pull/25",
+   "created_at": "2026-12-30T21:22:36Z",
+   "merged_at": null
+  },
+  {
+   "repo": "skyhook-io/radar",
+   "number": 3648,
+   "title": "fix(logs): end colours where the log line ends them",
+   "url": "https://github.com/skyhook-io/radar/pull/3648",
+   "created_at": "2026-12-30T21:10:14Z",
+   "merged_at": null
+  },
+  {
+   "repo": "ParadevAI/roster",
+   "number": 78,
+   "title": "fix(recurrence): keep a repeating task going when its hour is skipped in spring",
+   "url": "https://github.com/ParadevAI/roster/pull/78",
+   "created_at": "2026-12-30T21:06:29Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Thunder-Compute/thunder-sandbox",
+   "number": 77,
+   "title": "Read .dockerignore patterns the way Docker does",
+   "url": "https://github.com/Thunder-Compute/thunder-sandbox/pull/77",
+   "created_at": "2026-12-30T21:01:13Z",
+   "merged_at": null
+  },
+  {
+   "repo": "uxduckhq/uxduck-core",
+   "number": 9,
+   "title": "Read the vehicle's id from ArduPilot 4.7 logs",
+   "url": "https://github.com/uxduckhq/uxduck-core/pull/9",
+   "created_at": "2026-12-30T20:56:40Z",
+   "merged_at": null
+  },
+  {
+   "repo": "nessielabs/boring-orchestrator",
+   "number": 23,
+   "title": "fix(runs): let an agent run again after the server stops mid-run",
+   "url": "https://github.com/nessielabs/boring-orchestrator/pull/23",
+   "created_at": "2026-12-30T20:52:27Z",
+   "merged_at": null
+  },
+  {
+   "repo": "superserve-ai/superserve",
+   "number": 767,
+   "title": "fix(python-sdk): keep streamed output that contains U+0085, U+2028 or U+2029",
+   "url": "https://github.com/superserve-ai/superserve/pull/767",
+   "created_at": "2026-12-30T20:40:43Z",
+   "merged_at": null
+  },
+  {
+   "repo": "luminal-ai/luminal",
+   "number": 750,
+   "title": "Fix conv_nd on unbatched input with two or more spatial dims",
+   "url": "https://github.com/luminal-ai/luminal/pull/750",
+   "created_at": "2026-12-30T20:37:25Z",
+   "merged_at": null
+  },
+  {
+   "repo": "TerseAI/durable-actors",
+   "number": 770,
+   "title": "Import generated Python clients for actors that use Decimal",
+   "url": "https://github.com/TerseAI/durable-actors/pull/770",
+   "created_at": "2026-12-30T20:32:37Z",
+   "merged_at": null
+  },
+  {
    "repo": "spacesheep-dev/sessionpipe",
    "number": 420,
    "title": "skills: read multi-line descriptions and allowed-tools lists in SKILL.md",
@@ -575,14 +703,6 @@
    "merged_at": null
   },
   {
-   "repo": "BlockRunAI/ClawRouter",
-   "number": 811,
-   "title": "fix(compression): keep the indentation of code in large requests",
-   "url": "https://github.com/BlockRunAI/ClawRouter/pull/811",
-   "created_at": "2026-12-29T10:15:46Z",
-   "merged_at": null
-  },
-  {
    "repo": "Leeroo-AI/kapso",
    "number": 266,
    "title": "fix(data-engineering): a list column no longer leaves its table unmeasured",
@@ -596,14 +716,6 @@
    "title": "Keep the exact digits of numbers read from Postgres",
    "url": "https://github.com/reyzai/ramen/pull/64",
    "created_at": "2026-12-29T10:11:34Z",
-   "merged_at": null
-  },
-  {
-   "repo": "oumi-ai/oumi",
-   "number": 2877,
-   "title": "Sample the remaining attributes when a combination names only some",
-   "url": "https://github.com/oumi-ai/oumi/pull/2877",
-   "created_at": "2026-12-29T09:51:06Z",
    "merged_at": null
   },
   {
@@ -804,14 +916,6 @@
    "title": "Send every cookie when a route returns more than one",
    "url": "https://github.com/AnswerDotAI/fasthtml/pull/996",
    "created_at": "2026-12-28T23:59:55Z",
-   "merged_at": null
-  },
-  {
-   "repo": "apostrophecms/apostrophe",
-   "number": 5884,
-   "title": "db-connect: return the right documents for $not and $nin on SQLite and PostgreSQL",
-   "url": "https://github.com/apostrophecms/apostrophe/pull/5884",
-   "created_at": "2026-12-28T23:46:56Z",
    "merged_at": null
   },
   {
@@ -1079,14 +1183,6 @@
    "merged_at": null
   },
   {
-   "repo": "muxinc/media-elements",
-   "number": 276,
-   "title": "fix(spotify-audio-element): support intl- prefixed and embed src links",
-   "url": "https://github.com/muxinc/media-elements/pull/276",
-   "created_at": "2026-12-24T07:48:10Z",
-   "merged_at": null
-  },
-  {
    "repo": "run-llama/ExtractBench",
    "number": 296,
    "title": "Keep every digit of numeric match_by identity keys",
@@ -1132,14 +1228,6 @@
    "title": "fix(benchmarking): count failed batch requests separately from 200s",
    "url": "https://github.com/deepgram/self-hosted-resources/pull/211",
    "created_at": "2026-12-24T06:52:51Z",
-   "merged_at": null
-  },
-  {
-   "repo": "conductor-oss/conductor-skills",
-   "number": 35,
-   "title": "fix: honor --include-tasks and --status in the fallback API script",
-   "url": "https://github.com/conductor-oss/conductor-skills/pull/35",
-   "created_at": "2026-12-23T18:40:12Z",
    "merged_at": null
   },
   {
@@ -1551,5 +1639,5 @@
    "merged_at": null
   }
  ],
- "updated_at": "2026-12-30T18:27:22+00:00"
+ "updated_at": "2026-12-30T23:54:56+00:00"
 }
