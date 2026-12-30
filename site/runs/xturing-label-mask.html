@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fine-tuning ignores the label mask, so models also train on prompts and padding · Patch &amp; Prove</title>
+<meta name="claude:search" content="A run record from Patch &amp; Prove: an AI coding agent's attempt at a real open source bug, with the change it made, the test that fails before the fix and passes after, cost, time and the pull request. Light blue page with dark ink and a pink accent.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e4f4f9);--soft:light-dark(#3d5c68,#9fc3cf);--line:light-dark(#b6d9e5,#164252);--card:light-dark(#ffffff,#0b3040);--pink:#ff2e7e;--add:light-dark(#d7f5dc,#123d22);--del:light-dark(#fde0e4,#4a1b25)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit;text-decoration-color:var(--pink);text-underline-offset:3px}a:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}.wrap{max-width:1100px;margin:0 auto}
+h1,h2{font-family:"Space Grotesk",system-ui,sans-serif;font-weight:700;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,4vw,44px);max-width:28ch}h2{font-size:clamp(20px,2.4vw,26px);margin:32px 0 12px}
+.crumb{font-size:14px;color:var(--soft);margin-bottom:14px}
+.tag{display:inline-block;padding:4px 10px;border-radius:999px;font-size:14px;font-weight:600;background:var(--card)}
+.tag.good{background:#0f8a4b;color:#fff}.tag.bad{background:#c9263f;color:#fff}.tag.mid{background:var(--line)}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;background:var(--line);border-block:2px solid var(--line);margin-top:22px}
+.facts div{background:var(--bg);padding:14px 14px 14px 0}.facts strong{display:block;font-family:"Space Grotesk",sans-serif;font-size:24px}
+.facts span{color:var(--soft);font-size:14px}
+.box{background:var(--card);padding:16px 18px;border-radius:8px}.box p{margin:0 0 8px}.box ul{margin:0;padding-left:20px}
+pre{overflow-x:auto;background:var(--card);border-radius:8px;padding:12px 0;font:13px/1.45 ui-monospace,Menlo,monospace;margin:0}
+pre span{display:block;padding:0 14px;white-space:pre}pre .a{background:var(--add)}pre .d{background:var(--del)}pre .h{color:var(--soft)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}th{font-size:13px;color:var(--soft)}
+td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
+@media(max-width:700px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 12px}}</style></head><body>
+<main class="band"><div class="wrap"><p class="crumb"><a href="../index.html">Patch &amp; Prove</a> · <a href="../runs/index.html">All runs</a></p>
+<p><span class="tag mid">Agent stopped and asked for a person</span></p>
+<h1>Fine-tuning ignores the label mask, so models also train on prompts and padding</h1>
+<p class="muted"><a href="https://github.com/stochasticai/xTuring">stochasticai/xTuring</a> · 2026-12-29 · claude-code</p>
+<div class="facts"><div><strong>Not run</strong><span>proven by a fail-then-pass test</span></div>
+<div><strong>$0.74</strong><span>cost</span></div><div><strong>2 min</strong><span>time</span></div>
+<div><strong>no change</strong><span>what changed</span></div></div>
+<h2>Proof</h2><div class="box"><p class="muted">The proof check did not run for this one.</p></div>
+<h2>What the agent said</h2><div class="box"><p>Nothing was changed or committed. Importing PyTorch crashes in this sandbox (exit code 134, &#x27;bad err=11 in Xbyak::Error&#x27;), so neither the baseline tests nor any new failing test could run. The fix needs failing tests first and an old-versus-new comparison, so I stopped instead of writing code I couldn&#x27;t run. I identified the faults to fix: the label_mask/label_masks key mismatch, the mask not being shifted, the TextDataCollator input_ids += bug, padding-side handling in all three collators, and a guard so an empty mask gives a loss of 0 instead of NaN.</p><p><b>The agent's own warnings:</b></p><ul><li>Importing torch in the task venv aborts inside the sandbox (&#x27;bad err=11 in Xbyak::Error&#x27;, exit code 134), probably because the sandbox blocks the executable memory that PyTorch&#x27;s CPU backend generates at load time. No test can run, including the verify command.</li><li>A retry with DNNL_MAX_CPU_ISA=DEFAULT ATEN_CPU_CAPABILITY=default needed approval, which this non-interactive session can&#x27;t get, and turning off the sandbox isn&#x27;t allowed here.</li><li>To unblock, allow PyTorch to load in the sandbox (approve the env-var command or allow executable memory for the venv&#x27;s Python), or run the tests outside the sandbox.</li><li>Pre-commit hooks (isort, black, autoflake, absolufy-imports, gitlint) were not run because there are no changes.</li></ul></div>
+
+<h2>The change</h2><p class="muted">The change was not saved with this run.</p>
+<p><a href="https://github.com/Shubham0523/patch-and-prove/blob/main/pilot/us-xturing-label-mask-claude-code/REVIEW.md">Read the written review of this run</a>.</p>
+</div></main></body></html>

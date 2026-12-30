@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bug hunt: traceloop/openllmetry · Patch &amp; Prove</title>
+<meta name="claude:search" content="A run record from Patch &amp; Prove: an AI coding agent's attempt at a real open source bug, with the change it made, the test that fails before the fix and passes after, cost, time and the pull request. Light blue page with dark ink and a pink accent.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e4f4f9);--soft:light-dark(#3d5c68,#9fc3cf);--line:light-dark(#b6d9e5,#164252);--card:light-dark(#ffffff,#0b3040);--pink:#ff2e7e;--add:light-dark(#d7f5dc,#123d22);--del:light-dark(#fde0e4,#4a1b25)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit;text-decoration-color:var(--pink);text-underline-offset:3px}a:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}.wrap{max-width:1100px;margin:0 auto}
+h1,h2{font-family:"Space Grotesk",system-ui,sans-serif;font-weight:700;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,4vw,44px);max-width:28ch}h2{font-size:clamp(20px,2.4vw,26px);margin:32px 0 12px}
+.crumb{font-size:14px;color:var(--soft);margin-bottom:14px}
+.tag{display:inline-block;padding:4px 10px;border-radius:999px;font-size:14px;font-weight:600;background:var(--card)}
+.tag.good{background:#0f8a4b;color:#fff}.tag.bad{background:#c9263f;color:#fff}.tag.mid{background:var(--line)}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;background:var(--line);border-block:2px solid var(--line);margin-top:22px}
+.facts div{background:var(--bg);padding:14px 14px 14px 0}.facts strong{display:block;font-family:"Space Grotesk",sans-serif;font-size:24px}
+.facts span{color:var(--soft);font-size:14px}
+.box{background:var(--card);padding:16px 18px;border-radius:8px}.box p{margin:0 0 8px}.box ul{margin:0;padding-left:20px}
+pre{overflow-x:auto;background:var(--card);border-radius:8px;padding:12px 0;font:13px/1.45 ui-monospace,Menlo,monospace;margin:0}
+pre span{display:block;padding:0 14px;white-space:pre}pre .a{background:var(--add)}pre .d{background:var(--del)}pre .h{color:var(--soft)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}th{font-size:13px;color:var(--soft)}
+td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
+@media(max-width:700px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 12px}}</style></head><body>
+<main class="band"><div class="wrap"><p class="crumb"><a href="../index.html">Patch &amp; Prove</a> · <a href="../runs/index.html">All runs</a></p>
+<p><span class="tag good">Passed the tool&#x27;s check</span></p>
+<h1>Bug hunt: traceloop/openllmetry</h1>
+<p class="muted"><a href="https://github.com/traceloop/openllmetry">traceloop/openllmetry</a> · 2026-12-10 · claude-code</p>
+<div class="facts"><div><strong>Yes</strong><span>proven by a fail-then-pass test</span></div>
+<div><strong>$0.64</strong><span>cost</span></div><div><strong>7 min</strong><span>time</span></div>
+<div><strong>2 files changed, 32 insertions(+)</strong><span>what changed</span></div></div>
+<h2>Proof</h2><div class="box"><p>These tests fail on the old code and pass with the change. The tool ran them itself.</p><ul><li><code>tests/test_fetcher.py::test_polling_survives_connection_error</code></li></ul></div>
+<h2>What the agent said</h2><div class="box"><p>Bug: with `traceloop_sync_enabled=True`, one `requests` ConnectionError (DNS failure, reset, dropped connection) during background polling killed the thread, because `thread_func` caught only `RetryError` and `fetch_url` retries only HTTP 5xx. Prompts and the content-tracing allow list then stayed stale until the process restarted. I added a 2-line fix in `traceloop/sdk/fetcher.py` that logs a warning and retries on the next poll, committed locally as 7b84f7e20 (not pushed).
+
+Failing test: `tests/test_fetcher.py::test_polling_survives_connection_error` failed on the base code with the uncaught ConnectionError and passes with the fix. It simulates the network error with a mock, so no live service or provider was called.
+
+Tests run: `python -m pytest tests/` in packages/traceloop-sdk, using the preinstalled venv, gave 498 passed before and 499 passed after; `python -m ruff check .` was clean. At exit the suite tried to export metrics to api.traceloop.dev, which the sandbox blocked; the tests still passed.
+
+Not fixed (for the reviewer):
+1. Other non-5xx HTTP errors during polling, such as 429 or 401, should still end the thread (from reading the code, not tested). Whether to keep polling on those is a maintainer decision, so I left it. The existing deliberate stop after repeated 5xx errors is unchanged.
+2. In `prompts/client.py`, multimodal text parts are validated by parsing the whole list&#x27;s string form instead of `content.text`. A probe showed that a valid Jinja template mixing double and single quotes raises `TemplateSyntaxError` this way. It is a separate, narrower bug and worth its own PR.</p><p class="muted">The agent&#x27;s own word on its tests matched what the tool saw.</p></div>
+
+<h2>The change</h2><pre><span class="h">diff --git a/packages/traceloop-sdk/tests/test_fetcher.py b/packages/traceloop-sdk/tests/test_fetcher.py</span><span class="">new file mode 100644</span><span class="h">index 000000000..13c22d500</span><span class="h">--- /dev/null</span><span class="h">+++ b/packages/traceloop-sdk/tests/test_fetcher.py</span><span class="h">@@ -0,0 +1,30 @@</span><span class="a">+from threading import Event</span><span class="a">+from unittest.mock import MagicMock, patch</span><span class="a">+</span><span class="a">+import requests</span><span class="a">+from traceloop.sdk.fetcher import thread_func</span><span class="a">+</span><span class="a">+</span><span class="a">+def test_polling_survives_connection_error():</span><span class="a">+    stop_polling_event = Event()</span><span class="a">+    prompt_registry = MagicMock()</span><span class="a">+    content_allow_list = MagicMock()</span><span class="a">+    content_allow_list.load.side_effect = lambda _: stop_polling_event.set()</span><span class="a">+    response = MagicMock(status_code=200)</span><span class="a">+    response.json.return_value = {&quot;prompts&quot;: []}</span><span class="a">+</span><span class="a">+    with patch(</span><span class="a">+        &quot;traceloop.sdk.fetcher.requests.get&quot;,</span><span class="a">+        side_effect=[requests.exceptions.ConnectionError(&quot;reset&quot;), response, response],</span><span class="a">+    ):</span><span class="a">+        thread_func(</span><span class="a">+            prompt_registry,</span><span class="a">+            content_allow_list,</span><span class="a">+            &quot;https://api.traceloop.example&quot;,</span><span class="a">+            &quot;api-key&quot;,</span><span class="a">+            stop_polling_event,</span><span class="a">+            seconds_interval=0,</span><span class="a">+        )</span><span class="a">+</span><span class="a">+    prompt_registry.load.assert_called_once_with({&quot;prompts&quot;: []})</span><span class="a">+    content_allow_list.load.assert_called_once_with({&quot;prompts&quot;: []})</span><span class="h">diff --git a/packages/traceloop-sdk/traceloop/sdk/fetcher.py b/packages/traceloop-sdk/traceloop/sdk/fetcher.py</span><span class="h">index 0abc413e5..b81933c9b 100644</span><span class="h">--- a/packages/traceloop-sdk/traceloop/sdk/fetcher.py</span><span class="h">+++ b/packages/traceloop-sdk/traceloop/sdk/fetcher.py</span><span class="h">@@ -142,6 +142,8 @@ def thread_func(</span><span class="">         except RetryError:</span><span class="">             logging.error(&quot;Request failed after retries : stopped polling&quot;)</span><span class="">             break</span><span class="a">+        except requests.exceptions.ConnectionError as e:</span><span class="a">+            logging.warning(&quot;Request failed, retrying on next poll: %s&quot;, e)</span><span class=""> </span><span class="">         time.sleep(seconds_interval)</span><span class=""> </span></pre>
+<p><a href="https://github.com/Shubham0523/patch-and-prove/blob/main/pilot/yc-openllmetry-audit-claude-code/REVIEW.md">Read the written review of this run</a>.</p>
+</div></main></body></html>

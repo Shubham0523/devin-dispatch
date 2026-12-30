@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from . import runs_site
 from .report import SUCCESS, _agent, summarise, track_logs
 
 REPO = "https://github.com/Shubham0523/patch-and-prove"
@@ -48,7 +49,9 @@ def _days(merged: list[dict[str, Any]]) -> list[tuple[date, int]]:
     return out
 
 
-def build(prs: dict[str, Any], notes: dict[str, dict[str, str]], stats: dict[str, Any]) -> str:
+def build(prs: dict[str, Any], notes: dict[str, dict[str, str]], stats: dict[str, Any],
+          run_links: dict[str, str] | None = None) -> str:
+    run_links = run_links or {}
     merged = prs["merged"]
     days = _days(merged)
     top = max((n for _, n in days), default=1) or 1
@@ -64,7 +67,8 @@ def build(prs: dict[str, Any], notes: dict[str, dict[str, str]], stats: dict[str
     rows = "".join(
         f'<tr><td><a href="{e(r["url"])}">{e(notes.get(r["url"], {}).get("label") or r["repo"].split("/")[1] + " #" + str(r["number"]))}</a></td>'
         f'<td>{e(notes.get(r["url"], {}).get("note") or r["title"])}</td>'
-        f'<td>{datetime.fromisoformat(r["merged_at"].replace("Z", "+00:00")):%d %b}</td></tr>'
+        f'<td>{datetime.fromisoformat(r["merged_at"].replace("Z", "+00:00")):%d %b}</td>'
+        f'<td>{(chr(60) + "a href=" + chr(34) + e(run_links[runs_site.norm(r["url"])]) + chr(34) + chr(62) + "See the run" + chr(60) + "/a" + chr(62)) if runs_site.norm(r["url"]) in run_links else ""}</td></tr>'
         for r in merged)
     s = stats
     pct = lambda a, b: f"{round(100 * a / b)}%" if b else "n/a"
@@ -146,7 +150,8 @@ footer{{font-size:14px;color:var(--soft)}}
 </div></section>
 <section class="band dark"><div class="wrap"><h2>How each fix is checked</h2><ol class="steps">{step_html}</ol></div></section>
 <section class="band"><div class="wrap"><h2>Every merged fix</h2>
-<div class="scroll"><table class="stack"><thead><tr><th>Project</th><th>What was fixed</th><th>Merged</th></tr></thead><tbody>{rows}</tbody></table></div>
+<p class="note" style="margin:0 0 16px">Each run has its own page with the change and the test that proves it. <a href="runs/index.html">See every run</a>.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Project</th><th>What was fixed</th><th>Merged</th><th>Proof</th></tr></thead><tbody>{rows}</tbody></table></div>
 </div></section>
 <footer class="band" style="padding-top:0"><div class="wrap">Updated {updated:%d %b %Y, %H:%M} UTC from GitHub, every 15 minutes. Code and every run's record: <a href="{REPO}">Patch &amp; Prove on GitHub</a>.</div></footer>
 </body></html>
@@ -161,11 +166,20 @@ def main(argv: list[str] | None = None) -> int:
     prs = json.loads((a.root / "data/prs.json").read_text())
     notes_path = a.root / "data/pr-notes.json"
     notes = json.loads(notes_path.read_text()) if notes_path.exists() else {}
-    page = build(prs, notes, run_stats(track_logs(a.root / "pilot")))
+    rows = track_logs(a.root / "pilot")
+    pages, links = runs_site.build_all(rows, a.root / "pilot", {r["url"] for r in prs["merged"]})
+    page = build(prs, notes, run_stats(rows), links)
     out = a.root / a.out
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page)
-    print(f"wrote {out}")
+    runs_dir = out.parent / "runs"
+    runs_dir.mkdir(exist_ok=True)
+    for old in runs_dir.glob("*.html"):
+        if old.name not in pages:
+            old.unlink()
+    for name, html_text in pages.items():
+        (runs_dir / name).write_text(html_text)
+    print(f"wrote {out} and {len(pages) - 1} run pages")
     return 0
 
 
