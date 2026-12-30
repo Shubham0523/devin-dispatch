@@ -1,0 +1,27 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts
+verify:
+- pnpm --filter @kaelio/ktx exec vitest run test/context/ingest/adapters/metricflow
+- pnpm --filter @kaelio/ktx run type-check
+- pnpm run dead-code:biome
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Change only files in packages/cli/src/context/ingest/adapters/metricflow and their tests in packages/cli/test/context/ingest/adapters/metricflow. Do not change the Python semantic layer.
+- 'Follow AGENTS.md: no "as unknown as", comments of 1-3 lines only where the code cannot show it, one implementation per capability (the measure expression is built in two places today; build it in one), no dead code, remove what the change makes obsolete.'
+- 'Prove it first. Update the tests that assert the broken output and write failing tests for the SQL expression that ends up in the imported source, then make the smallest change that passes. No new dependencies.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: ktx-dbt-aggregations
+  repo: Kaelio/ktx
+  type: bugfix
+  title: "dbt measures with agg percentile or sum_boolean are imported as SQL that fails"
+  description: >-
+    In packages/cli/src/context/ingest/adapters/metricflow, convertMeasure in deep-parse.ts stores a dbt measure with "agg: percentile" and a percentile other than 0.5 with aggregation 'none', and semantic-models.ts then writes the measure expression none(delivery_hours). Postgres answers "syntax error at or near (". The semantic layer already has percentile(column, p), and percentile_disc(p) within group (order by column) for a discrete percentile, both checked against Postgres. A percentile of 0.5 with use_discrete_percentile is imported as median, which is the continuous percentile. "agg: sum_boolean" is imported as sum(is_active), and Postgres answers "function sum(boolean) does not exist"; dbt itself writes SUM(CASE WHEN is_active THEN 1 ELSE 0 END).
+  acceptance:
+  - A percentile measure other than the median is imported as percentile(column, p), with the exact p from the YAML (0.999 stays 0.999), and no longer produces the "aggregation 'none'" warning
+  - use_discrete_percentile is imported as percentile_disc(p) within group (order by column), also for 0.5
+  - A continuous 0.5 percentile is still median(column)
+  - sum_boolean is imported as sum(case when column then 1 else 0 end), also when expr is a condition such as status = 'paid'
+  - A simple metric with a filter on such a measure keeps the same aggregation, its percentile and the filter
+  - All other aggregations give exactly the same expression as before
+  max_budget_usd: 2

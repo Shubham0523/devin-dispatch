@@ -1,0 +1,25 @@
+setup:
+- bun install --frozen-lockfile --ignore-scripts
+verify:
+- bun test packages/results/src/lib/cpu-fingerprint.test.ts packages/results/src/lib/system-specs.test.ts
+- bunx biome check packages/results/src/lib/cpu-fingerprint.ts packages/results/src/lib/cpu-fingerprint.test.ts
+- bun check
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Change only packages/results/src/lib/cpu-fingerprint.ts and packages/results/src/lib/cpu-fingerprint.test.ts. Do not touch the committed dataset, and do not touch resolveEpyc (an open pull request changes it).
+- 'Prove it first. Write failing tests next to the existing Xeon test, then make the smallest change that passes. No new dependencies.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: starsling-xeon-generation
+  repo: starslingdev/hpc-sandbox-benchmarks
+  type: bugfix
+  title: "Most Intel Xeon models get no CPU generation, including five found in the published dataset"
+  description: >-
+    resolveXeon in packages/results/src/lib/cpu-fingerprint.ts only knows four model numbers, matched case-sensitively, so resolveCpuMicroarch returns undefined for the rest. In data/dataset/runs, 120 host-hardware entries carry a full Xeon Scalable model name and no cpuMicroarch: "INTEL(R) XEON(R) GOLD 6526Y" (46), "INTEL(R) XEON(R) GOLD 6542Y" (34), "Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz" (26), "Intel(R) Xeon(R) Platinum 8175M CPU @ 2.50GHz" (12) and "Intel(R) Xeon(R) Platinum 8275CL CPU @ 3.00GHz" (2). The two Gold ones also fail the case-sensitive brand.includes("Xeon") gate. Like EPYC, the Xeon Scalable number names the generation: Bronze, Silver, Gold or Platinum followed by four digits, where the second digit is 1 for Skylake-SP (2017), 2 for Cascade Lake-SP (2019), 3 for Ice Lake-SP (2021), 4 for Sapphire Rapids (2023) and 5 for Emerald Rapids (2023). The exception is a third-generation number with an H in its suffix (8380H, 8376HL, 8321HC, 5318H), which is Cooper Lake (2020), not Ice Lake.
+  acceptance:
+  - The five models above resolve, in the exact spelling of the dataset, to Emerald Rapids, Emerald Rapids, Cascade Lake-SP, Skylake-SP and Cascade Lake-SP
+  - The four models known today (8488C, 8375C, 8358, 8370C) resolve to the same name and year as before
+  - A third-generation number with an H suffix resolves to Cooper Lake, and 8380 without it to Ice Lake-SP
+  - Brands without a Xeon Scalable tier and number, such as "Intel(R) Xeon(R) Processor @ 2.60GHz", "Intel(R) Xeon(R) CPU E5-2687W v4 @ 3.00GHz" and "Intel(R) Xeon(R) E-2386G CPU @ 3.50GHz", stay undefined
+  - Generation names match the ones CPU_GENERATIONS already uses where it has the generation
+  max_budget_usd: 2

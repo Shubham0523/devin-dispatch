@@ -1,0 +1,27 @@
+setup:
+- npm ci --ignore-scripts
+verify:
+- npx vitest run packages/skills
+- npm run typecheck
+- npx biome ci packages/skills
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch with git commit -s; a human reviews and submits it.
+- Change only packages/skills/src/format.ts, packages/skills/test/format.test.ts and one new changeset file in .changeset (patch for sessionpipe-skills; also for sessionpipe if the CLI bundles it, look at earlier changesets in git history).
+- 'The package has zero runtime dependencies and must keep it that way: no YAML library. Keep the parser small and linear in time, as its tests require.'
+- 'Every file under packages/*/src must stay at 100 % line, branch, function and statement coverage (CONTRIBUTING.md): no branch without a test, no unreachable code, no coverage ignore comments.'
+- 'Prove it first. Write failing tests next to the existing parseFrontmatter tests, then make the smallest change that passes.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: sessionpipe-frontmatter
+  repo: spacesheep-dev/sessionpipe
+  type: bugfix
+  title: "skills: a description over several lines is cut off and an allowed-tools list is lost when SKILL.md is read"
+  description: >-
+    parseFrontmatter in packages/skills/src/format.ts reads a scalar only from the line of its key. Valid YAML that skills in use rely on is misread. (1) A plain or quoted description that continues on indented lines keeps only its first line, with a stray opening quote when it is quoted, and each further line is reported as "frontmatter line N is not a key: value mapping". (2) A description whose text starts on the line after "description:" is read as empty, so "SKILL.md frontmatter missing description" is reported. (3) "allowed-tools:" followed by a block list of "- Read" lines, indented or not, is read as empty and every item is reported as a problem. Compared with a YAML library over 1,200 distinct SKILL.md files, 12 descriptions and 13 allowed-tools lists come out wrong.
+  acceptance:
+  - A plain scalar continued on indented lines, or starting on the line after its key, is folded into one line as YAML does (single line breaks become a space, blank lines become line breaks)
+  - A single or double quoted scalar that closes on a later line is read whole and unquoted, with a trailing comment after the closing quote ignored
+  - A block list, indented or at the key's own column, is read as its items joined with ", " (the shape "Read, Bash" already has), with quoted items unquoted
+  - None of these produce a problem; a line that really is not a mapping (at column 0, or an indented line under a key that already has a metadata mapping as today) still does
+  - Everything the existing tests cover reads exactly as before, including metadata, block scalars and the linear time test; an existing test that asserts an indented line after a complete plain value is a problem may be changed, since YAML reads that line as part of the value
+  max_budget_usd: 2

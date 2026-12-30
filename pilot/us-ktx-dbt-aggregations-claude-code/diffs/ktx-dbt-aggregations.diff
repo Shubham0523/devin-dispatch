@@ -1,0 +1,310 @@
+diff --git a/packages/cli/src/context/ingest/adapters/metricflow/deep-parse.ts b/packages/cli/src/context/ingest/adapters/metricflow/deep-parse.ts
+index 97ccaf5b..2b889b37 100644
+--- a/packages/cli/src/context/ingest/adapters/metricflow/deep-parse.ts
++++ b/packages/cli/src/context/ingest/adapters/metricflow/deep-parse.ts
+@@ -9,15 +9,18 @@ interface DimensionDefinition {
+   description?: string;
+ }
+ 
+-interface SimpleMeasureDefinition {
++type SimpleMeasureAggregation =
++  | { aggregation: 'sum' | 'sum_boolean' | 'count' | 'count_distinct' | 'avg' | 'min' | 'max' | 'median' }
++  | { aggregation: 'percentile' | 'percentile_disc'; percentile: number };
++
++type SimpleMeasureDefinition = {
+   type: 'simple';
+   name: string;
+   column: string;
+-  aggregation: 'sum' | 'count' | 'count_distinct' | 'avg' | 'min' | 'max' | 'median' | 'none';
+   label?: string;
+   description?: string;
+   filter?: string;
+-}
++} & SimpleMeasureAggregation;
+ 
+ type MeasureDefinition =
+   | SimpleMeasureDefinition
+@@ -167,9 +170,9 @@ export interface MetricFlowParseResult {
+ 
+ // ============ Aggregation Mapping ============
+ 
+-const AGG_MAP: Record<string, SimpleMeasureDefinition['aggregation'] | undefined> = {
++const AGG_MAP: Record<string, Exclude<SimpleMeasureAggregation, { percentile: number }>['aggregation'] | undefined> = {
+   sum: 'sum',
+-  sum_boolean: 'sum',
++  sum_boolean: 'sum_boolean',
+   count: 'count',
+   count_distinct: 'count_distinct',
+   average: 'avg',
+@@ -295,29 +298,20 @@ class MetricflowDeepParser {
+   private convertMeasure(m: MetricFlowMeasure, warnings: string[]): MeasureDefinition | null {
+     const column = m.expr ?? m.name;
+ 
+-    // Handle percentile: map p50 to median, others to none with inline SQL
+     if (m.agg === 'percentile') {
+-      const pct = m.agg_params?.percentile ?? 0.5;
+-      if (pct === 0.5) {
+-        return {
+-          type: 'simple' as const,
+-          name: m.name,
+-          column,
+-          aggregation: 'median',
+-          label: m.label ?? this.toTitleCase(m.name),
+-          description: m.description?.trim() || undefined,
+-        };
+-      }
+-      // Non-median percentile: store as 'none' with the percentile value in description
+-      const pctLabel = `p${Math.round(pct * 100)}`;
+-      warnings.push(`Measure '${m.name}': non-median percentile (${pctLabel}) stored with aggregation 'none'`);
++      const percentile = m.agg_params?.percentile ?? 0.5;
++      const discrete = m.agg_params?.use_discrete_percentile === true;
+       return {
+         type: 'simple' as const,
+         name: m.name,
+         column,
+-        aggregation: 'none',
+-        label: m.label ?? `${this.toTitleCase(m.name)} (${pctLabel})`,
+-        description: m.description?.trim() || `${pctLabel} of ${column}`,
++        ...(discrete
++          ? { aggregation: 'percentile_disc' as const, percentile }
++          : percentile === 0.5
++            ? { aggregation: 'median' as const }
++            : { aggregation: 'percentile' as const, percentile }),
++        label: m.label ?? this.toTitleCase(m.name),
++        description: m.description?.trim() || undefined,
+       };
+     }
+ 
+@@ -640,10 +634,8 @@ class MetricflowDeepParser {
+         if (filter && baseMeasure.type === 'simple') {
+           // Filtered metric: create a NEW measure (copy of base with metric's identity + filter)
+           this.putMeasure(model, {
+-            type: 'simple' as const,
++            ...baseMeasure,
+             name: metric.name,
+-            column: baseMeasure.column,
+-            aggregation: baseMeasure.aggregation,
+             label: metric.label ?? this.toTitleCase(metric.name),
+             description: metric.description?.trim() || baseMeasure.description,
+             filter,
+diff --git a/packages/cli/src/context/ingest/adapters/metricflow/semantic-models.ts b/packages/cli/src/context/ingest/adapters/metricflow/semantic-models.ts
+index e3d5e03e..41147986 100644
+--- a/packages/cli/src/context/ingest/adapters/metricflow/semantic-models.ts
++++ b/packages/cli/src/context/ingest/adapters/metricflow/semantic-models.ts
+@@ -25,6 +25,21 @@ export type MetricflowSemanticModelJoin = SemanticLayerSource['joins'][number];
+ export type MetricflowWritableSemanticLayerSource = Pick<SemanticLayerSource, 'name'> &
+   Partial<Omit<SemanticLayerSource, 'name'>>;
+ 
++type ParsedSimpleMeasure = Extract<ParsedSemanticModel['measures'][number], { type: 'simple' }>;
++
++function simpleMeasureExpr(measure: ParsedSimpleMeasure): string {
++  switch (measure.aggregation) {
++    case 'sum_boolean':
++      return `sum(case when ${measure.column} then 1 else 0 end)`;
++    case 'percentile':
++      return `percentile(${measure.column}, ${measure.percentile})`;
++    case 'percentile_disc':
++      return `percentile_disc(${measure.percentile}) within group (order by ${measure.column})`;
++    default:
++      return `${measure.aggregation}(${measure.column})`;
++  }
++}
++
+ /** @internal */
+ export function toKebabCaseMetricflowName(str: string): string {
+   return str
+@@ -48,7 +63,7 @@ export function mapSemanticModelToSource(model: ParsedSemanticModel, tableRef?:
+       if (m.type === 'simple') {
+         return {
+           name: m.name,
+-          expr: `${m.aggregation}(${m.column})`,
++          expr: simpleMeasureExpr(m),
+           ...(m.description ? { description: m.description } : {}),
+           ...(m.filter ? { filter: m.filter } : {}),
+         };
+@@ -185,7 +200,7 @@ function buildMetricflowMeasures(model: ParsedSemanticModel): SemanticLayerSourc
+     if (measure.type === 'simple') {
+       return {
+         name: measure.name,
+-        expr: `${measure.aggregation}(${measure.column})`,
++        expr: simpleMeasureExpr(measure),
+         ...(measure.description ? { description: measure.description } : {}),
+         ...(measure.filter ? { filter: measure.filter } : {}),
+       };
+diff --git a/packages/cli/test/context/ingest/adapters/metricflow/deep-parse.test.ts b/packages/cli/test/context/ingest/adapters/metricflow/deep-parse.test.ts
+index eb82240e..de9789b5 100644
+--- a/packages/cli/test/context/ingest/adapters/metricflow/deep-parse.test.ts
++++ b/packages/cli/test/context/ingest/adapters/metricflow/deep-parse.test.ts
+@@ -1,5 +1,6 @@
+ import { beforeEach, describe, expect, it } from 'vitest';
+ import { parseMetricflowFiles, translateMetricflowJinjaFilter } from '../../../../../src/context/ingest/adapters/metricflow/deep-parse.js';
++import { mapSemanticModelToSource } from '../../../../../src/context/ingest/adapters/metricflow/semantic-models.js';
+ 
+ function yaml(strings: TemplateStringsArray, ...values: unknown[]): string {
+   return String.raw(strings, ...values);
+@@ -195,70 +196,97 @@ semantic_models:
+       ]);
+     });
+ 
+-    it('maps sum_boolean to sum', () => {
+-      const result = parseOne(yaml`
+-semantic_models:
+-  - name: users
+-    model: ref('users')
++    function importedMeasureExprs(measuresYaml: string, metricsYaml = ''): Record<string, string> {
++      const result = parseOne(`semantic_models:
++  - name: orders
++    model: ref('orders')
+     dimensions: []
+     measures:
+-      - name: active_users
++${measuresYaml}
++${metricsYaml}`);
++      const source = mapSemanticModelToSource(result.semanticModels[0]);
++      return Object.fromEntries(source.measures.map((m) => [m.name, m.expr]));
++    }
++
++    it('imports sum_boolean as a sum of a case expression', () => {
++      expect(
++        importedMeasureExprs(`      - name: active_users
+         agg: sum_boolean
+         expr: is_active
+-`,
+-      );
+-
+-      const m = result.semanticModels[0].measures[0];
+-      expect(m.type).toBe('simple');
+-      if (m.type === 'simple') {
+-        expect(m.aggregation).toBe('sum');
+-      }
++      - name: paid_orders
++        agg: sum_boolean
++        expr: status = 'paid'`),
++      ).toEqual({
++        active_users: 'sum(case when is_active then 1 else 0 end)',
++        paid_orders: "sum(case when status = 'paid' then 1 else 0 end)",
++      });
+     });
+ 
+-    it('maps percentile p50 to median', () => {
+-      const result = parseOne(yaml`
+-semantic_models:
+-  - name: orders
+-    model: ref('orders')
+-    dimensions: []
+-    measures:
+-      - name: median_delivery_time
++    it('imports percentiles with the exact percentile from the YAML', () => {
++      expect(
++        importedMeasureExprs(`      - name: median_delivery_time
+         agg: percentile
+         expr: delivery_hours
+         agg_params:
+           percentile: 0.5
+-`,
+-      );
+-
+-      const m = result.semanticModels[0].measures[0];
+-      expect(m.type).toBe('simple');
+-      if (m.type === 'simple') {
+-        expect(m.aggregation).toBe('median');
+-        expect(m.column).toBe('delivery_hours');
+-      }
+-    });
+-
+-    it('maps percentile p95 to none with label', () => {
+-      const result = parseOne(yaml`
+-semantic_models:
+-  - name: orders
+-    model: ref('orders')
+-    dimensions: []
+-    measures:
+       - name: p95_delivery_time
+         agg: percentile
+         expr: delivery_hours
+         agg_params:
+           percentile: 0.95
+-`,
+-      );
++      - name: p999_delivery_time
++        agg: percentile
++        expr: delivery_hours
++        agg_params:
++          percentile: 0.999
++      - name: discrete_median
++        agg: percentile
++        expr: delivery_hours
++        agg_params:
++          percentile: 0.5
++          use_discrete_percentile: true
++      - name: discrete_p90
++        agg: percentile
++        expr: delivery_hours
++        agg_params:
++          percentile: 0.9
++          use_discrete_percentile: true`),
++      ).toEqual({
++        median_delivery_time: 'median(delivery_hours)',
++        p95_delivery_time: 'percentile(delivery_hours, 0.95)',
++        p999_delivery_time: 'percentile(delivery_hours, 0.999)',
++        discrete_median: 'percentile_disc(0.5) within group (order by delivery_hours)',
++        discrete_p90: 'percentile_disc(0.9) within group (order by delivery_hours)',
++      });
++    });
+ 
+-      const m = result.semanticModels[0].measures[0];
+-      expect(m.type).toBe('simple');
+-      if (m.type === 'simple') {
+-        expect(m.aggregation).toBe('none');
+-        expect(m.label).toBe('P95 Delivery Time (p95)');
+-      }
++    it('keeps the aggregation of a percentile or sum_boolean measure in a filtered simple metric', () => {
++      expect(
++        importedMeasureExprs(
++          `      - name: p95_delivery_time
++        agg: percentile
++        expr: delivery_hours
++        agg_params:
++          percentile: 0.95
++      - name: active_users
++        agg: sum_boolean
++        expr: is_active`,
++          `metrics:
++  - name: web_p95_delivery_time
++    type: simple
++    type_params:
++      measure: p95_delivery_time
++    filter: "{{ Dimension('orders__channel') }} = 'web'"
++  - name: web_active_users
++    type: simple
++    type_params:
++      measure: active_users
++    filter: "{{ Dimension('orders__channel') }} = 'web'"`,
++        ),
++      ).toMatchObject({
++        web_p95_delivery_time: 'percentile(delivery_hours, 0.95)',
++        web_active_users: 'sum(case when is_active then 1 else 0 end)',
++      });
+     });
+ 
+     it('skips unsupported aggregation types', () => {
+@@ -1512,7 +1540,7 @@ metrics:
+       expect(result.warnings[0]).toContain('signup_conversion');
+     });
+ 
+-    it('collects warning for non-median percentile', () => {
++    it('imports a non-median percentile without warnings', () => {
+       const result = parseOne(yaml`
+ semantic_models:
+   - name: orders
+@@ -1527,9 +1555,7 @@ semantic_models:
+ `,
+       );
+ 
+-      expect(result.warnings).toHaveLength(1);
+-      expect(result.warnings[0]).toContain("aggregation 'none'");
+-      expect(result.warnings[0]).toContain('p95');
++      expect(result.warnings).toEqual([]);
+     });
+ 
+     it('collects warning for unparseable YAML', () => {
