@@ -4,10 +4,12 @@ Every fix made with Patch & Prove that another project's maintainers merged, new
 every 15 minutes. Back to the [README](README.md).
 
 <!-- merged-prs:start -->
-**49 pull requests merged by other companies' maintainers** (as of 29 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
+**51 pull requests merged by other companies' maintainers** (as of 30 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
 
 | Project | What was fixed |
 |---|---|
+| [ktx #524](https://github.com/Kaelio/ktx/pull/524) | fix(ingest): import dbt percentile and sum_boolean measures as SQL that runs |
+| [slonik #847](https://github.com/gajus/slonik/pull/847) | fix: do not skip rows with NULL sort values in the connection loader |
 | [django-DefectDojo #17356](https://github.com/DefectDojo/django-DefectDojo/pull/17356) | fix(anchore_engine): describe only each finding's own package |
 | [semantic-router #936](https://github.com/aurelio-labs/semantic-router/pull/936) | fix: truncate long texts containing special tokens |
 | [pyld #419](https://github.com/digitalbazaar/pyld/pull/419) | Fix compact() crash on node references in @id maps |

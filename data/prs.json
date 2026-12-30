@@ -1,9 +1,25 @@
 {
  "author": "Shubham0523",
  "since": "2026-12-01",
- "merged_count": 49,
- "open_count": 141,
+ "merged_count": 51,
+ "open_count": 142,
  "merged": [
+  {
+   "repo": "Kaelio/ktx",
+   "number": 524,
+   "title": "fix(ingest): import dbt percentile and sum_boolean measures as SQL that runs",
+   "url": "https://github.com/Kaelio/ktx/pull/524",
+   "created_at": "2026-12-30T17:23:24Z",
+   "merged_at": "2026-12-30T17:39:49Z"
+  },
+  {
+   "repo": "gajus/slonik",
+   "number": 847,
+   "title": "fix: do not skip rows with NULL sort values in the connection loader",
+   "url": "https://github.com/gajus/slonik/pull/847",
+   "created_at": "2026-12-28T23:48:39Z",
+   "merged_at": "2026-12-30T11:35:52Z"
+  },
   {
    "repo": "DefectDojo/django-DefectDojo",
    "number": 17356,
@@ -399,6 +415,22 @@
  ],
  "open": [
   {
+   "repo": "spacesheep-dev/sessionpipe",
+   "number": 420,
+   "title": "skills: read multi-line descriptions and allowed-tools lists in SKILL.md",
+   "url": "https://github.com/spacesheep-dev/sessionpipe/pull/420",
+   "created_at": "2026-12-30T17:33:27Z",
+   "merged_at": null
+  },
+  {
+   "repo": "starslingdev/hpc-sandbox-benchmarks",
+   "number": 810,
+   "title": "fix(results): resolve the Xeon Scalable generation from the model number",
+   "url": "https://github.com/starslingdev/hpc-sandbox-benchmarks/pull/810",
+   "created_at": "2026-12-30T17:33:01Z",
+   "merged_at": null
+  },
+  {
    "repo": "confluentinc/confluent-kafka-python",
    "number": 2492,
    "title": "Fix CEL isUri and isUriRef rejecting valid values",
@@ -772,14 +804,6 @@
    "title": "Send every cookie when a route returns more than one",
    "url": "https://github.com/AnswerDotAI/fasthtml/pull/996",
    "created_at": "2026-12-28T23:59:55Z",
-   "merged_at": null
-  },
-  {
-   "repo": "gajus/slonik",
-   "number": 847,
-   "title": "fix: do not skip rows with NULL sort values in the connection loader",
-   "url": "https://github.com/gajus/slonik/pull/847",
-   "created_at": "2026-12-28T23:48:39Z",
    "merged_at": null
   },
   {
@@ -1527,5 +1551,5 @@
    "merged_at": null
   }
  ],
- "updated_at": "2026-12-29T22:47:56+00:00"
+ "updated_at": "2026-12-30T18:27:22+00:00"
 }

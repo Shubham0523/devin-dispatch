@@ -13,11 +13,11 @@ This project was called devin-dispatch until 29 December 2026.
 ## Results
 
 <!-- merged-prs:start -->
-- **49 pull requests merged** by the maintainers of 41 projects (as of 29 December 2026)
-- **87%** of 198 runs passed the project's own tests, run by the tool, not the agent
-- **150 of 161** checked fixes came with a test that fails before the fix and passes after
+- **51 pull requests merged** by the maintainers of 43 projects (as of 30 December 2026)
+- **88%** of 201 runs passed the project's own tests, run by the tool, not the agent
+- **153 of 164** checked fixes came with a test that fails before the fix and passes after
 - **$0.88** typical cost of one run, about 4 minutes
-- The agent said "tests pass" when they didn't in 3 of 175 checked runs, and was too cautious in 34. That is why the tool checks for itself.
+- The agent said "tests pass" when they didn't in 3 of 178 checked runs, and was too cautious in 35. That is why the tool checks for itself.
 
 A few of the merged fixes:
 
@@ -29,7 +29,7 @@ A few of the merged fixes:
 | [LanceDB #5860](https://github.com/lancedb/lancedb/pull/5860) | Adding a second search filter silently changed how the first one was applied |
 | [PostHog Python #1386](https://github.com/PostHog/posthog-python/pull/1386) | An event was lost if it contained a NumPy number, such as a pandas total |
 
-[See all 49 merged pull requests](MERGED_PRS.md), or the [live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01).
+[See all 51 merged pull requests](MERGED_PRS.md), or the [live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01).
 <!-- merged-prs:end -->
 
 These numbers and the list update themselves every 15 minutes from GitHub and the run records in [`pilot/`](pilot). More fixes are [waiting for review](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Aopen+created%3A%3E%3D2026-12-01).
