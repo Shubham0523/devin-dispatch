@@ -1,0 +1,118 @@
+diff --git a/py/tests/image_context_test.py b/py/tests/image_context_test.py
+index 88fd473..2b82f4d 100644
+--- a/py/tests/image_context_test.py
++++ b/py/tests/image_context_test.py
+@@ -10,7 +10,9 @@ import tarfile
+ import tempfile
+ import time
+ import unittest
++from collections.abc import Iterator
+ from pathlib import Path
++from typing import Any
+ from unittest import mock
+ 
+ from thunder_sandbox import image as image_module
+@@ -94,6 +96,59 @@ class DirectoryTest(ContextTestCase):
+         self.assertLess(names.index("a/b"), names.index("a/b/c.txt"))
+ 
+ 
++class IgnorePatternTest(ContextTestCase):
++    def write(self, *names: str) -> None:
++        for name in names:
++            path = self.root / name
++            path.parent.mkdir(parents=True, exist_ok=True)
++            path.write_text(name)
++
++    def test_a_pattern_is_cleaned_as_docker_cleans_it(self) -> None:
++        self.write(".env", "node_modules/a.js", "build/out/x", "app/main.py")
++        (self.root / ".dockerignore").write_text(
++            "./.env\n./node_modules\nbuild//out\napp/../.env\n*\n!./app\n!Dockerfile\n"
++        )
++        members = self.members()
++        for name in (".env", "node_modules", "node_modules/a.js", "build/out/x"):
++            with self.subTest(name=name):
++                self.assertNotIn(name, members)
++        self.assertIn("app", members)
++        self.assertIn("app/main.py", members)
++
++    def test_a_wildcard_exception_enters_excluded_directories(self) -> None:
++        self.write("app/x.py", "app/sub/y.py", "app/data.bin")
++        (self.root / ".dockerignore").write_text("*\n!**/*.py\n")
++        members = self.members()
++        self.assertIn("app/x.py", members)
++        self.assertIn("app/sub/y.py", members)
++        self.assertNotIn("app/data.bin", members)
++        self.assertNotIn("app", members)
++
++    def test_an_exception_starting_with_a_wildcard_reaches_a_nested_file(self) -> None:
++        self.write("app/requirements.txt", "app/other.txt")
++        (self.root / ".dockerignore").write_text("*\n!*/requirements.txt\n")
++        members = self.members()
++        self.assertIn("app/requirements.txt", members)
++        self.assertNotIn("app/other.txt", members)
++
++    def test_an_excluded_directory_no_exception_reaches_is_not_walked(self) -> None:
++        self.write("node_modules/a.py", "app/x.py")
++        (self.root / ".dockerignore").write_text("node_modules\napp\n!app/*.py\n")
++        walked: list[str] = []
++        real_walk = os.walk
++
++        def walk(*args: Any, **kwargs: Any) -> Iterator[tuple[str, list[str], list[str]]]:
++            for entry in real_walk(*args, **kwargs):
++                walked.append(Path(entry[0]).name)
++                yield entry
++
++        with mock.patch.object(image_module.os, "walk", walk):
++            members = self.members()
++        self.assertIn("app/x.py", members)
++        self.assertIn("app", walked)
++        self.assertNotIn("node_modules", walked)
++
++
+ class SymlinkTest(ContextTestCase):
+     def test_a_link_inside_the_context_is_archived_as_a_link(self) -> None:
+         (self.root / "v2").mkdir()
+diff --git a/py/thunder_sandbox/image.py b/py/thunder_sandbox/image.py
+index 6da4c9f..e36f916 100644
+--- a/py/thunder_sandbox/image.py
++++ b/py/thunder_sandbox/image.py
+@@ -258,8 +258,9 @@ class _DockerIgnore:
+                 pattern = pattern[1:].strip()
+                 if not pattern:
+                     raise InvalidRequestError(".dockerignore contains an empty negation")
+-            pattern = pattern.strip("/")
+-            if pattern:
++            # As Docker's ignorefile.ReadAll: filepath.Clean, then no leading slash.
++            pattern = posixpath.normpath(pattern).lstrip("/")
++            if pattern and pattern != ".":
+                 rules.append(_IgnoreRule(_compile_ignore_pattern(pattern), negated))
+                 if negated:
+                     negated_patterns.append(pattern)
+@@ -274,8 +275,25 @@ class _DockerIgnore:
+         return excluded
+ 
+     def could_include_descendant(self, directory: str) -> bool:
+-        prefix = directory + "/"
+-        return any(pattern.startswith(prefix) for pattern in self._negated_patterns)
++        return any(
++            _could_match_below(pattern, directory.split("/"))
++            for pattern in self._negated_patterns
++        )
++
++
++def _could_match_below(pattern: str, directory: list[str]) -> bool:
++    """Whether ``pattern`` could match a path strictly inside ``directory``."""
++    if "\\" in pattern or re.search(r"\[[^\]]*/", pattern):
++        return True
++    segments = pattern.split("/")
++    for index, segment in enumerate(segments):
++        if index == len(directory):
++            return True
++        if "**" in segment:
++            return True
++        if not _compile_ignore_pattern(segment).fullmatch(directory[index]):
++            return False
++    return False
+ 
+ 
+ def _compile_ignore_pattern(pattern: str) -> re.Pattern[str]:

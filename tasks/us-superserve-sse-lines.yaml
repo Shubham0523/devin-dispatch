@@ -1,0 +1,29 @@
+setup:
+- UV_PYTHON=3.12 UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --locked
+verify:
+- cd packages/python-sdk && "$VENV/bin/python" -m pytest -q -p no:cacheprovider tests
+- '"$VENV/bin/ruff" check packages/python-sdk && "$VENV/bin/ruff" format --check packages/python-sdk/src/superserve/_http.py packages/python-sdk/tests/test_http.py'
+- '"$VENV/bin/mypy" packages/python-sdk/src/superserve/'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md and CLAUDE.md first and follow them. Use a conventional commit message.
+- 'Only change packages/python-sdk/src/superserve/_http.py and packages/python-sdk/tests/test_http.py. No new dependencies and no version change.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Keep the existing tests as they are.'
+- 'Support Python 3.9 and httpx 0.24. Share the line splitting between the sync and async streams.'
+- 'Do not rescan or recopy the whole buffer on every chunk: one event can be several megabytes and arrive in many small chunks.'
+- 'Keep the idle timeout, error mapping, retry-free behaviour and the [DONE] and malformed-event handling as they are.'
+- 'Compare old and new event lists over a table of streams cut at every byte position. They must be identical when the text has no unusual line separators.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: superserve-sse-lines
+  repo: superserve-ai/superserve
+  branch: main
+  type: bugfix
+  title: "Python SDK drops streamed command output that contains U+0085, U+2028 or U+2029"
+  description: >-
+    In packages/python-sdk/src/superserve/_http.py, stream_sse and async_stream_sse read the event stream with httpx's response.iter_lines() and aiter_lines(). httpx splits lines the way str.splitlines() does, so it also breaks on U+0085, U+2028 and U+2029 (and other separators). An event stream line ends only at LF, CRLF or CR. JSON may hold those characters unescaped inside a string, so one data line is cut in two, neither half parses, and the malformed-event handler skips it without a word. commands.run(..., on_stdout=...) then loses that whole piece of output from both the callback and the result, and if the cut event carries finished the call fails although the command ended. The TypeScript SDK splits on "\n" and keeps the output. Split the bytes or decoded text only at LF, CRLF and CR, including a CRLF split across two chunks and a multi-byte character split across two chunks, and still deliver a last line that has no line ending.
+  acceptance:
+  - stdout holding U+0085, U+2028 or U+2029 reaches the event handler unchanged through both stream_sse and async_stream_sse
+  - commands.run with on_stdout returns that output complete
+  - LF, CRLF and CR endings all work, wherever the chunks are cut
+  - Ordinary streams give the same events as before

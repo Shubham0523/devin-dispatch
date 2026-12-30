@@ -1,0 +1,23 @@
+setup:
+- pnpm install --frozen-lockfile --ignore-scripts
+verify:
+- cd packages/api && pnpm exec vitest run src/lib/recurrence.test.ts
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Change only packages/api/src/lib/recurrence.ts and packages/api/src/lib/recurrence.test.ts.
+- 'Prove it first with failing tests in the style of the existing "daylight saving" block, then make the smallest change that passes. No new dependencies. The file has almost no comments; add at most one short one where the code cannot show the reason.'
+- 'Before finishing, review your own diff adversarially: what would a maintainer object to? Fix it or list it under blockers.'
+tasks:
+- id: roster-spring-forward
+  repo: paradevai/roster
+  type: bugfix
+  title: "A repeating task set inside the skipped spring hour stops running for good"
+  description: >-
+    fromWallClock in packages/api/src/lib/recurrence.ts resolves a local time that does not exist (the hour skipped in spring) to the hour before the gap in zones west of UTC. DTSTART:20260301T023000 RRULE:FREQ=DAILY in America/New_York gives 2026-03-08T06:30:00Z, which is 01:30 local. nextOccurrence after that instant sees 01:30, finds 02:30 the same day again and returns 2026-03-08T06:30:00Z again, for ever, so sweepTasks never moves nextRunAt past 8 March and the task never fires again. Zones east of UTC (Europe/London, Europe/Berlin) already move the time forward past the gap (Berlin 02:30 runs at 03:30), and RFC 5545 says the same for all zones. Use the offset from before the gap, so 02:30 in New York runs at 03:30 EDT, 07:30Z.
+  acceptance:
+  - A daily 02:30 task in America/New_York gives 2026-03-07T07:30Z, 2026-03-08T07:30Z, 2026-03-09T06:30Z
+  - A task already stuck at 2026-03-08T06:30Z moves on
+  - nextOccurrence always returns an instant later than "after", in zones west and east of UTC, including ones with a half-hour change (Australia/Lord_Howe) and ones that change at midnight (America/Havana, America/Santiago)
+  - A local time that happens twice in autumn still resolves to the same instant as before
+  - Every local time that exists resolves to the same instant as before
+  max_budget_usd: 2

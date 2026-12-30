@@ -1,0 +1,26 @@
+setup:
+- npm ci --ignore-scripts --no-audit --no-fund
+- npm install --no-save --no-package-lock --no-audit --no-fund better-sqlite3@13.2.0
+verify:
+- npm test
+- npm run typecheck
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Only change db.ts, server.ts and test files (a new test file is fine), plus one short README line if behaviour a user sees changes. No new dependencies, no schema change, and do not touch package.json or package-lock.json.'
+- 'better-sqlite3 13.2.0 is installed locally only because the locked version does not build on this Node. Do not commit that.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Use a temporary database file outside the repository, never the default database path, and never start claude or codex.'
+- 'Clean up only after the port is bound. A second copy started by mistake on the same port must not mark the first copy''s live runs as failed.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: nessie-stuck-run
+  repo: nessielabs/boring-orchestrator
+  branch: main
+  type: bugfix
+  title: "An agent never runs again if the orchestrator stops during one of its runs"
+  description: >-
+    Runs are stored in SQLite with status 'running' and only become 'success' or 'error' from the child process's close or error event. If the server stops while a run is in progress (Ctrl-C, a crash, a reboot, a tsx watch reload), the row stays 'running' forever. After the restart hasRunningRun() still finds it, so executeAgent() logs "already has a running run, skipping" on every cron tick, webhook and manual trigger, and the agent never runs again until someone edits the database. With a lane_key the same lane is blocked for good. The dashboard also shows the run as running. At startup no run can belong to the new process, so runs still marked 'running' should be finished as 'error', with finished_at set and a result_text that says the orchestrator stopped before the run finished, before the scheduler starts.
+  acceptance:
+  - After a restart, an agent whose run was interrupted can run again, with and without lanes
+  - The interrupted run shows as error with a finish time and a clear message, and keeps its transcript
+  - Finished runs are not changed
+  - Starting a second copy while the port is taken changes no run

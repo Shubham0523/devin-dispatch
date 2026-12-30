@@ -1,0 +1,27 @@
+setup:
+- cargo fetch --locked || cargo fetch
+verify:
+- cargo test -p luminal_nn --lib convolution
+- cargo fmt --all -- --check
+- cargo clippy -p luminal_nn --all-targets -- -D warnings
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read AGENTS.md first and follow it. Do not run cargo test --workspace.
+- 'Only change crates/luminal_nn/src/convolution.rs. No new dependencies and no Cargo.lock change.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Keep the existing tests as they are.'
+- 'Batched inputs must record exactly the same graph as before.'
+- 'Tests compare values with a naive host-side convolution on the reference runtime, as convnd_2d_matches_naive does, not only shapes.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: luminal-unbatched-conv
+  repo: luminal-ai/luminal
+  branch: main
+  type: bugfix
+  title: "conv_nd panics on 2-D and 3-D input without a batch dimension"
+  description: >-
+    ConvNdConfig documents its input as [batch..., channels, spatial...] and asserts only that the input rank is greater than the number of spatial dimensions, so an unbatched input such as [channels, height, width] is accepted, and infer_output_shape gives its shape. With no batch dimension, conv_nd then panics with "matmul contract dim mismatch" for two or more spatial dimensions. In apply, the loop that collapses the output dimensions always calls merge_dims(1, 2), which is right only when one collapsed batch axis sits at position 0. Without a batch axis the output dimensions start at 0, so it merges the last output dimension with the channel and kernel axis. The first output axis is batch_len.min(1).
+  acceptance:
+  - An unbatched 2-D convolution with several input and output channels, with stride, dilation, padding and bias, matches a naive convolution
+  - An unbatched 3-D convolution matches a naive convolution
+  - An unbatched result equals the same input run with a batch dimension of 1
+  - Inputs with one or more batch dimensions behave as before

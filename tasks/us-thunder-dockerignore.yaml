@@ -1,0 +1,27 @@
+setup:
+- uv venv -q -p 3.12 "$VENV" && uv pip install -q -p "$VENV/bin/python" -e py
+verify:
+- cd py && "$VENV/bin/python" -m unittest discover -s tests -t . -p "image_*_test.py"
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Only change py/thunder_sandbox/image.py and py/tests/image_context_test.py. No new dependencies and no version change. Never run tests/live.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Keep the existing tests as they are.'
+- 'Follow the style of the file: type hints, few and short comments, Python 3.10.'
+- 'Follow what Docker does, not a guess: moby/patternmatcher ignorefile.ReadAll cleans each pattern with filepath.Clean and drops one leading slash; tonistiigi/fsutil filter.go walks into an excluded directory when an exception pattern has a wildcard before its trailing glob.'
+- 'Keep skipping excluded directories that no exception could reach, so an ignored node_modules is not walked for nothing. An excluded directory itself stays out of the archive.'
+- 'The archive and its hash must stay the same for every ignore file that works today: a changed hash makes users rebuild.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: thunder-dockerignore
+  repo: Thunder-Compute/thunder-sandbox
+  branch: main
+  type: bugfix
+  title: "Image.from_dockerfile reads some .dockerignore lines differently from Docker"
+  description: >-
+    _DockerIgnore in py/thunder_sandbox/image.py differs from Docker in two ways. (1) Docker cleans each pattern first, so "./.env", "./node_modules", "build//out" and "app/../.env" mean ".env", "node_modules", "build/out" and ".env", also after "!". Here the pattern is only stripped of slashes, so "./.env" matches nothing and the file the user excluded is uploaded into the image. (2) could_include_descendant only looks for exception patterns that literally start with the excluded directory, so with "*" and "!**/*.py", or "*" and "!*/requirements.txt", no excluded directory is entered and every nested file that should be kept is missing, and the Dockerfile's COPY fails. Clean the pattern as Docker does and enter an excluded directory whenever an exception with a wildcard could match below it.
+  acceptance:
+  - A context with ".env" and "node_modules/a.js" and the lines "./.env" and "./node_modules" contains neither, and an exception written "!./app" keeps app
+  - With "*" and "!**/*.py", app/x.py and app/sub/y.py are kept and app/data.bin is not
+  - With "*" and "!*/requirements.txt", app/requirements.txt is kept
+  - An excluded directory that no exception can reach is still not walked
+  - Ignore files without these forms give the same entries and hash as before

@@ -1,0 +1,27 @@
+setup:
+- cd sdk-python && UV_PYTHON=3.13 UV_PROJECT_ENVIRONMENT="$VENV" uv sync -q --locked --all-extras --no-install-package durable-actors-runtime
+verify:
+- 'cd sdk-python && "$VENV/bin/python" -m pytest -q -p no:cacheprovider tests/test_codegen.py'
+- 'cd sdk-python && "$VENV/bin/ruff" check src tests && "$VENV/bin/ruff" format --check src tests'
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read AGENTS.md and CONTRIBUTING.md first and follow them. Keep functions short and comments rare.
+- 'Only change sdk-python/src/durable_actors/codegen.py and sdk-python/tests/test_codegen.py. No new dependencies.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Keep the existing tests as they are.'
+- 'Do not drop the pattern check from the generated client and do not change the contract JSON. Generated output must stay byte for byte the same for any contract whose patterns the default regex engine accepts.'
+- 'Do not turn on the Python engine through model_config: it does not reach type aliases or a bare TypeAdapter, which the stubs use for arguments and results.'
+- 'mypy (uv run mypy src/durable_actors) and pyright must stay clean, and the generated files must still type-check.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: terse-decimal-client
+  repo: TerseAI/durable-actors
+  branch: main
+  type: bugfix
+  title: "Generated Python client cannot be imported when an actor uses Decimal"
+  description: >-
+    A Python actor with a Decimal anywhere in its public types (an RPC parameter, a model field, a return value or a persisted field) builds a valid contract, and generate_client writes a client package, but importing that package fails with pydantic_core.SchemaError, "look-around, including look-ahead and look-behind, is not supported". Pydantic describes Decimal in JSON Schema with the pattern ^(?!^[-+.]*$)[+-]?0*\d*\.?\d*$. datamodel-code-generator copies it into Annotated[str, Field(pattern='...')], and pydantic's default Rust regex engine has no look-around, so the module fails while its classes are built. One such type takes down the client of every actor in the package, because actors.py imports them all. The same happens for a user's own pattern with look-around or a back-reference, for a model that sets regex_engine='python-re'. Pydantic runs a compiled re.Pattern with Python's re module whatever the engine setting is, so the generated source can pass re.compile(pattern) for just the patterns the default engine rejects.
+  acceptance:
+  - A generated client for an actor with a Decimal RPC parameter, model field, return value and persisted field imports, and a call and its result work through the sync and async stubs
+  - A string that is not a decimal number is still refused by the generated client
+  - A pattern the default engine accepts is still written as a plain string and the output for such contracts is unchanged
+  - A user pattern with look-ahead generates a client that imports and enforces it

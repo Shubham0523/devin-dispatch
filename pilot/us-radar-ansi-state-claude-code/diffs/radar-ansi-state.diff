@@ -1,0 +1,250 @@
+diff --git a/packages/k8s-ui/src/utils/log-format.test.ts b/packages/k8s-ui/src/utils/log-format.test.ts
+index c66e141dd..cbf2ea8d7 100644
+--- a/packages/k8s-ui/src/utils/log-format.test.ts
++++ b/packages/k8s-ui/src/utils/log-format.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, it } from 'vitest'
+-import { formatLogTimestamp, highlightJson, parseLogfmt, tokenizeJson, unescapeJsonStrings, type TimestampFormat } from './log-format'
++import { ansiToHtml, formatLogTimestamp, highlightJson, parseLogfmt, tokenizeJson, unescapeJsonStrings, type TimestampFormat } from './log-format'
+ 
+ it('uses the default local clock for an unknown format from a JavaScript caller', () => {
+   const ts = '2026-11-01T05:30:00Z'
+@@ -71,3 +71,61 @@ describe('parseLogfmt', () => {
+     expect(parseLogfmt(`ts=now level=${longCommas} msg=ok`)?.level).toBe(longCommas)
+   })
+ })
++
++describe('ansiToHtml', () => {
++  const E = '\x1b['
++
++  it('returns plain text unchanged apart from HTML escaping', () => {
++    expect(ansiToHtml('a < b & c')).toBe('a &lt; b &amp; c')
++  })
++
++  it('ends only the foreground on 39', () => {
++    expect(ansiToHtml(`${E}32mINFO${E}39m server started`))
++      .toBe('<span style="color:var(--ansi-green)">INFO</span> server started')
++    expect(ansiToHtml(`${E}1;41;32mA${E}39mB`)).toBe(
++      '<span style="font-weight:bold;color:var(--ansi-green);background-color:var(--ansi-red)">A</span>'
++      + '<span style="font-weight:bold;background-color:var(--ansi-red)">B</span>',
++    )
++  })
++
++  it('ends only its own attribute on 49, 22, 23 and 24', () => {
++    expect(ansiToHtml(`${E}31;44mA${E}49mB`)).toBe(
++      '<span style="color:var(--ansi-red);background-color:var(--ansi-blue)">A</span>'
++      + '<span style="color:var(--ansi-red)">B</span>',
++    )
++    expect(ansiToHtml(`${E}1;2;31mA${E}22mB`)).toBe(
++      '<span style="font-weight:bold;opacity:0.6;color:var(--ansi-red)">A</span>'
++      + '<span style="color:var(--ansi-red)">B</span>',
++    )
++    expect(ansiToHtml(`${E}3;4mA${E}23mB${E}24mC`)).toBe(
++      '<span style="font-style:italic;text-decoration:underline">A</span>'
++      + '<span style="text-decoration:underline">B</span>C',
++    )
++  })
++
++  it('keeps RGB and 256-colour values that contain a zero', () => {
++    expect(ansiToHtml(`${E}38;2;255;0;0mred`)).toBe('<span style="color:rgb(255,0,0)">red</span>')
++    expect(ansiToHtml(`${E}48;2;0;0;0mx`)).toBe('<span style="background-color:rgb(0,0,0)">x</span>')
++    expect(ansiToHtml(`${E}38;5;0mx`)).toBe('<span style="color:var(--ansi-black)">x</span>')
++    expect(ansiToHtml(`${E}48;5;0mx`)).toBe('<span style="background-color:var(--ansi-black)">x</span>')
++  })
++
++  it('resets on a real 0, also in the middle of a sequence', () => {
++    expect(ansiToHtml(`${E}1mA${E}0;32mB`)).toBe(
++      '<span style="font-weight:bold">A</span><span style="color:var(--ansi-green)">B</span>',
++    )
++    expect(ansiToHtml(`${E}1;0;31mA`)).toBe('<span style="color:var(--ansi-red)">A</span>')
++    expect(ansiToHtml(`${E}31mA${E}0mB`)).toBe('<span style="color:var(--ansi-red)">A</span>B')
++  })
++
++  it('treats an empty sequence or parameter as 0', () => {
++    expect(ansiToHtml(`${E}31mA${E}mB`)).toBe('<span style="color:var(--ansi-red)">A</span>B')
++    expect(ansiToHtml(`${E}1mA${E};31mB`)).toBe(
++      '<span style="font-weight:bold">A</span><span style="color:var(--ansi-red)">B</span>',
++    )
++  })
++
++  it('closes the open span at the end of the line', () => {
++    expect(ansiToHtml(`${E}31m<x>`)).toBe('<span style="color:var(--ansi-red)">&lt;x&gt;</span>')
++  })
++})
+diff --git a/packages/k8s-ui/src/utils/log-format.ts b/packages/k8s-ui/src/utils/log-format.ts
+index b2acafa33..23621296b 100644
+--- a/packages/k8s-ui/src/utils/log-format.ts
++++ b/packages/k8s-ui/src/utils/log-format.ts
+@@ -220,65 +220,83 @@ const ANSI_16_NAMES = [
+   'bright-black', 'bright-red', 'bright-green', 'bright-yellow', 'bright-blue', 'bright-magenta', 'bright-cyan', 'bright-white',
+ ]
+ 
++interface SgrState {
++  fg: string
++  bg: string
++  bold: boolean
++  dim: boolean
++  italic: boolean
++  underline: boolean
++}
++
++const EMPTY_SGR_STATE: SgrState = { fg: '', bg: '', bold: false, dim: false, italic: false, underline: false }
++
++function palette256(colorIdx: number): string | undefined {
++  if (colorIdx >= 0 && colorIdx < 16) return `var(--ansi-${ANSI_16_NAMES[colorIdx]})`
++  if (colorIdx < 256) return ANSI_256_COLORS[colorIdx]
++  return undefined
++}
++
+ /**
+- * Resolve an array of SGR codes to a CSS style string.
+- * Handles 256-color (38;5;N / 48;5;N) sequences.
++ * Apply SGR codes left to right to the current style.
++ * Handles RGB (38;2;r;g;b / 48;2;r;g;b) and 256-color (38;5;N / 48;5;N) sequences.
+  */
+-function resolveSgrStyles(codes: number[]): string {
+-  const parts: string[] = []
++function applySgrCodes(state: SgrState, codes: number[]): SgrState {
++  let next = { ...state }
+   let i = 0
+   while (i < codes.length) {
+-    // RGB foreground: 38;2;r;g;b
+-    if (codes[i] === 38 && codes[i + 1] === 2 && codes[i + 4] !== undefined) {
+-      const r = codes[i + 2], g = codes[i + 3], b = codes[i + 4]
+-      parts.push(`color:rgb(${r},${g},${b})`)
++    const code = codes[i]
++    if ((code === 38 || code === 48) && codes[i + 1] === 2 && codes[i + 4] !== undefined) {
++      const color = `rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`
++      if (code === 38) next.fg = color
++      else next.bg = color
+       i += 5
+       continue
+     }
+-    // RGB background: 48;2;r;g;b
+-    if (codes[i] === 48 && codes[i + 1] === 2 && codes[i + 4] !== undefined) {
+-      const r = codes[i + 2], g = codes[i + 3], b = codes[i + 4]
+-      parts.push(`background-color:rgb(${r},${g},${b})`)
+-      i += 5
+-      continue
+-    }
+-    // 256-color foreground: 38;5;N
+-    if (codes[i] === 38 && codes[i + 1] === 5 && codes[i + 2] !== undefined) {
+-      const colorIdx = codes[i + 2]
+-      if (colorIdx >= 0 && colorIdx < 16) {
+-        // Map 256-color indices 0-15 to theme-aware CSS variables
+-        parts.push(`color:var(--ansi-${ANSI_16_NAMES[colorIdx]})`)
+-      } else if (colorIdx < 256) {
+-        parts.push(`color:${ANSI_256_COLORS[colorIdx]}`)
++    if ((code === 38 || code === 48) && codes[i + 1] === 5 && codes[i + 2] !== undefined) {
++      const color = palette256(codes[i + 2])
++      if (color !== undefined) {
++        if (code === 38) next.fg = color
++        else next.bg = color
+       }
+       i += 3
+       continue
+     }
+-    // 256-color background: 48;5;N
+-    if (codes[i] === 48 && codes[i + 1] === 5 && codes[i + 2] !== undefined) {
+-      const colorIdx = codes[i + 2]
+-      if (colorIdx >= 0 && colorIdx < 16) {
+-        parts.push(`background-color:var(--ansi-${ANSI_16_NAMES[colorIdx]})`)
+-      } else if (colorIdx < 256) {
+-        parts.push(`background-color:${ANSI_256_COLORS[colorIdx]}`)
+-      }
+-      i += 3
+-      continue
+-    }
+-    // Standard SGR code
+-    const style = SGR_STYLES[codes[i]]
+-    if (style) {
+-      parts.push(style)
++    if (code === 0) next = { ...EMPTY_SGR_STATE }
++    else if (code === 1) next.bold = true
++    else if (code === 2) next.dim = true
++    else if (code === 3) next.italic = true
++    else if (code === 4) next.underline = true
++    else if (code === 22) next.bold = next.dim = false
++    else if (code === 23) next.italic = false
++    else if (code === 24) next.underline = false
++    else if (code === 39) next.fg = ''
++    else if (code === 49) next.bg = ''
++    else {
++      const style = SGR_STYLES[code]
++      if (style?.startsWith('color:')) next.fg = style.slice('color:'.length)
++      else if (style?.startsWith('background-color:')) next.bg = style.slice('background-color:'.length)
+     }
+     i++
+   }
++  return next
++}
++
++function sgrStateToStyle(state: SgrState): string {
++  const parts: string[] = []
++  if (state.bold) parts.push(SGR_STYLES[1])
++  if (state.dim) parts.push(SGR_STYLES[2])
++  if (state.italic) parts.push(SGR_STYLES[3])
++  if (state.underline) parts.push(SGR_STYLES[4])
++  if (state.fg) parts.push(`color:${state.fg}`)
++  if (state.bg) parts.push(`background-color:${state.bg}`)
+   return parts.join(';')
+ }
+ 
+ /**
+  * Convert ANSI SGR escape codes in a log line to HTML <span> elements.
+  * HTML-escapes the text first so the output is safe for dangerouslySetInnerHTML.
+- * Each call is independent — all opened spans are closed before returning.
++ * Each call is independent — the open span is closed before returning.
+  * Only SGR sequences (\x1b[...m) are handled; other ANSI sequences are stripped.
+  */
+ export function ansiToHtml(text: string): string {
+@@ -287,7 +305,8 @@ export function ansiToHtml(text: string): string {
+   const escaped = escapeHtml(text)
+ 
+   let result = ''
+-  let openSpans = 0
++  let state = EMPTY_SGR_STATE
++  let openStyle = ''
+   // eslint-disable-next-line no-control-regex
+   const ansiRe = /\x1b\[([0-9;]*)m/g
+   let lastIndex = 0
+@@ -297,31 +316,18 @@ export function ansiToHtml(text: string): string {
+     result += escaped.slice(lastIndex, match.index)
+     lastIndex = match.index + match[0].length
+ 
+-    const codes = match[1] === '' ? [0] : match[1].split(';').map(Number)
+-
+-    const resetIdx = codes.indexOf(0)
+-    if (resetIdx !== -1) {
+-      // Close all open spans on reset
+-      result += '</span>'.repeat(openSpans)
+-      openSpans = 0
+-      // Apply any codes that follow the reset in the same sequence (e.g. \x1b[0;32m)
+-      const afterReset = codes.slice(resetIdx + 1)
+-      const styles = resolveSgrStyles(afterReset)
+-      if (styles) {
+-        result += `<span style="${styles}">`
+-        openSpans++
+-      }
+-    } else {
+-      const styles = resolveSgrStyles(codes)
+-      if (styles) {
+-        result += `<span style="${styles}">`
+-        openSpans++
+-      }
++    // Number('') is 0, so ESC[m and empty parameters such as ESC[;31m read as resets.
++    state = applySgrCodes(state, match[1].split(';').map(Number))
++    const style = sgrStateToStyle(state)
++    if (style !== openStyle) {
++      if (openStyle) result += '</span>'
++      if (style) result += `<span style="${style}">`
++      openStyle = style
+     }
+   }
+ 
+   result += escaped.slice(lastIndex)
+-  result += '</span>'.repeat(openSpans)
++  if (openStyle) result += '</span>'
+   return result
+ }
+ 

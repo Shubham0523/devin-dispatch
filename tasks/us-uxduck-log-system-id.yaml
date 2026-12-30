@@ -1,0 +1,26 @@
+setup:
+- cargo fetch --locked
+verify:
+- cargo test --locked -p uxduck-mavlink --lib dataflash
+- cargo fmt --all --check
+- cargo clippy --locked -p uxduck-mavlink --all-targets -- -D warnings
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- Read CONTRIBUTING.md first and follow it. Do not build or test the whole workspace; only the uxduck-mavlink crate.
+- 'Change crates/uxduck-mavlink/src/dataflash.rs, plus doc comments elsewhere only where they say which parameter names the system id of a replayed log. No generated files, no new dependencies, no Cargo.lock change, and never core-export.json.'
+- 'Prove it first. Write a failing test, then make the smallest change that passes. Keep the existing tests as they are.'
+- 'Follow the style of the file: few, short comments, plain sentences.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: uxduck-log-system-id
+  repo: uxduckhq/uxduck-core
+  branch: main
+  type: bugfix
+  title: "Logs from ArduPilot 4.7 replay as system 1 whatever id the vehicle has"
+  description: >-
+    dataflash::to_tlog reads a DataFlash log's system id only from the SYSID_THISMAV parameter, and falls back to 1. ArduPilot 4.7 renamed that parameter to MAV_SYSID, as restorable() in crates/uxduck-engine/src/snapshots.rs already says and handles. So a .bin written by ArduPilot 4.7 or later on a vehicle with another id, say MAV_SYSID 7, gives About.system_id 1, every replayed MAVLink frame carries system 1, and the replay names the wrong vehicle. Read MAV_SYSID as well as SYSID_THISMAV. MAV_GCS_SYSID, the ground station's id, must not be taken for it.
+  acceptance:
+  - A log whose PARM records have MAV_SYSID 7 and no SYSID_THISMAV gives system_id 7, and its frames carry system 7
+  - A log with SYSID_THISMAV gives the same result as before
+  - MAV_GCS_SYSID does not change the system id
+  - A log with neither parameter still gives system 1
