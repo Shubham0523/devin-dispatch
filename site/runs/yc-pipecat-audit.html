@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/pipecat-ai/pipecat">pipecat-ai/pipecat</a> · 2026-12-15 · claude-code</p>
 <div class="facts"><div><strong>Not run</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$2.18</strong><span>cost</span></div><div><strong>5 min</strong><span>time</span></div>
-<div><strong>no change</strong><span>what changed</span></div></div>
+<div><strong>no change</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p class="muted">The proof check did not run for this one.</p></div>
 <h2>What the agent said</h2><div class="box"><p>No provable bug found, so I made no code changes and no commits. I read and fuzzed text aggregation, sentence splitting, markdown stripping, G.711 conversion (identical to audioop for every sample), the audio buffer, serializers, the turn-completion extension, and the simple processors and adapters. I found nothing I could demonstrate with a failing test.</p><p><b>The agent's own warnings:</b></p><ul><li>No bug proven with a failing test. I did not change the repo.</li><li>Only tests/test_markdown_text_filter.py was run (20 passed). I did not run the full suite before or after, since there was no change to check.</li><li>Unverified suspicion: StrandsAgentsProcessor silently drops an LLMContextFrame whose last message is not plain-text content. I could not test it because the strands package is not installed, and it is a documented TODO.</li><li>Mistral and Perplexity adapter message merging looked suspicious, but they sit in functions that existing PRs (5915, 4625, 5855) already touch, so I left them.</li></ul></div>
 

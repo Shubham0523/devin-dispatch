@@ -125,6 +125,15 @@ def norm(url: str) -> str:
     return u
 
 
+def short_stat(stat: str | None) -> str:
+    """'2 files changed, 24 insertions(+), 1 deletion(-)' as '2 files, +24 -1'."""
+    if not stat:
+        return "no change"
+    n = lambda word: (m.group(1) if (m := re.search(r"(\d+) " + word, stat)) else "0")
+    files = n("files? changed")
+    return f"{files} file{'' if files == '1' else 's'}, +{n('insertion')} -{n('deletion')}"
+
+
 def _prs(r: dict[str, Any], merged_urls: set[str]) -> list[tuple[str, str]]:
     """(url, "merged" or "sent") for each pull request sent from this run. The recorded state can be stale, so only
     a merge that GitHub search confirms counts."""
@@ -178,7 +187,7 @@ def run_page(r: dict[str, Any], root: Path, merged_urls: set[str]) -> str:
 <p class="muted"><a href="https://github.com/{e(r['repo'])}">{e(r['repo'])}</a> · {e((r.get('finished_at') or '')[:10])} · {e(r.get('agent', 'claude-code'))}</p>
 <div class="facts"><div><strong>{e(proof_fact)}</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>{e(cost)}</strong><span>cost</span></div><div><strong>{e(mins)}</strong><span>time</span></div>
-<div><strong>{e(r.get('diff_stat') or 'no change')}</strong><span>what changed</span></div></div>
+<div><strong>{e(short_stat(r.get('diff_stat')))}</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box">{proof_html}</div>
 {f'<h2>What the agent said</h2><div class="box">{notes}</div>' if notes else ''}
 {f'<h2>Pull request</h2><div class="box"><ul>{pr_html}</ul></div>' if pr_html else ''}

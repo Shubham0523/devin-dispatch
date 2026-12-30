@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/inngest/inngest-py">inngest/inngest-py</a> · 2026-12-10 · claude-code</p>
 <div class="facts"><div><strong>Yes</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$0.91</strong><span>cost</span></div><div><strong>4 min</strong><span>time</span></div>
-<div><strong>2 files changed, 75 insertions(+)</strong><span>what changed</span></div></div>
+<div><strong>2 files, +75 -0</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p>These tests fail on the old code and pass with the change. The tool ran them itself.</p><ul><li><code>inngest/_internal/comm_lib/handler_test.py::Test_out_of_band_sync::test_rejected_registration</code></li><li><code>inngest/_internal/comm_lib/handler_test.py::Test_out_of_band_sync::test_rejected_registration_sync</code></li></ul></div>
 <h2>What the agent said</h2><div class="box"><p>Bug: when the Inngest API rejected an out-of-band sync (`/fn/register` returning 4xx or 5xx), `_parse_out_of_band_response` built the error response but never returned it, so the app&#x27;s `PUT` answered 200. A user hits this when a deploy script or CI step runs `curl -X PUT .../api/inngest` with, for example, an invalid function config or a bad key: the status says success although nothing was registered. The SDK did log the error.
 

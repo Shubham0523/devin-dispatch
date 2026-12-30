@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/dask/distributed">dask/distributed</a> · 2026-12-08 · claude-code</p>
 <div class="facts"><div><strong>Not run</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$0.84</strong><span>cost</span></div><div><strong>19 min</strong><span>time</span></div>
-<div><strong>2 files changed, 16 insertions(+), 6 deletions(-)</strong><span>what changed</span></div></div>
+<div><strong>2 files, +16 -6</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p class="muted">The proof check did not run for this one.</p></div>
 <h2>What the agent said</h2><div class="box"><p>`distributed.utils_test.popen` no longer prefixes the command with `sys.prefix/bin` (or `Scripts`), so bare names are resolved from `PATH` as the issue asks. I added `test_popen_uses_path` and a docstring note, and committed as 89099b3 without pushing.</p><p><b>The agent's own warnings:</b></p><ul><li>2 tests in test_utils_test.py (test_tls_scheduler, test_ensure_no_new_clients) fail both before and after the change; test_signal_handling (4 cases) failed before and was excluded from later runs after it stalled.</li><li>Several after-change runs hung and were stopped; the cause was not found. The slow popen tests in test_client.py never finished.</li><li>test_worker_class[--no-nanny] failed in a slow run and has no baseline; it passes sys.executable, so the change does not alter its command.</li><li>test_dashboard_non_standard_ports was skipped, the full test suite was not run, and flake8, black and pre-commit are not installed.</li></ul></div>
 

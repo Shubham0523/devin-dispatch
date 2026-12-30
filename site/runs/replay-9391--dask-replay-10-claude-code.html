@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/dask/distributed">dask/distributed</a> · 2026-12-07 · claude-code</p>
 <div class="facts"><div><strong>Not run</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$0.70</strong><span>cost</span></div><div><strong>27 min</strong><span>time</span></div>
-<div><strong>2 files changed, 43 insertions(+), 2 deletions(-)</strong><span>what changed</span></div></div>
+<div><strong>2 files, +43 -2</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p class="muted">The proof check did not run for this one.</p></div>
 <h2>What the agent said</h2><div class="box"><p>Committed as a447d63 (not pushed): I removed the assert in `stimulus_cancel` that disconnected the client when cancellation reached a task no client wants, and added three tests; with `force=False`, cancel stops at such a task (as in 2023.11.0), while `force=True` continues to its dependents. The full suite (`python -m pytest distributed`) gave 3184 passed before and 3187 after, with the same 8 failures and 4 errors by name in both (`get_ipv6` deprecation fallout and `test_scheduler_saturates_cores`); lint was not run because pixi and ruff are not installed.</p></div>
 

@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/dask/distributed">dask/distributed</a> · 2026-12-08 · claude-code</p>
 <div class="facts"><div><strong>Not run</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$0.57</strong><span>cost</span></div><div><strong>5 min</strong><span>time</span></div>
-<div><strong>2 files changed, 31 insertions(+), 1 deletion(-)</strong><span>what changed</span></div></div>
+<div><strong>2 files, +31 -1</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p class="muted">The proof check did not run for this one.</p></div>
 <h2>What the agent said</h2><div class="box"><p>I added a `thread_name_prefix` string argument to `Worker` (also passed through `Nanny`), so the default pool&#x27;s thread names can be set from a `dask spec` JSON; without it, a named worker now uses `Dask-Default-Threads-{name}` and an unnamed one keeps `Dask-Default-Threads`, since its address isn&#x27;t known when the pool is created. It&#x27;s committed locally (f9e6b91, not pushed) with 8 new test cases; the worker, nanny, threadpoolexecutor, spec and actor test files gave 220 passed/13 failed before and 228 passed/13 failed after (same count; slow tests skipped, rest of the suite not run). An earlier post-change run stalled at `test_get_client_coroutine_sync` and was stopped at the time limit; the cause is unknown, but that test passed in isolation and the final full run completed, and linters weren&#x27;t run because pre-commit, black, flake8 and mypy aren&#x27;t installed.</p></div>
 

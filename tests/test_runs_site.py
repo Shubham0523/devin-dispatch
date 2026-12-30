@@ -34,3 +34,9 @@ def test_same_task_id_gets_two_names_and_merged_runs_are_linked(tmp_path):
     pages, links = runs_site.build_all(rows, tmp_path, {"https://github.com/dreamshiftdev/dreamshift/pull/1"})
     assert "index.html" in pages and len(pages) == 3
     assert links == {"https://github.com/dreamshiftdev/dreamshift/pull/1": "runs/x--a.html"}
+
+
+def test_short_stat():
+    assert runs_site.short_stat("2 files changed, 24 insertions(+), 1 deletion(-)") == "2 files, +24 -1"
+    assert runs_site.short_stat("1 file changed, 3 insertions(+)") == "1 file, +3 -0"
+    assert runs_site.short_stat(None) == "no change"

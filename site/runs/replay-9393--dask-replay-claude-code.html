@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/dask/distributed">dask/distributed</a> · 2026-12-07 · claude-code</p>
 <div class="facts"><div><strong>Not run</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$0.63</strong><span>cost</span></div><div><strong>26 min</strong><span>time</span></div>
-<div><strong>2 files changed, 50 insertions(+)</strong><span>what changed</span></div></div>
+<div><strong>2 files, +50 -0</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p class="muted">The proof check did not run for this one.</p></div>
 <h2>What the agent said</h2><div class="box"><p>I added a direct `fetch -&gt; waiting` worker transition, so computing a task that is being fetched no longer releases and fetches the same dependency at once; two regression tests fail without it and pass with it. It is committed as `2ae5525` (not pushed). `python -m pytest distributed` gave 3182 passed before and 3184 after, with the same 8 failed and 4 errors both times, so `tests_passed` means no new failures, not a fully green suite; `error -&gt; waiting` is unchanged, as the issue left it out.</p><p><b>The agent's own warnings:</b></p><ul><li>Not blocking: 8 failures and 4 errors exist both with and without the change (most failures report a `get_ipv6` FutureWarning; `test_scheduler_saturates_cores` fails an assertion).</li><li>ruff, black and mypy are not installed here, so lint and type checks were not run.</li></ul></div>
 

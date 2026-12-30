@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/exa-labs/exa-py">exa-labs/exa-py</a> · 2026-12-08 · claude-code</p>
 <div class="facts"><div><strong>Not run</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$0.53</strong><span>cost</span></div><div><strong>3 min</strong><span>time</span></div>
-<div><strong>3 files changed, 109 insertions(+), 40 deletions(-)</strong><span>what changed</span></div></div>
+<div><strong>3 files, +109 -40</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p class="muted">The proof check did not run for this one.</p></div>
 <h2>What the agent said</h2><div class="box"><p>Fixed #304 in commit 87e9329 (local only, not pushed): in auto mode, sync and async `wrap()` now run every search call and send a tool result for every tool call ID; a call that can&#x27;t be searched gets &quot;No search was run for this tool call.&quot; I chose this over `parallel_tool_calls: false` because some models and compatible servers reject or ignore that parameter, it would override a caller who asked for parallel calls, and an existing test expects auto mode not to send it.
 

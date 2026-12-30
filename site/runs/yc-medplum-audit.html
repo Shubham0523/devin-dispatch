@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/medplum/medplum">medplum/medplum</a> · 2026-12-15 · claude-code</p>
 <div class="facts"><div><strong>Yes</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$0.59</strong><span>cost</span></div><div><strong>3 min</strong><span>time</span></div>
-<div><strong>2 files changed, 16 insertions(+), 1 deletion(-)</strong><span>what changed</span></div></div>
+<div><strong>2 files, +16 -1</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p>These tests fail on the old code and pass with the change. The tool ran them itself.</p><ul><li><code>|@medplum/core| src/fhirpath/functions.test.ts &gt; FHIRPath functions &gt; replace treats the substitution as literal text</code></li></ul></div>
 <h2>What the agent said</h2><div class="box"><p>Fixed FHIRPath replace() in packages/core/src/fhirpath/functions.ts: it passed the substitution string to String.replaceAll, which interprets $$, $&amp;, $1 etc., so &#x27;a,b&#x27;.replace(&#x27;,&#x27;, &#x27;$$&#x27;) returned &#x27;a$b&#x27;. The substitution is now passed via a replacer function so it is inserted literally, per the FHIRPath spec. Added the test &#x27;replace treats the substitution as literal text&#x27; in functions.test.ts. It fails on the base code and passes with the fix. Committed locally as be5e909 (not pushed).</p><p class="muted">The agent&#x27;s own word on its tests matched what the tool saw.</p></div>
 

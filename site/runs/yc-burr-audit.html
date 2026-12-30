@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/apache/burr">apache/burr</a> · 2026-12-15 · claude-code</p>
 <div class="facts"><div><strong>Yes</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$1.30</strong><span>cost</span></div><div><strong>26 min</strong><span>time</span></div>
-<div><strong>2 files changed, 73 insertions(+), 16 deletions(-)</strong><span>what changed</span></div></div>
+<div><strong>2 files, +73 -16</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p>These tests fail on the old code and pass with the change. The tool ran them itself.</p><ul><li><code>tests/core/test_application.py::test_builder_reuse_registers_one_async_persister_hook_per_application</code></li><li><code>tests/core/test_application.py::test_builder_reuse_registers_one_persister_hook_per_application</code></li></ul><p>Sabotage check: 1 of 1 small breaking edits to the fix were caught by the tests.</p></div>
 <h2>What the agent said</h2><div class="box"><p>Fixed a bug in ApplicationBuilder: build() and abuild() appended the persister hook to the builder&#x27;s own lifecycle_adapters, so each later build from the same builder stacked another hook. Every step then saved the same row twice, and the second INSERT hit the table&#x27;s PRIMARY KEY on (partition_key, app_id, sequence_id, position), raising sqlite3.IntegrityError. The persister hook is now attached to the application being built, not the builder. Committed locally as 17d746e; nothing pushed.
 

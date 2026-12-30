@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/dask/distributed">dask/distributed</a> · 2026-12-07 · claude-code</p>
 <div class="facts"><div><strong>Not run</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$0.32</strong><span>cost</span></div><div><strong>2 min</strong><span>time</span></div>
-<div><strong>2 files changed, 30 insertions(+), 1 deletion(-)</strong><span>what changed</span></div></div>
+<div><strong>2 files, +30 -1</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p class="muted">The proof check did not run for this one.</p></div>
 <h2>What the agent said</h2><div class="box"><p>`retry` now truncates the operation name in its log message to 500 characters, because the string form of a partial includes all its arguments; I added a regression test and committed (f34f198, not pushed). The relevant tests give 175 passed and 42 skipped, plus one failure and one error from `test_threadpoolworkers_pick_correct_ioloop` that also occur without the change; the full suite and linters were not run. Truncation can drop `stimulus_id` on `free_keys` retries and the semaphore `name=` when many leases are listed.</p></div>
 

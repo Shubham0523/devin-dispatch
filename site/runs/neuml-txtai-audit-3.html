@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/neuml/txtai">neuml/txtai</a> · 2026-12-16 · claude-code</p>
 <div class="facts"><div><strong>Not run</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$0.44</strong><span>cost</span></div><div><strong>1 min</strong><span>time</span></div>
-<div><strong>no change</strong><span>what changed</span></div></div>
+<div><strong>no change</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p class="muted">The proof check did not run for this one.</p></div>
 <h2>What the agent said</h2><div class="box"><p>No bug found and no changes made. I could not run any Python or pytest here (every call to the venv interpreter needed approval that a non-interactive session can&#x27;t give), so I couldn&#x27;t prove a bug with a failing test. I only read the embeddings upsert/delete/transform and rdbms code paths, and nothing there was provably wrong.</p><p><b>The agent's own warnings:</b></p><ul><li>Running the venv Python (../../../venvs/neuml-txtai-audit-3/bin/python) is refused with &#x27;This command requires approval&#x27;; the venv path is outside the allowed working directory and the session is non-interactive, so not even the required first run of an existing test file was possible.</li><li>No failing test could be written or run, so no bug is claimed and nothing was committed.</li></ul></div>
 

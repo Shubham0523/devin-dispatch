@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/dask/distributed">dask/distributed</a> · 2026-12-07 · claude-code</p>
 <div class="facts"><div><strong>Not run</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$0.35</strong><span>cost</span></div><div><strong>10 min</strong><span>time</span></div>
-<div><strong>2 files changed, 29 insertions(+), 1 deletion(-)</strong><span>what changed</span></div></div>
+<div><strong>2 files, +29 -1</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p class="muted">The proof check did not run for this one.</p></div>
 <h2>What the agent said</h2><div class="box"><p>`dask worker` now reports &quot;No such option&quot; for an unknown option that was previously read as the SCHEDULER address (when `--preload` isn&#x27;t given), and I added 5 test cases and committed on `main`. The CLI and preload tests went from 64 passed, 11 failed, 1 error before to 69 passed, 11 failed, 1 error after, with the same existing tests failing.</p><p><b>The agent's own warnings:</b></p><ul><li>11 tests and 1 teardown error fail both before and after the change (test_signal_handling, test_preload.py, test_dask_scheduler.py::test_defaults).</li><li>Slow tests, the rest of the test suite, and ruff/black/mypy were not run; pixi and those tools are not installed.</li><li>Not fixed: with --preload and --scheduler-file but no address, a preload option can still be taken as SCHEDULER and silently dropped.</li></ul></div>
 

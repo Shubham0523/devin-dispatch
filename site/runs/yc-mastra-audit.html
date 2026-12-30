@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/mastra-ai/mastra">mastra-ai/mastra</a> · 2026-12-15 · claude-code</p>
 <div class="facts"><div><strong>Yes</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$0.83</strong><span>cost</span></div><div><strong>3 min</strong><span>time</span></div>
-<div><strong>3 files changed, 31 insertions(+), 3 deletions(-)</strong><span>what changed</span></div></div>
+<div><strong>3 files, +31 -3</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p>These tests fail on the old code and pass with the change. The tool ran them itself.</p><ul><li><code>|e2e:packages/rag| src/document/document.test.ts &gt; MDocument &gt; chunkJson &gt; keeps a top-level key named &quot;root&quot; in every chunk</code></li></ul><p>Sabotage check: 1 of 1 small breaking edits to the fix were caught by the tests.</p></div>
 <h2>What the agent said</h2><div class="box"><p>Bug: the JSON chunker in packages/rag dropped a top-level key named &quot;root&quot;. `{ &quot;root&quot;: { &quot;a&quot;: 1 } }` came out as chunk `{ &quot;a&quot;: 1 }`. The cause was `createChunk` unwrapping any `chunk.root`, which exists to remove a synthetic &quot;root&quot; path prefix, so it also stripped a real user key of that name. I removed the synthetic prefix: `handleArray` and `handleNestedObject` now use the real path, and `createChunk` returns the value as-is for an empty path. The new test `MDocument &gt; chunkJson &gt; keeps a top-level key named &quot;root&quot; in every chunk` failed before the fix and passes after. I committed it with a changeset on agent/yc-mastra-audit and did not push.
 

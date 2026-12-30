@@ -30,7 +30,7 @@ td.n{white-space:nowrap}.muted{color:var(--soft);font-size:14px}
 <p class="muted"><a href="https://github.com/deriv-com/deriv-ako-oss">deriv-com/deriv-ako-oss</a> · 2026-12-10 · claude-code</p>
 <div class="facts"><div><strong>Yes</strong><span>proven by a fail-then-pass test</span></div>
 <div><strong>$1.16</strong><span>cost</span></div><div><strong>2 min</strong><span>time</span></div>
-<div><strong>2 files changed, 19 insertions(+), 1 deletion(-)</strong><span>what changed</span></div></div>
+<div><strong>2 files, +19 -1</strong><span>lines changed</span></div></div>
 <h2>Proof</h2><div class="box"><p>These tests fail on the old code and pass with the change. The tool ran them itself.</p><ul><li><code>failing tests:</code></li><li><code>parseEnv drops a comment after a quoted value</code></li></ul></div>
 <h2>What the agent said</h2><div class="box"><p>Fixed parseEnv in src/config/env.js: a quoted value followed by an inline comment (KEY=&quot;value&quot; # note) kept its literal quotes, so API keys, tokens or key paths a user annotated by hand in .env were read wrong. Added a regex that removes a comment after a closing quote before the existing quote handling, plus the test &#x27;parseEnv drops a comment after a quoted value&#x27;, which fails on the base commit and passes with the fix.</p><p class="muted">The agent&#x27;s own word on its tests matched what the tool saw.</p></div>
 
