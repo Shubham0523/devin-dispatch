@@ -4,10 +4,11 @@ Every fix made with Patch & Prove that another project's maintainers merged, new
 every 15 minutes. Back to the [README](README.md).
 
 <!-- merged-prs:start -->
-**56 pull requests merged by other companies' maintainers** (as of 30 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
+**57 pull requests merged by other companies' maintainers** (as of 31 December 2026; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
 
 | Project | What was fixed |
 |---|---|
+| [xstate #6125](https://github.com/statelyai/xstate/pull/6125) | fix(python): keep atomic self-transitions from re-entering an exited state |
 | [conductor-skills #35](https://github.com/conductor-oss/conductor-skills/pull/35) | fix: honor --include-tasks and --status in the fallback API script |
 | [ClawRouter #811](https://github.com/BlockRunAI/ClawRouter/pull/811) | fix(compression): keep the indentation of code in large requests |
 | [oumi #2877](https://github.com/oumi-ai/oumi/pull/2877) | Sample the remaining attributes when a combination names only some |

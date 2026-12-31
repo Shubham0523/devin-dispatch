@@ -1,9 +1,17 @@
 {
  "author": "Shubham0523",
  "since": "2026-12-01",
- "merged_count": 56,
- "open_count": 148,
+ "merged_count": 57,
+ "open_count": 147,
  "merged": [
+  {
+   "repo": "statelyai/xstate",
+   "number": 6125,
+   "title": "fix(python): keep atomic self-transitions from re-entering an exited state",
+   "url": "https://github.com/statelyai/xstate/pull/6125",
+   "created_at": "2026-12-29T00:27:20Z",
+   "merged_at": "2026-12-31T05:58:43Z"
+  },
   {
    "repo": "conductor-oss/conductor-skills",
    "number": 35,
@@ -895,14 +903,6 @@
    "merged_at": null
   },
   {
-   "repo": "statelyai/xstate",
-   "number": 6125,
-   "title": "fix(python): keep atomic self-transitions from re-entering an exited state",
-   "url": "https://github.com/statelyai/xstate/pull/6125",
-   "created_at": "2026-12-29T00:27:20Z",
-   "merged_at": null
-  },
-  {
    "repo": "gristlabs/grist-core",
    "number": 2931,
    "title": "Accept DateTime values in WEEKNUM, DAYS and YEARFRAC",
@@ -1639,5 +1639,5 @@
    "merged_at": null
   }
  ],
- "updated_at": "2026-12-30T23:54:56+00:00"
+ "updated_at": "2026-12-31T13:06:38+00:00"
 }
