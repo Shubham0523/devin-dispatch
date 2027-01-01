@@ -1,0 +1,25 @@
+setup:
+- npm ci --ignore-scripts --no-audit --no-fund
+verify:
+- npx tsc --noEmit -p .
+- npx eslint src/clients/bucket/ai/index.ts
+- npm run build
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Only change src/clients/bucket/ai/index.ts and add one changeset file in .changeset (patch for "@cosmicjs/sdk"). No new dependencies, no change to package.json, lock files or CHANGELOG.md.'
+- 'Read .cursor/rules. The SDK itself has no test setup, and adding one is out of scope: prove the bug and the fix with a throwaway script outside the repo that splits the same bytes at every position, and report its numbers.'
+- 'Make the smallest change. Keep every event, its order and its payload as it is today for input that is not split inside a character. A chunk may also be a string, which must keep working.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: cosmic-stream-utf8
+  repo: cosmicjs/cosmic-sdk-js
+  branch: main
+  type: bugfix
+  title: "Streamed AI text shows � when an accent or emoji is split between two chunks"
+  description: >-
+    TextStreamingResponse in src/clients/bucket/ai/index.ts turns each network chunk into text by itself, with buffer += chunk.toString(). A chunk can end in the middle of a character, because accents, emoji, and Chinese or Japanese letters take two to four bytes in UTF-8. Each half then becomes the replacement character, both in the text events and in the collected text. Checked with the SSE line {"text":"Café 👋 日本"} split into two chunks at every byte position: 8 of the 68 positions give a broken text, for example "Caf�� 👋 日本".
+  acceptance:
+  - The same bytes split at any position, or sent one byte at a time, give the same text events joined, the same text and the same end event as one chunk
+  - A chunk that is a string still works
+  - Bytes left over at the end of the stream do not throw
+  - The code also works where the Node "string_decoder" module is missing, since the SDK is bundled for browsers too
