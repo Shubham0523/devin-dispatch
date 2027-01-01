@@ -1,0 +1,175 @@
+diff --git a/bridge/src/runner.ts b/bridge/src/runner.ts
+index 24c7dff..ef1dd63 100644
+--- a/bridge/src/runner.ts
++++ b/bridge/src/runner.ts
+@@ -17,6 +17,17 @@ export class RunError extends Error {
+   }
+ }
+ 
++/** A program that exited non-zero or timed out. `stdout` is kept: `claude` prints its reason there. */
++export class ExecError extends Error {
++  constructor(
++    message: string,
++    readonly stdout: string,
++    readonly timedOut: boolean,
++  ) {
++    super(message);
++  }
++}
++
+ export interface Runner {
+   run(prompt: string, session: string | null, title: string): Promise<Result>;
+ }
+@@ -83,7 +94,7 @@ export function execAgent(config: RunnerConfig, program: "claude" | "t3", args:
+       clearTimeout(timer);
+       clearTimeout(killTimer);
+       if (code === 0 && !timedOut) done(stdout);
+-      else fail(new Error(`${program} ${timedOut ? "was stopped after the timeout" : `exited ${code}`}: ${stderr.trim() || stdout.trim()}`));
++      else fail(new ExecError(`${program} ${timedOut ? "was stopped after the timeout" : `exited ${code}`}: ${stderr.trim() || stdout.trim()}`, stdout, timedOut));
+     });
+     // The program can exit before it reads stdin. The close handler reports its real error.
+     child.stdin.on("error", () => undefined);
+@@ -91,14 +102,41 @@ export function execAgent(config: RunnerConfig, program: "claude" | "t3", args:
+   });
+ }
+ 
++interface ClaudeOutput {
++  result?: string;
++  session_id?: string;
++  is_error?: boolean;
++}
++
++function parseResult(text: string): ClaudeOutput | undefined {
++  try {
++    const out: unknown = JSON.parse(text);
++    return out && typeof out === "object" ? (out as ClaudeOutput) : undefined;
++  } catch {
++    return undefined;
++  }
++}
++
+ /** `claude -p --output-format json` prints one object. `--resume` continues a session. */
+ export function claudeRunner(config: RunnerConfig): Runner {
+   return {
+     async run(prompt, session) {
+       const args = ["-p", "--output-format", "json", "--dangerously-skip-permissions"];
+       if (session) args.push("--resume", session);
+-      const out = JSON.parse(await execAgent(config, "claude", args, prompt)) as { result?: string; session_id?: string; is_error?: boolean };
+-      if (out.is_error || !out.session_id) throw new Error(`claude reported an error: ${out.result ?? "no result"}`);
++      let stdout: string;
++      try {
++        stdout = await execAgent(config, "claude", args, prompt);
++      } catch (err) {
++        // `claude` exits 1 on an API error, a usage limit or an unknown model. Its JSON still holds the reason and the session.
++        if (err instanceof ExecError && !err.timedOut) {
++          const failed = parseResult(err.stdout);
++          if (failed?.is_error) throw new RunError(`claude reported an error: ${failed.result ?? "no result"}`, failed.session_id);
++        }
++        throw err;
++      }
++      const out = parseResult(stdout);
++      if (!out) throw new Error(`claude printed no JSON: ${stdout.trim()}`);
++      if (out.is_error || !out.session_id) throw new RunError(`claude reported an error: ${out.result ?? "no result"}`, out.session_id);
+       return { text: out.result ?? "", session: out.session_id };
+     },
+   };
+diff --git a/test/runner.test.ts b/test/runner.test.ts
+new file mode 100644
+index 0000000..18e2267
+--- /dev/null
++++ b/test/runner.test.ts
+@@ -0,0 +1,94 @@
++import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { afterAll, beforeAll, describe, expect, it } from "vitest";
++
++import { claudeRunner, RunError } from "../bridge/src/runner.ts";
++
++const dir = mkdtempSync(join(tmpdir(), "runner-"));
++const oldPath = process.env.PATH;
++
++/** A fake `claude` that runs `body` as a shell script. */
++function fake(body: string): void {
++  writeFileSync(join(dir, "claude"), `#!/bin/sh\ncat >/dev/null\n${body}\n`);
++  chmodSync(join(dir, "claude"), 0o755);
++}
++
++const runner = (timeoutMs = 5000) => claudeRunner({ runAs: "", agentDir: dir, timeoutMs });
++const failure = (timeoutMs?: number): Promise<Error> =>
++  runner(timeoutMs)
++    .run("hi", null, "t")
++    .then(
++      () => Promise.reject(new Error("did not fail")),
++      (e: Error) => e,
++    );
++
++const failed = `{"type":"result","is_error":true,"session_id":"s9","result":"There's an issue with the selected model"}`;
++
++beforeAll(() => {
++  process.env.PATH = `${dir}:${oldPath}`;
++});
++afterAll(() => {
++  process.env.PATH = oldPath;
++  rmSync(dir, { recursive: true, force: true });
++});
++
++describe("the claude runner", () => {
++  it("returns the text and session of a good run", async () => {
++    fake(`echo '{"result":"done","session_id":"s1"}'`);
++    expect(await runner().run("hi", null, "t")).toEqual({ text: "done", session: "s1" });
++  });
++
++  it("reads the result and session of a run that exits 1 with is_error", async () => {
++    fake(`echo 'warning' >&2\ncat <<'EOF'\n${failed}\nEOF\nexit 1`);
++    const err = await failure();
++    expect(err).toBeInstanceOf(RunError);
++    expect((err as RunError).session).toBe("s9");
++    expect(err.message).toContain("There's an issue with the selected model");
++    expect(err.message).not.toContain("{");
++    expect(err.message).not.toContain("warning");
++  });
++
++  it("reads the same from a run that exits 0 with is_error", async () => {
++    fake(`cat <<'EOF'\n${failed}\nEOF`);
++    const err = await failure();
++    expect(err).toBeInstanceOf(RunError);
++    expect((err as RunError).session).toBe("s9");
++    expect(err.message).toContain("There's an issue with the selected model");
++    expect(err.message).not.toContain("{");
++  });
++
++  it("keeps the exit code and stderr when the output is not JSON", async () => {
++    fake(`echo 'boom' >&2\necho 'not json'\nexit 2`);
++    const err = await failure();
++    expect(err.message).toContain("exited 2");
++    expect(err.message).toContain("boom");
++    expect((err as RunError).session).toBeUndefined();
++  });
++
++  it("shows stdout when stderr is empty", async () => {
++    fake(`echo 'plain failure'\nexit 3`);
++    expect((await failure()).message).toContain("exited 3: plain failure");
++  });
++
++  it("keeps the exit code when the JSON has no session_id", async () => {
++    fake(`echo '{"result":"x"}'\nexit 1`);
++    const err = await failure();
++    expect(err.message).toContain("exited 1");
++    expect((err as RunError).session).toBeUndefined();
++  });
++
++  it("reports an is_error run that has no session, with no session", async () => {
++    fake(`echo '{"is_error":true,"result":"limit reached"}'\nexit 1`);
++    const err = await failure();
++    expect(err.message).toContain("limit reached");
++    expect((err as RunError).session).toBeUndefined();
++  });
++
++  it("says a run was stopped after the timeout", async () => {
++    fake(`exec sleep 30`);
++    const err = await failure(200);
++    expect(err.message).toContain("was stopped after the timeout");
++    expect(err).not.toBeInstanceOf(RunError);
++  }, 20_000);
++});

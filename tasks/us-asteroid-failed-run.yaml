@@ -1,0 +1,26 @@
+setup:
+- npx --yes pnpm@10 install --frozen-lockfile
+verify:
+- npx --yes pnpm@10 test
+- npx --yes pnpm@10 typecheck
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Only change bridge/src/runner.ts and add tests in test/. No new dependencies, and do not touch package.json or pnpm-lock.yaml.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Tests use no network and no keys (CLAUDE.md): put a small fake claude program in a temp folder on PATH. Do not run the real claude.'
+- 'CLAUDE.md: few dependencies, small files, a comment says why and never what changed, short sentences, active voice.'
+- 'A timeout, a crash, or output that is not JSON must still give a clear error, as today. The T3 runner must keep its behaviour.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: asteroid-failed-run
+  repo: asteroidai/headless-ops
+  branch: main
+  type: bugfix
+  title: "A failed claude run posts raw JSON in Slack and loses the conversation"
+  description: >-
+    When a run fails, for example on an API error, a usage limit or a model that is not available, `claude -p --output-format json` prints its normal JSON object with is_error true, a readable result and the session_id, and exits with code 1. execAgent() in bridge/src/runner.ts rejects on the exit code before claudeRunner() reads that JSON, so the is_error branch never runs in that case. The thread in Slack then gets ":x: The run failed. claude exited 1: {"type":"result",...}", the whole JSON object (or only a warning from stderr, which hides the reason), and the session id is lost. RunError says "session is set when the run has one, so a reply in the thread continues it", and main.ts keeps err.session, but claudeRunner never sets it, also not in the is_error branch. So the next reply in the thread starts a new conversation that knows nothing about the first one. Checked with the real CLI: exit code 1, stdout has {"type":"result","is_error":true,"session_id":"...","result":"There's an issue with the selected model ..."}, stderr has one warning line.
+  acceptance:
+  - When claude exits 1 and prints that JSON, run() rejects with a RunError whose message has the readable result and no raw JSON, and whose session is the session_id
+  - The same holds when claude exits 0 with is_error true
+  - When the output is not JSON or has no session_id, the error still says how claude exited and shows its stderr or stdout
+  - A timeout still says the run was stopped after the timeout
+  - A successful run is unchanged

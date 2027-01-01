@@ -1,0 +1,27 @@
+setup:
+- npm ci --force --ignore-scripts --no-audit --no-fund
+verify:
+- ./node_modules/.bin/tsc
+- ./node_modules/.bin/ava
+- ./node_modules/.bin/prettier --check "src/**/*.ts" "tests/**/*.ts"
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Only change files in src/generators and src/lib/zod-compat.ts, and add tests under tests/generators. No new dependencies, and do not touch package.json, package-lock.json or example/.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Use ava like the other tests; fixtures can be written to a temp folder inside the repo and removed after.'
+- 'Two commits with conventional messages: first "fix: ..." for refined query params, then "fix: ..." for literals.'
+- 'The package supports zod 3 and zod 4 (peerDependencies), so the code must work for both. Output for schemas that work today must not change.'
+- 'Node 26 is used here although devEngines asks for 22 or 24, so call the tools in node_modules/.bin directly, not npm run or npx. Do not change devEngines.'
+- 'Issue 204 (a */ in a description) is a separate report by someone else. Do not fix it here.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: nextlove-refined-query
+  repo: seamapi/nextlove
+  branch: main
+  type: bugfix
+  title: "generate-route-types crashes on refined query params and on some literals with zod 4"
+  description: >-
+    Two kinds of valid zod 4 schema stop generateRouteTypes() (the nextlove generate-route-types command), so no types are written for any route. (1) queryParams with a refinement, such as z.object({a, b}).refine(v => v.a || v.b). src/generators/generate-route-types/index.ts always calls queryParams.omit(...) to leave out path parameters, even when the route has none. Since zod 4.3 omit() throws ".omit() cannot be used on object schemas containing refinements". With zod 3 the same schema was a ZodEffects, which the code unwraps first, so this worked before the upgrade. generateOpenAPI works on the same route. (2) Literals. The ZodLiteral case in src/generators/lib/zod-to-ts.ts makes a string literal for everything that is not a number or boolean, and passes negative numbers to createNumericLiteral. So z.literal(-1) throws "Negative numbers should be created in combination with createPrefixUnaryExpression", z.literal(null) throws "Cannot read properties of null", and z.literal(["a", "b"]), new in zod 4, throws "This schema contains multiple valid literal values" from getLiteralValue() in src/lib/zod-compat.ts.
+  acceptance:
+  - generateRouteTypes() works for a route whose queryParams has refine() or superRefine(), with and without a path parameter, and the path parameter is still left out of queryParams
+  - z.literal(-1) gives -1, z.literal(null) gives null, z.literal(["a", "b"]) gives "a" | "b", and z.literal(undefined) and a bigint literal do not crash
+  - Generated output for other schemas is unchanged

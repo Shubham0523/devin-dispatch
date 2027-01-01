@@ -1,0 +1,29 @@
+setup:
+- bun install --frozen-lockfile --ignore-scripts
+- cd packages/core && bun run build
+verify:
+- cd packages/node && bunx vitest run
+- cd packages/node && bun run typecheck
+- bunx biome check packages/node/src .changeset
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Only change files in packages/node/src (with its tests), one sentence in docs/tracking/server/nodejs.mdx if the maxBatchSize text needs it, and add one changeset file in .changeset for "@outlit/node" (patch). No new dependencies. Do not touch CHANGELOG.md, generated files or the Rust crate.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes. Follow the style of the file: no semicolons, biome formatting.'
+- 'Reuse MAX_BATCH_SIZE from @outlit/core. Match what the Rust client already does in crates/outlit/src/client.rs (send_events_in_batches) where it makes sense.'
+- 'Never lose or send an event twice: a batch that was accepted must not be requeued when a later batch fails, and order must be kept.'
+- 'Keep the flush(), flushIfIdle() and in-flight behaviour that packages/node/src/queue.ts documents.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: outlit-batch-limit
+  repo: OutlitAI/outlit-sdk
+  branch: main
+  type: bugfix
+  title: "Node SDK sends more than 100 events in one request, which drops them all and stops the client"
+  description: >-
+    The ingest API takes 1 to 100 events per request (docs/api-reference/ingest.mdx, ingestTransport.maxBatchSize). EventQueue.flush() in packages/node/src/queue.ts sends the whole queue in one request. The queue grows past 100 whenever events arrive while a send is in flight (size triggers use flushIfIdle, so they do nothing then), and whenever a retryable failure such as a 503 or a timeout puts events back. The next request then has more than 100 events. The API answers with a 4xx, which transport.ts marks as non-retryable, so the queue drops every one of those events, and client.ts sets fatalTransportError, stops the flush timer and silently ignores every event until the process restarts. So a short outage can end tracking for good. A maxBatchSize option above 100 has the same result. batchEvents() in @outlit/core exists but nothing calls it, and the Rust client already splits (send_events_in_batches).
+  acceptance:
+  - No request ever has more than 100 events, or more than maxBatchSize when it is lower
+  - 250 events queued behind a slow or failed send go out as several requests, in order, each event once
+  - When a later batch fails for a retryable reason, only that batch and the ones after it go back to the queue, in order, before newer events
+  - A maxBatchSize above 100 does not produce a request with more than 100 events
+  - flush() still resolves only after the events queued before the call were sent

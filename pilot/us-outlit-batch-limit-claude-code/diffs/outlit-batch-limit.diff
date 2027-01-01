@@ -1,0 +1,195 @@
+diff --git a/.changeset/node-batch-limit.md b/.changeset/node-batch-limit.md
+new file mode 100644
+index 0000000..06497c6
+--- /dev/null
++++ b/.changeset/node-batch-limit.md
+@@ -0,0 +1,5 @@
++---
++"@outlit/node": patch
++---
++
++Split flushes into requests of at most 100 events (or `maxBatchSize` when lower), so a backlog after a slow or failed send no longer produces an oversized request that the API rejects and that stops the client. A retryable failure requeues only the failed batch and the ones after it, in order.
+diff --git a/docs/tracking/server/nodejs.mdx b/docs/tracking/server/nodejs.mdx
+index 7159deb..a457f7a 100644
+--- a/docs/tracking/server/nodejs.mdx
++++ b/docs/tracking/server/nodejs.mdx
+@@ -83,7 +83,7 @@ const outlit = new Outlit({
+ </ParamField>
+ 
+ <ParamField path="maxBatchSize" type="number" default="100">
+-  Maximum events per batch before auto-flush.
++  Maximum events per batch before auto-flush. Requests never carry more than 100 events, so larger values are capped at 100.
+ </ParamField>
+ 
+ <ParamField path="timeout" type="number" default="10000">
+diff --git a/packages/node/src/__tests__/queue.test.ts b/packages/node/src/__tests__/queue.test.ts
+index 27e2b74..5bc9237 100644
+--- a/packages/node/src/__tests__/queue.test.ts
++++ b/packages/node/src/__tests__/queue.test.ts
+@@ -179,3 +179,106 @@ describe("EventQueue.flush", () => {
+     expect(queue.flushing).toBe(false)
+   })
+ })
++
++describe("EventQueue batching", () => {
++  const many = (count: number, prefix = "e") =>
++    Array.from({ length: count }, (_, index) => event(`${prefix}${index}`))
++  const sizes = (batches: string[][]) => batches.map((batch) => batch.length)
++
++  async function drain(send: ReturnType<typeof controlledSend>, promise: Promise<void>) {
++    let done = false
++    promise.then(
++      () => {
++        done = true
++      },
++      () => {
++        done = true
++      },
++    )
++    for (let index = 0; !done && index < 50; index++) {
++      await send.settle()
++      send.pending[index]?.resolve()
++    }
++    await promise
++  }
++
++  it("splits 250 queued events into ordered batches of at most 100, each event once", async () => {
++    const send = controlledSend()
++    const queue = new EventQueue({ maxSize: 1000, onFlush: send.onFlush })
++    for (const item of many(250)) await queue.enqueue(item)
++
++    await drain(send, queue.flush())
++
++    expect(sizes(send.batches)).toEqual([100, 100, 50])
++    expect(send.batches.flat()).toEqual(names(many(250)))
++    expect(queue.size).toBe(0)
++  })
++
++  it("never exceeds maxBatchSize when it is lower than 100", async () => {
++    const send = controlledSend()
++    const queue = new EventQueue({ maxSize: 30, onFlush: send.onFlush })
++    const first = queue.enqueue(event("hold")) // below maxSize: stays queued
++    await send.settle()
++    for (const item of many(70)) void queue.enqueue(item)
++    send.pending[0]?.resolve()
++    await first
++
++    await drain(send, queue.flush())
++
++    expect(send.batches.flat()).toHaveLength(71)
++    for (const batch of send.batches) expect(batch.length).toBeLessThanOrEqual(30)
++  })
++
++  it("caps a maxBatchSize above 100 at 100 events per request", async () => {
++    const send = controlledSend()
++    const queue = new EventQueue({ maxSize: 500, onFlush: send.onFlush })
++    for (const item of many(250)) await queue.enqueue(item)
++
++    await drain(send, queue.flush())
++
++    expect(Math.max(...sizes(send.batches))).toBe(100)
++    expect(send.batches.flat()).toEqual(names(many(250)))
++  })
++
++  it("requeues only the failed batch and later ones, ahead of newer events", async () => {
++    const send = controlledSend()
++    const queue = new EventQueue({ maxSize: 1000, onFlush: send.onFlush })
++    for (const item of many(250)) await queue.enqueue(item)
++    const failure = new Error("503")
++
++    const flushing = queue.flush()
++    await send.settle()
++    send.pending[0]?.resolve()
++    await send.settle()
++    send.pending[1]?.reject(failure)
++    await expect(flushing).rejects.toBe(failure)
++
++    expect(sizes(send.batches)).toEqual([100, 100])
++    expect(queue.size).toBe(150)
++
++    // Retry: the failed batch and the rest go out in order, before anything newer.
++    await queue.enqueue(event("newer"))
++    const retry = queue.flush()
++    await drain(send, retry)
++    expect(send.batches.slice(2).flat()).toEqual([...names(many(250)).slice(100), "newer"])
++  })
++
++  it("drops a rejected batch, still sends the rest, and reports the failure", async () => {
++    const send = controlledSend()
++    const queue = new EventQueue({ maxSize: 1000, onFlush: send.onFlush })
++    for (const item of many(250)) await queue.enqueue(item)
++    const rejected = Object.assign(new Error("400"), { retryable: false })
++
++    const flushing = queue.flush()
++    await send.settle()
++    send.pending[0]?.reject(rejected)
++    await send.settle()
++    send.pending[1]?.resolve()
++    await send.settle()
++    send.pending[2]?.resolve()
++
++    await expect(flushing).rejects.toBe(rejected)
++    expect(sizes(send.batches)).toEqual([100, 100, 50])
++    expect(queue.size).toBe(0)
++  })
++})
+diff --git a/packages/node/src/queue.ts b/packages/node/src/queue.ts
+index 36e8f27..cd278d9 100644
+--- a/packages/node/src/queue.ts
++++ b/packages/node/src/queue.ts
+@@ -1,4 +1,4 @@
+-import type { TrackerEvent } from "@outlit/core"
++import { MAX_BATCH_SIZE, type TrackerEvent } from "@outlit/core"
+ 
+ // ============================================
+ // EVENT QUEUE
+@@ -19,11 +19,14 @@ export interface QueueOptions {
+ export class EventQueue {
+   private queue: TrackerEvent[] = []
+   private maxSize: number
++  private batchSize: number
+   private onFlush: (events: TrackerEvent[]) => Promise<void>
+   private inFlight: Promise<void> | null = null
+ 
+   constructor(options: QueueOptions) {
+     this.maxSize = options.maxSize ?? 100
++    // The ingest API takes at most MAX_BATCH_SIZE events per request, whatever maxSize says.
++    this.batchSize = Math.max(1, Math.min(Math.floor(this.maxSize) || 1, MAX_BATCH_SIZE))
+     this.onFlush = options.onFlush
+   }
+ 
+@@ -83,17 +86,26 @@ export class EventQueue {
+     }
+   }
+ 
++  /**
++   * Send events in order, at most batchSize per request. A retryable failure stops the send and
++   * puts the failed batch and every later one back ahead of newer events; batches already
++   * accepted are not requeued. A non-retryable batch is dropped (as before, to avoid infinite
++   * retry loops), the rest still go out, and the first such error is rethrown at the end.
++   */
+   private async send(events: TrackerEvent[]): Promise<void> {
+-    try {
+-      await this.onFlush(events)
+-    } catch (error) {
+-      // Re-add events for retryable failures only.
+-      // Non-retryable failures (e.g. invalid config 4xx) are dropped to avoid infinite retry loops.
+-      if (!isNonRetryableError(error)) {
+-        this.queue = [...events, ...this.queue]
++    let fatal: unknown
++    for (let start = 0; start < events.length; start += this.batchSize) {
++      try {
++        await this.onFlush(events.slice(start, start + this.batchSize))
++      } catch (error) {
++        if (!isNonRetryableError(error)) {
++          this.queue = [...events.slice(start), ...this.queue]
++          throw fatal ?? error
++        }
++        fatal ??= error
+       }
+-      throw error
+     }
++    if (fatal) throw fatal
+   }
+ 
+   /**
