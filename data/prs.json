@@ -1,9 +1,17 @@
 {
  "author": "Shubham0523",
  "since": "2026-12-01",
- "merged_count": 58,
- "open_count": 146,
+ "merged_count": 59,
+ "open_count": 153,
  "merged": [
+  {
+   "repo": "artilai/connect",
+   "number": 100,
+   "title": "fix(forum-channel): read combining marks as part of a mentioned account's name",
+   "url": "https://github.com/artilai/connect/pull/100",
+   "created_at": "2027-01-01T20:03:23Z",
+   "merged_at": "2027-01-01T22:25:50Z"
+  },
   {
    "repo": "Leeroo-AI/kapso",
    "number": 266,
@@ -470,6 +478,62 @@
   }
  ],
  "open": [
+  {
+   "repo": "hotgluexyz/target-salesforce-v3",
+   "number": 92,
+   "title": "Escape quotes in SOQL lookups by email, name and external id",
+   "url": "https://github.com/hotgluexyz/target-salesforce-v3/pull/92",
+   "created_at": "2027-01-01T20:14:17Z",
+   "merged_at": null
+  },
+  {
+   "repo": "cosmicjs/cosmic-sdk-js",
+   "number": 100,
+   "title": "fix: keep accents and emoji whole in streamed AI text",
+   "url": "https://github.com/cosmicjs/cosmic-sdk-js/pull/100",
+   "created_at": "2027-01-01T20:09:27Z",
+   "merged_at": null
+  },
+  {
+   "repo": "Intuned/selector-forge",
+   "number": 20,
+   "title": "Fix XPaths for icons and for ids with quotes",
+   "url": "https://github.com/Intuned/selector-forge/pull/20",
+   "created_at": "2027-01-01T20:04:11Z",
+   "merged_at": null
+  },
+  {
+   "repo": "channel3-ai/channel3-ui",
+   "number": 55,
+   "title": "Search only on submit when autoSearch is off",
+   "url": "https://github.com/channel3-ai/channel3-ui/pull/55",
+   "created_at": "2027-01-01T20:02:55Z",
+   "merged_at": null
+  },
+  {
+   "repo": "seamapi/nextlove",
+   "number": 217,
+   "title": "fix: generate route types for refined query params and all literals",
+   "url": "https://github.com/seamapi/nextlove/pull/217",
+   "created_at": "2027-01-01T19:51:13Z",
+   "merged_at": null
+  },
+  {
+   "repo": "asteroidai/headless-ops",
+   "number": 14,
+   "title": "fix(bridge): read the reason and session from a failed claude run",
+   "url": "https://github.com/asteroidai/headless-ops/pull/14",
+   "created_at": "2027-01-01T19:51:01Z",
+   "merged_at": null
+  },
+  {
+   "repo": "OutlitAI/outlit-sdk",
+   "number": 340,
+   "title": "fix(node): survive failed sends and split large batches",
+   "url": "https://github.com/OutlitAI/outlit-sdk/pull/340",
+   "created_at": "2027-01-01T19:50:50Z",
+   "merged_at": null
+  },
   {
    "repo": "encord-team/encord-agents",
    "number": 222,
@@ -1639,5 +1703,5 @@
    "merged_at": null
   }
  ],
- "updated_at": "2027-01-01T17:08:01+00:00"
+ "updated_at": "2027-01-01T22:45:25+00:00"
 }

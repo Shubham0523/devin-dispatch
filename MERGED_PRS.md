@@ -4,10 +4,11 @@ Every fix made with Patch & Prove that another project's maintainers merged, new
 every 15 minutes. Back to the [README](README.md).
 
 <!-- merged-prs:start -->
-**58 pull requests merged by other companies' maintainers** (as of 1 January 2027; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
+**59 pull requests merged by other companies' maintainers** (as of 1 January 2027; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
 
 | Project | What was fixed |
 |---|---|
+| [connect #100](https://github.com/artilai/connect/pull/100) | fix(forum-channel): read combining marks as part of a mentioned account's name |
 | [kapso #266](https://github.com/Leeroo-AI/kapso/pull/266) | fix(data-engineering): a list column no longer leaves its table unmeasured |
 | [xstate #6125](https://github.com/statelyai/xstate/pull/6125) | fix(python): keep atomic self-transitions from re-entering an exited state |
 | [conductor-skills #35](https://github.com/conductor-oss/conductor-skills/pull/35) | fix: honor --include-tasks and --status in the fallback API script |
