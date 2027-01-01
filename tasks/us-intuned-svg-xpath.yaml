@@ -1,0 +1,27 @@
+setup:
+- npx --yes yarn@1.22.22 install --frozen-lockfile
+verify:
+- npx vitest run --project unit tests/unit/dom
+- npx tsc --noEmit
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Only change lib/content/dom/xpath.ts (and lib/content/dom/arrayXpath.ts only if a test shows it is needed), and add unit tests in tests/unit/dom. No new dependencies; do not touch package.json, yarn.lock or vitest.config.ts.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes, in the style of the file.'
+- 'Paths for ordinary HTML elements and for ids without a double quote must stay exactly as they are today, for example //*[@id="row-1"] and /html/body/div[2]/i.'
+- 'happy-dom, which the unit tests use, cannot evaluate XPath, and the browser test project does not start with the installed vitest version. So test the exact strings; they are evaluated in real Chromium afterwards by a human.'
+- 'XPath 1.0 has no escapes in strings: a value with a double quote needs single quotes around it, and one with both kinds needs concat().'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: intuned-svg-xpath
+  repo: Intuned/selector-forge
+  branch: main
+  type: bugfix
+  title: "XPaths for icons (SVG) and for ids with quotes match nothing"
+  description: >-
+    computeXPath() in lib/content/dom/xpath.ts writes an SVG element as a plain name, such as /html/body/button/svg/path[2]. In an HTML page a plain name in XPath only matches HTML elements, so document.evaluate finds nothing for elements in the SVG or MathML namespace, or for HTML elements inside a foreignObject. Checked in Chromium: /html/body/button/svg, .../svg/g[2]/path[2], /html/body/math/mi and /html/body/svg/foreignObject/div/b all match 0 elements. Icons are often what a user clicks. The result: the fallback selector stored when generation fails (agentLoopController seedFallbackXpath) matches nothing, a page reload during a run ends in "Could not relocate target" (pickerSession resolveSingleByXpath), and list mode predicts no other items when the picks are icons (0 of 4 in a list of four icon buttons). A second cause in the same function: attributeSelector() quotes the value with JSON.stringify, which writes \" , \\ and \n, but XPath has no escapes, so an id with a double quote, a backslash or a line break also matches nothing.
+  acceptance:
+  - An element outside the HTML namespace is written so that it matches in an HTML page, for example *[local-name()="svg"], and a sibling index still counts the same elements as getXPathIndexInParent does
+  - HTML elements inside a foreignObject get a path whose SVG parents are written that way and whose HTML parts stay plain
+  - An id or attribute with a double quote, a single quote, both, a backslash or a line break gives a valid XPath string with the exact value
+  - generalizeArrayXpath still turns two icon picks from a list into one path that matches every item
+  - Paths for ordinary HTML elements and ids are unchanged

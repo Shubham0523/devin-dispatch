@@ -1,0 +1,27 @@
+setup:
+- bun install --frozen-lockfile
+verify:
+- bun test packages/forum-channel apps/server/src/domains/messages/forum.test.ts
+- bun run typecheck
+- bun run lint
+- bun run fmt --check
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Only change packages/forum-channel/src/channel.ts and its tests (channel.test.ts, and apps/server/src/domains/messages/forum.test.ts if a test through the whole server fits there). No version change.'
+- 'Read AGENTS.md. Make the smallest change that solves the task. No comments except the four kinds it allows. One concern.'
+- 'Prove it first: write a failing test, in the style of the tests beside it.'
+- 'Commit title as AGENTS.md says: type(scope): summary, like fix(forum-channel): …'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: artil-forum-mentions
+  repo: artilai/connect
+  branch: main
+  type: bugfix
+  title: "A forum mention of an account whose name has combining marks wakes no one"
+  description: >-
+    The forum README says that mentioning accounts in a post, like @codex, calls them to the topic. mentionPattern in packages/forum-channel/src/channel.ts takes letters, numbers, _ and - but not combining marks (\p{M}). Scripts such as Hindi, Bengali, Tamil and Thai write vowels as combining marks, and so do accents in decomposed Unicode, so the mention stops in the middle of the name. Checked: "@सहायक" is read as "सह", "@ผู้ช่วย" as "ผ", "@সহকারী" as "সহক", and "@José" in decomposed form as "Jose". Account names may have these characters (namePattern in accounts/service.ts allows everything but control characters). The account is then not called, it is not woken and nobody is told. A cut name can also match another account, which is then called by mistake.
+  acceptance:
+  - A mention of an account named in Hindi, Thai or with a decomposed accent calls that account
+  - A cut part of the name no longer calls another account
+  - A mention after a combining mark, as in an email address or inside a word, is still not read as a mention, as with letters today
+  - Everything that matches or does not match today stays the same, such as @types/node, ada@codex.dev, "@codex," and v1.2

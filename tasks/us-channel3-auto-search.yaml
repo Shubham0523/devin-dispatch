@@ -1,0 +1,26 @@
+setup:
+- npx --yes pnpm@10 install --frozen-lockfile --ignore-scripts
+verify:
+- npx vitest run
+- npx tsc --noEmit
+- npx oxlint
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it.
+- 'Only change registry/default/hooks/use-product-search.ts and its test use-product-search.test.tsx. No new dependencies. Do not edit public/r by hand; it is generated, and a human regenerates it.'
+- 'Prove it first. Write failing tests, then make the smallest change that passes, in the style of the files.'
+- 'Keep the default behaviour (autoSearch true) exactly as it is, including the debounce, searchOnMount, submit() and reset().'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: channel3-auto-search
+  repo: channel3-ai/channel3-ui
+  branch: main
+  type: bugfix
+  title: "With autoSearch off, useProductSearch searches on every change after the first submit"
+  description: >-
+    The docs of useProductSearch say that with autoSearch false, results only update when submit() is called. The effect in registry/default/hooks/use-product-search.ts only checks "!autoSearch && submitNonce === 0", and submitNonce stays above 0 after the first submit(). So from then on every change of the query, the filters or the image starts a search without submit(), as if autoSearch were on. An app that turned it off to control when it calls the paid API sends a request for every pause in typing. The existing test only covers the time before the first submit.
+  acceptance:
+  - With autoSearch false, after a submit, changing the query, the filters or the image does not start a search and does not change the shown results
+  - The next submit() searches with the newest query, filters and image
+  - A change made right after submit(), before the debounce ends, neither cancels that search nor adds another
+  - After reset(), with autoSearch false, nothing searches until the next submit()
+  - With autoSearch true nothing changes
