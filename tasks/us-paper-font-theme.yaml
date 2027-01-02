@@ -1,0 +1,24 @@
+setup:
+- uv venv -q -p 3.12 .venv
+- uv pip install -q -p .venv/bin/python -e . -r requirements-test.txt 'pyparsing<3.3'
+verify:
+- .venv/bin/python -m pytest -q
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it. Do not commit .venv.
+- Read CONTRIBUTING.md first and follow it. Keep the change narrow. Do not change any fixture, signature or dependency.
+- 'Prove it first: write failing tests before the fix. Add cases to the existing parametrized tests in tests/text/test_font.py, and a test in tests/paper/ that sets a heading style of the default template, saves and reopens the document, and checks the saved rFonts.'
+- The inherited python-docx tests must stay green.
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: paper-font-theme
+  repo: paper-instruments/paper-docx
+  branch: main
+  type: bugfix
+  title: "Font.name leaves theme font references that override the assigned font"
+  description: >-
+    Issue 57 in the repo. Setting Font.name on a style or run writes w:ascii and w:hAnsi on w:rFonts, but leaves w:asciiTheme and w:hAnsiTheme in place. In OOXML the theme attributes win over the plain ones, so the name is ignored when the document is drawn. The Title, Heading 1 and Heading 2 styles of the default template have theme references, so their font cannot be changed through the public API. The issue proposes the fix: when the Font.name setter in src/docx/text/font.py writes a name, also remove w:asciiTheme and w:hAnsiTheme. The east Asian and complex-script theme attributes (w:eastAsiaTheme, w:cstheme) cover slots this setter does not write and stay. CT_Fonts is in src/docx/oxml/text/font.py.
+  acceptance:
+  - After assigning a name, w:rFonts has no asciiTheme and no hAnsiTheme, and ascii and hAnsi hold the name
+  - eastAsia, cs, hint, eastAsiaTheme and cstheme attributes are left as they were
+  - Assigning None keeps its current meaning of inheriting from the style hierarchy
+  - The change survives saving and reopening

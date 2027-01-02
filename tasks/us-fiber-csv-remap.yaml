@@ -1,0 +1,22 @@
+setup:
+- cd nextjs && npm ci --silent
+verify:
+- cd nextjs && npm run typecheck
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it. Do not commit node_modules, .env or anything under e2e/.auth.
+- 'Only change nextjs/src/components/shared/csv-importer.tsx, and add nextjs/e2e/csv-importer.spec.ts. No new dependencies, no change to package.json or the lock file.'
+- 'The only tests in this repo are Playwright ones in nextjs/e2e. Write the new spec in their style, with a fake key in the fiber-api-key cookie and the tRPC calls answered by page.route, so it never calls the Fiber API and needs no real key. Never put a real key anywhere. If a browser cannot start where you work, say so under blockers; the spec is run separately before anything is sent.'
+- 'Make the smallest change.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: fiber-csv-remap
+  repo: fiber-ai/open-fiber
+  branch: main
+  type: bugfix
+  title: "CSV import sends the old column mapping when the mapping is corrected after validating"
+  description: >-
+    In nextjs/src/components/shared/csv-importer.tsx, Validate stores the checked rows in validationResult, and the import button sends validationResult to onComplete. The column mapping selects stay active after validating, but changing one does not clear validationResult, and the Validate button is hidden while there is a result. So a person who validates, sees a column was matched wrongly and picks the right one gets a preview with the new column while the import button still sends rows built from the old one. If the wrong mapping gave 0 valid rows, the button stays disabled and the only way out is to remove the file and start again. The importer is used by the company import, batch enrichment, exclusion list and URL repair pages. On the company import page a header such as "Site contact" is matched to Domain through the alias "site", so wrong matches do happen.
+  acceptance:
+  - Changing a column mapping after validating removes the old result and shows the Validate button again
+  - After validating again, the import button sends rows built from the new mapping
+  - Validating and importing without changing the mapping works as before

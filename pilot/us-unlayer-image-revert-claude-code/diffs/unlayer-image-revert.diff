@@ -1,0 +1,80 @@
+diff --git a/src/ImageEditor.tsx b/src/ImageEditor.tsx
+index c6c994a..38e5773 100644
+--- a/src/ImageEditor.tsx
++++ b/src/ImageEditor.tsx
+@@ -178,10 +178,12 @@ function ImageEditorInner(
+   // Image changes apply through the chain as serialized resets: the
+   // underlying reset is deeply async, so un-serialized resets could finish
+   // out of order. Each link reads the latest image when it runs, which
+-  // collapses rapid changes to the final value.
++  // collapses rapid changes to the final value. There is no early return on
++  // appliedImageRef here: it only updates once a reset finishes, so while
++  // one is pending it can still name the image the prop just went back to.
++  // The link's own check, made when it runs, is the one to trust.
+   useEffect(() => {
+     if (!editor) return;
+-    if (appliedImageRef.current === image) return;
+ 
+     const instance = editor;
+     chainRef.current = chainRef.current
+diff --git a/test/index.test.tsx b/test/index.test.tsx
+index 706b7ed..5ca59e7 100644
+--- a/test/index.test.tsx
++++ b/test/index.test.tsx
+@@ -669,6 +669,56 @@ it('resets again when the image reverts to a previously applied value', async ()
+   expect(mockInstance.reset).toHaveBeenCalledTimes(2);
+ });
+ 
++it('resets back when the image reverts while its reset is pending', async () => {
++  const resets: Deferred<void>[] = [];
++  let inFlight = 0;
++  let maxInFlight = 0;
++  mockInstance.reset.mockImplementation(() => {
++    const deferred = defer<void>();
++    resets.push(deferred);
++    inFlight += 1;
++    maxInFlight = Math.max(maxInFlight, inFlight);
++    return deferred.promise.finally(() => {
++      inFlight -= 1;
++    });
++  });
++
++  const { rerender } = render(<ImageEditor image="img-a" />);
++  await flush();
++
++  rerender(<ImageEditor image="img-b" />);
++  await flush();
++  expect(mockInstance.reset).toHaveBeenCalledTimes(1);
++  expect(mockInstance.reset).toHaveBeenLastCalledWith('img-b');
++
++  // Back to the image shown before reset(img-b) started: it must wait for
++  // that reset, then put img-a back.
++  rerender(<ImageEditor image="img-a" />);
++  await flush();
++  expect(mockInstance.reset).toHaveBeenCalledTimes(1);
++
++  resets[0].resolve();
++  await flush();
++  expect(mockInstance.reset).toHaveBeenCalledTimes(2);
++  expect(mockInstance.reset).toHaveBeenLastCalledWith('img-a');
++
++  resets[1].resolve();
++  await flush();
++  expect(mockInstance.reset).toHaveBeenCalledTimes(2);
++  expect(maxInFlight).toBe(1);
++});
++
++it('does not reset when re-rendered with the same image', async () => {
++  const { rerender } = render(<ImageEditor image="img-a" />);
++  await flush();
++
++  rerender(<ImageEditor image="img-a" />);
++  rerender(<ImageEditor image="img-a" minHeight={600} />);
++  await flush();
++
++  expect(mockInstance.reset).not.toHaveBeenCalled();
++});
++
+ it('reports a reset rejection via onError without poisoning the chain', async () => {
+   const onError = vi.fn();
+   const { rerender } = render(<ImageEditor image="img-a" onError={onError} />);

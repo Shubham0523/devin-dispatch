@@ -1,0 +1,25 @@
+setup:
+- bun install --frozen-lockfile
+verify:
+- bun test
+- bun run build:cli
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it. Do not commit node_modules or dist.
+- 'Only change src/core/figma/figma-to-html.ts and add one test file, src/core/figma/figma-to-html.test.ts, that runs with bun test (import from "bun:test"). The repo has no tests yet. No new dependencies, no change to package.json, lock files or tsconfig.'
+- 'Prove it first: write failing tests before the fix. Build small Figma nodes as plain objects; no network and no token.'
+- 'Make the smallest change. Output for every other node type must stay exactly as it is.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: vibefigma-shapes
+  repo: vibeflowing-inc/vibe_figma
+  branch: main
+  type: bugfix
+  title: "Boolean groups and polygons come out as plain coloured boxes"
+  description: >-
+    convertNode in src/core/figma/figma-to-html.ts sends VECTOR, RECTANGLE, ELLIPSE, STAR, POLYGON and LINE to convertVector, which draws an SVG from fillGeometry and strokeGeometry. Two types of the Figma REST API miss it. BOOLEAN_OPERATION (union, subtract, intersect, exclude; most icons) is listed in shouldRenderAsSvg but has no case in the switch, so it goes to convertGeneric. That makes a div with the fill as background colour, a solid rectangle, and draws the source shapes of the boolean inside it. REGULAR_POLYGON, the name the REST API uses for a polygon, is in neither list, so a triangle becomes an empty coloured div. The client always asks for geometry=paths, so both nodes carry their own fillGeometry, which for a boolean is the combined outline.
+  acceptance:
+  - A BOOLEAN_OPERATION node with fillGeometry or strokeGeometry becomes one svg with its own path, with no background colour, and its children are not drawn
+  - A REGULAR_POLYGON node with geometry becomes an svg the same way
+  - A BOOLEAN_OPERATION without any geometry keeps today's output, children included, so nothing disappears
+  - Both class output and inline style output work
+  - POLYGON and every other type behave as before

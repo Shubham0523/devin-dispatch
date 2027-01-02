@@ -1,0 +1,111 @@
+diff --git a/src/docx/oxml/text/font.py b/src/docx/oxml/text/font.py
+index 32eb567..cfef044 100644
+--- a/src/docx/oxml/text/font.py
++++ b/src/docx/oxml/text/font.py
+@@ -44,6 +44,8 @@ class CT_Fonts(BaseOxmlElement):
+ 
+     ascii: str | None = OptionalAttribute("w:ascii", ST_String)
+     hAnsi: str | None = OptionalAttribute("w:hAnsi", ST_String)
++    asciiTheme: str | None = OptionalAttribute("w:asciiTheme", ST_String)
++    hAnsiTheme: str | None = OptionalAttribute("w:hAnsiTheme", ST_String)
+ 
+ 
+ class CT_Highlight(BaseOxmlElement):
+diff --git a/src/docx/text/font.py b/src/docx/text/font.py
+index 0439f45..0abd9e8 100644
+--- a/src/docx/text/font.py
++++ b/src/docx/text/font.py
+@@ -198,6 +198,12 @@ class Font(ElementProxy):
+         rPr = self._element.get_or_add_rPr()
+         rPr.rFonts_ascii = value
+         rPr.rFonts_hAnsi = value
++        rFonts = rPr.rFonts
++        if value is not None and rFonts is not None:
++            # -- theme references take precedence over the plain names, so the
++            # -- name written above would otherwise be ignored
++            rFonts.asciiTheme = None
++            rFonts.hAnsiTheme = None
+ 
+     @property
+     def no_proof(self) -> bool | None:
+diff --git a/tests/paper/test_regressions_core.py b/tests/paper/test_regressions_core.py
+index 60e4631..2a7ef50 100644
+--- a/tests/paper/test_regressions_core.py
++++ b/tests/paper/test_regressions_core.py
+@@ -16,6 +16,7 @@ from docx.package import diff_package, xml_equivalent
+ from docx.search import find_one, find_text
+ from docx.story import iter_blocks
+ 
++from .harness.contract import assert_changed_parts
+ from .harness.paths import fixture_path
+ 
+ FROZEN = dt.datetime(2026, 7, 7, 12, 0, 0, tzinfo=dt.timezone.utc)
+@@ -460,3 +461,29 @@ class DescribeParagraphMarkStampOrder:
+         (mark,) = document.element.body.xpath("//w:pPr/w:rPr/w:ins")
+         r_pr = mark.getparent()
+         assert list(r_pr)[0] is mark
++
++
++class DescribeFontNameOverThemeFonts:
++    """Issue 57: `Font.name` left `w:asciiTheme`/`w:hAnsiTheme` in place, and
++    those theme references win over `w:ascii`/`w:hAnsi` when Word draws text."""
++
++    @pytest.mark.parametrize("style_name", ["Title", "Heading 1", "Heading 2"])
++    def it_drops_the_theme_references_a_name_replaces(self, tmp_path: Path, style_name: str):
++        source = tmp_path / "source.docx"
++        docx.Document().save(str(source))
++        document = docx.Document(str(source))
++
++        document.styles[style_name].font.name = "Courier New"
++        out = tmp_path / "out.docx"
++        docx.package.patch_save(source, document, out)
++
++        assert_changed_parts(source, out, {"word/styles.xml"})
++        style = docx.Document(str(out)).styles[style_name]
++        r_fonts = style.element.rPr.rFonts
++        assert r_fonts.get(qn("w:ascii")) == "Courier New"
++        assert r_fonts.get(qn("w:hAnsi")) == "Courier New"
++        assert r_fonts.get(qn("w:asciiTheme")) is None
++        assert r_fonts.get(qn("w:hAnsiTheme")) is None
++        assert r_fonts.get(qn("w:eastAsiaTheme")) == "majorEastAsia"
++        assert r_fonts.get(qn("w:cstheme")) == "majorBidi"
++        assert style.font.name == "Courier New"
+diff --git a/tests/text/test_font.py b/tests/text/test_font.py
+index 471c545..feb806c 100644
+--- a/tests/text/test_font.py
++++ b/tests/text/test_font.py
+@@ -60,9 +60,33 @@ class DescribeFont:
+                 "Bar",
+                 "w:r/w:rPr/w:rFonts{w:ascii=Bar,w:hAnsi=Bar}",
+             ),
++            (
++                "w:r/w:rPr/w:rFonts{w:asciiTheme=majorHAnsi,w:hAnsiTheme=majorHAnsi}",
++                "Bar",
++                "w:r/w:rPr/w:rFonts{w:ascii=Bar,w:hAnsi=Bar}",
++            ),
++            (
++                "w:r/w:rPr/w:rFonts{w:asciiTheme=majorHAnsi,w:eastAsiaTheme=majorEastAsia"
++                ",w:hAnsiTheme=majorHAnsi,w:cstheme=majorBidi}",
++                "Bar",
++                "w:r/w:rPr/w:rFonts{w:eastAsiaTheme=majorEastAsia,w:cstheme=majorBidi"
++                ",w:ascii=Bar,w:hAnsi=Bar}",
++            ),
++            (
++                "w:r/w:rPr/w:rFonts{w:ascii=Foo,w:asciiTheme=minorHAnsi,w:eastAsia=Baz"
++                ",w:hAnsi=Foo,w:hAnsiTheme=minorHAnsi,w:cs=Qux,w:hint=eastAsia}",
++                "Bar",
++                "w:r/w:rPr/w:rFonts{w:ascii=Bar,w:eastAsia=Baz,w:hAnsi=Bar,w:cs=Qux"
++                ",w:hint=eastAsia}",
++            ),
++            (
++                "w:r/w:rPr/w:rFonts{w:asciiTheme=majorHAnsi,w:hAnsiTheme=majorHAnsi}",
++                None,
++                "w:r/w:rPr",
++            ),
+         ],
+     )
+-    def it_can_change_its_typeface_name(self, r_cxml: str, value: str, expected_r_cxml: str):
++    def it_can_change_its_typeface_name(self, r_cxml: str, value: str | None, expected_r_cxml: str):
+         r = cast(CT_R, element(r_cxml))
+         font = Font(r)
+         expected_xml = xml(expected_r_cxml)

@@ -1,0 +1,142 @@
+diff --git a/nextjs/e2e/csv-importer.spec.ts b/nextjs/e2e/csv-importer.spec.ts
+new file mode 100644
+index 0000000..3f7e40f
+--- /dev/null
++++ b/nextjs/e2e/csv-importer.spec.ts
+@@ -0,0 +1,114 @@
++import type { Page } from "@playwright/test";
++import { test, expect } from "./fixtures";
++
++/**
++ * CsvImporter (src/components/shared/csv-importer.tsx), driven through the company
++ * import page. The key is fake and every tRPC call is answered by page.route, so this
++ * never reaches the Fiber API: it checks which rows the import button sends.
++ */
++const BASE_URL = `http://localhost:${process.env.PORT ?? "3000"}`;
++const FAKE_KEY = "sk_live_fake_csv_importer_test_key";
++const MUTATION = "linkedin.kitchenSinkBulkCompany";
++
++// "Site contact" contains the Domain alias "site", so it is auto-mapped to Domain
++// ahead of the real "Homepage" column.
++const CSV = [
++  "Company,Site contact,Homepage,Notes",
++  "Acme,Jane Doe,acme.com,",
++  "Globex,John Roe,globex.com,",
++].join("\n");
++
++type SentCompany = { companyName?: { value: string }; companyDomain?: { value: string } };
++
++/** Answers every tRPC call with an empty result and records what the bulk mutation sends. */
++async function fakeTrpc(page: Page): Promise<SentCompany[][]> {
++  const sent: SentCompany[][] = [];
++  await page.route("**/api/trpc/**", async (route) => {
++    const request = route.request();
++    const procedures = decodeURIComponent(new URL(request.url()).pathname.split("/api/trpc/")[1]).split(",");
++    if (request.method() === "POST" && procedures.includes(MUTATION)) {
++      const body = request.postDataJSON() as Record<string, { json: { companies: SentCompany[] } }>;
++      sent.push(body[String(procedures.indexOf(MUTATION))].json.companies);
++    }
++    await route.fulfill({
++      status: 200,
++      contentType: "application/json",
++      body: JSON.stringify(procedures.map(() => ({ result: { data: { json: { output: {} } } } }))),
++    });
++  });
++  return sent;
++}
++
++async function uploadCsv(page: Page) {
++  await page.goto("/tools/company-import");
++  await page.getByLabel("Upload CSV file").setInputFiles({
++    name: "companies.csv",
++    mimeType: "text/csv",
++    buffer: Buffer.from(CSV),
++  });
++  await expect(page.getByLabel("CSV column for Domain")).toHaveValue("1"); // "Site contact"
++}
++
++test.describe("CSV importer", () => {
++  test.use({ storageState: { cookies: [], origins: [] } });
++
++  test.beforeEach(async ({ context }) => {
++    await context.addCookies([
++      { name: "fiber-api-key", value: FAKE_KEY, url: BASE_URL, httpOnly: true, sameSite: "Lax" },
++    ]);
++  });
++
++  test("changing a mapping after validating asks to validate again and imports the new mapping", async ({ page }) => {
++    const sent = await fakeTrpc(page);
++    await uploadCsv(page);
++
++    await page.getByRole("button", { name: "Validate 2 rows" }).click();
++    await expect(page.getByRole("button", { name: "Match Companies (2 rows)" })).toBeVisible();
++
++    await page.getByLabel("CSV column for Domain").selectOption({ label: "Homepage" });
++    await expect(page.getByRole("button", { name: /Match Companies/ })).toHaveCount(0);
++
++    await page.getByRole("button", { name: "Validate 2 rows" }).click();
++    await page.getByRole("button", { name: "Match Companies (2 rows)" }).click();
++
++    await expect.poll(() => sent.length).toBe(1);
++    expect(sent[0]).toEqual([
++      { companyName: { value: "Acme" }, companyDomain: { value: "acme.com" } },
++      { companyName: { value: "Globex" }, companyDomain: { value: "globex.com" } },
++    ]);
++  });
++
++  test("a mapping that gave no valid rows can be corrected without removing the file", async ({ page }) => {
++    const sent = await fakeTrpc(page);
++    await uploadCsv(page);
++    // Only the empty "Notes" column mapped: every row is invalid.
++    await page.getByLabel("CSV column for Company Name").selectOption({ label: "— Not mapped —" });
++    await page.getByLabel("CSV column for Domain").selectOption({ label: "Notes" });
++    await page.getByRole("button", { name: "Validate 2 rows" }).click();
++    await expect(page.getByRole("button", { name: "Match Companies (0 rows)" })).toBeDisabled();
++
++    await page.getByLabel("CSV column for Domain").selectOption({ label: "Homepage" });
++    await page.getByRole("button", { name: "Validate 2 rows" }).click();
++    await page.getByRole("button", { name: "Match Companies (2 rows)" }).click();
++
++    await expect.poll(() => sent.length).toBe(1);
++    expect(sent[0]).toEqual([
++      { companyDomain: { value: "acme.com" } },
++      { companyDomain: { value: "globex.com" } },
++    ]);
++  });
++
++  test("validating and importing without changes sends the auto-detected mapping", async ({ page }) => {
++    const sent = await fakeTrpc(page);
++    await uploadCsv(page);
++
++    await page.getByRole("button", { name: "Validate 2 rows" }).click();
++    await page.getByRole("button", { name: "Match Companies (2 rows)" }).click();
++
++    await expect.poll(() => sent.length).toBe(1);
++    expect(sent[0]).toEqual([
++      { companyName: { value: "Acme" }, companyDomain: { value: "Jane Doe" } },
++      { companyName: { value: "Globex" }, companyDomain: { value: "John Roe" } },
++    ]);
++  });
++});
+diff --git a/nextjs/src/components/shared/csv-importer.tsx b/nextjs/src/components/shared/csv-importer.tsx
+index 2f13e96..30584be 100644
+--- a/nextjs/src/components/shared/csv-importer.tsx
++++ b/nextjs/src/components/shared/csv-importer.tsx
+@@ -311,12 +311,14 @@ export function CsvImporter<T extends z.ZodType<Record<string, unknown>>>({
+                   <select aria-label={`CSV column for ${col.label}`}
+                     className="rounded-md border bg-card px-2 py-1 text-sm min-w-[180px]"
+                     value={columnMap[col.key] ?? ""}
+-                    onChange={(e) =>
++                    onChange={(e) => {
+                       setColumnMap((prev) => ({
+                         ...prev,
+                         [col.key]: e.target.value === "" ? null : Number(e.target.value),
+-                      }))
+-                    }
++                      }));
++                      // The checked rows were built from the old mapping, so they must be validated again.
++                      setValidationResult(null);
++                    }}
+                   >
+                     <option value="">— Not mapped —</option>
+                     {csvHeaders.map((h, i) => (

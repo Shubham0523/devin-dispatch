@@ -1,0 +1,27 @@
+setup:
+- R="$PWD"; cd "$(mktemp -d)" && npx --yes pnpm@11.20.0 --dir "$R" install --frozen-lockfile
+verify:
+- node_modules/.bin/vitest run
+- node_modules/.bin/tsc --noEmit
+- node_modules/.bin/eslint .
+- node_modules/.bin/prettier --check .
+rules:
+- Do not push, open an issue or a pull request, or comment anywhere. Commit your work locally on the current branch; a human reviews and submits it. Use Conventional Commits. Do not commit node_modules or dist.
+- 'Only change src/ImageEditor.tsx and test/index.test.tsx. No new dependencies, no change to package.json or the lock file.'
+- 'Prove it first: write failing tests before the fix, in the style of the "serializes resets" and "resets again when the image reverts" tests in test/index.test.tsx, using the defer and flush helpers there.'
+- npm and npx stop with EBADDEVENGINES in this repo. Call the tools in node_modules/.bin directly.
+- 'Make the smallest change. Keep the existing tests green, including the one that skips a reset that collapses back to the applied image.'
+- 'Before finishing, review your own diff adversarially, and list anything else you notice under blockers.'
+tasks:
+- id: unlayer-image-revert
+  repo: unlayer/react-image-editor
+  branch: main
+  type: bugfix
+  title: "Editor keeps showing the wrong image when the image prop goes back while a reset is running"
+  description: >-
+    In src/ImageEditor.tsx the image effect returns early when appliedImageRef.current === image. appliedImageRef only changes after instance.reset(target) resolves. So with image A shown, a change to B starts reset(B); if the prop goes back to A before that finishes, the effect still sees A as the applied image and queues nothing. Then reset(B) finishes and appliedImageRef becomes B. The prop says A, the editor shows B, and nothing corrects it until the prop changes again. The comment above the effect says rapid changes collapse to the final value, which is not what happens here. The chain link already checks the latest image against the applied one when it runs, so that check is the one that can be trusted.
+  acceptance:
+  - With reset(B) pending, going back to A results in a reset(A) once reset(B) finishes
+  - An image change that goes back before its reset has started still causes no reset
+  - Re-rendering with the same image causes no reset
+  - Resets still never overlap
