@@ -1,9 +1,17 @@
 {
  "author": "Shubham0523",
  "since": "2026-12-01",
- "merged_count": 61,
- "open_count": 151,
+ "merged_count": 62,
+ "open_count": 149,
  "merged": [
+  {
+   "repo": "run-llama/ExtractBench",
+   "number": 296,
+   "title": "Keep every digit of numeric match_by identity keys",
+   "url": "https://github.com/run-llama/ExtractBench/pull/296",
+   "created_at": "2026-12-24T07:43:13Z",
+   "merged_at": "2027-01-02T03:54:26Z"
+  },
   {
    "repo": "traceroot-ai/traceroot-pi-extension",
    "number": 23,
@@ -1159,14 +1167,6 @@
    "merged_at": null
   },
   {
-   "repo": "foxglove/mcap",
-   "number": 2036,
-   "title": "python: decode ROS 2 Duration fields as Duration, not Time",
-   "url": "https://github.com/foxglove/mcap/pull/2036",
-   "created_at": "2026-12-28T19:03:02Z",
-   "merged_at": null
-  },
-  {
    "repo": "Mirascope/mirascope",
    "number": 3148,
    "title": "fix(ops): record arguments when a functools.wraps decorator changes them",
@@ -1252,14 +1252,6 @@
    "title": "fix(chat): apply message-level cacheControl to the last tool result only",
    "url": "https://github.com/OpenRouterTeam/ai-sdk-provider/pull/662",
    "created_at": "2026-12-24T08:00:24Z",
-   "merged_at": null
-  },
-  {
-   "repo": "run-llama/ExtractBench",
-   "number": 296,
-   "title": "Keep every digit of numeric match_by identity keys",
-   "url": "https://github.com/run-llama/ExtractBench/pull/296",
-   "created_at": "2026-12-24T07:43:13Z",
    "merged_at": null
   },
   {
@@ -1703,5 +1695,5 @@
    "merged_at": null
   }
  ],
- "updated_at": "2027-01-02T03:06:02+00:00"
+ "updated_at": "2027-01-02T10:22:28+00:00"
 }

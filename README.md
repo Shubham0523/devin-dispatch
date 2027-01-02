@@ -13,7 +13,7 @@ This project was called devin-dispatch until 29 December 2026.
 ## Results
 
 <!-- merged-prs:start -->
-- **61 pull requests merged** by the maintainers of 53 projects (as of 2 January 2027)
+- **62 pull requests merged** by the maintainers of 54 projects (as of 2 January 2027)
 - **88%** of 220 runs passed the project's own tests, run by the tool, not the agent
 - **168 of 182** checked fixes came with a test that fails before the fix and passes after
 - **$0.89** typical cost of one run, about 4 minutes
@@ -29,7 +29,7 @@ A few of the merged fixes:
 | [LanceDB #5860](https://github.com/lancedb/lancedb/pull/5860) | Adding a second search filter silently changed how the first one was applied |
 | [PostHog Python #1386](https://github.com/PostHog/posthog-python/pull/1386) | An event was lost if it contained a NumPy number, such as a pandas total |
 
-[See all 61 merged pull requests](MERGED_PRS.md), or the [live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01).
+[See all 62 merged pull requests](MERGED_PRS.md), or the [live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01).
 <!-- merged-prs:end -->
 
 These numbers and the list update themselves every 15 minutes from GitHub and the run records in [`pilot/`](pilot). More fixes are [waiting for review](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Aopen+created%3A%3E%3D2026-12-01).

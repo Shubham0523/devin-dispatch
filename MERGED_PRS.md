@@ -4,10 +4,11 @@ Every fix made with Patch & Prove that another project's maintainers merged, new
 every 15 minutes. Back to the [README](README.md).
 
 <!-- merged-prs:start -->
-**61 pull requests merged by other companies' maintainers** (as of 2 January 2027; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
+**62 pull requests merged by other companies' maintainers** (as of 2 January 2027; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
 
 | Project | What was fixed |
 |---|---|
+| [ExtractBench #296](https://github.com/run-llama/ExtractBench/pull/296) | Keep every digit of numeric match_by identity keys |
 | [traceroot-pi-extension #23](https://github.com/traceroot-ai/traceroot-pi-extension/pull/23) | fix(llm): record tool-call arguments in span output |
 | [reason-network #359](https://github.com/reason-machines/reason-network/pull/359) | fix: setup follows COPILOT_HOME and XDG_CONFIG_HOME, as Copilot CLI and opencode do |
 | [connect #100](https://github.com/artilai/connect/pull/100) | fix(forum-channel): read combining marks as part of a mentioned account's name |
