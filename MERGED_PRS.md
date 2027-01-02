@@ -4,10 +4,13 @@ Every fix made with Patch & Prove that another project's maintainers merged, new
 every 15 minutes. Back to the [README](README.md).
 
 <!-- merged-prs:start -->
-**62 pull requests merged by other companies' maintainers** (as of 2 January 2027; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
+**65 pull requests merged by other companies' maintainers** (as of 2 January 2027; [see the live list on GitHub](https://github.com/pulls?q=is%3Apr+author%3AShubham0523+is%3Amerged+merged%3A%3E%3D2026-12-01)):
 
 | Project | What was fixed |
 |---|---|
+| [copper-rs #1946](https://github.com/copper-project/copper-rs/pull/1946) | cu_hesai: fix mirrored point clouds |
+| [copper-rs #1937](https://github.com/copper-project/copper-rs/pull/1937) | fix(cu_hesai): accept real XT32 packets and time each point correctly |
+| [automem #353](https://github.com/verygoodplugins/automem/pull/353) | fix(api): set updated_at to the current time on PATCH /memory |
 | [ExtractBench #296](https://github.com/run-llama/ExtractBench/pull/296) | Keep every digit of numeric match_by identity keys |
 | [traceroot-pi-extension #23](https://github.com/traceroot-ai/traceroot-pi-extension/pull/23) | fix(llm): record tool-call arguments in span output |
 | [reason-network #359](https://github.com/reason-machines/reason-network/pull/359) | fix: setup follows COPILOT_HOME and XDG_CONFIG_HOME, as Copilot CLI and opencode do |
